@@ -1192,6 +1192,22 @@ export const ReportPreview: React.FC<ReportPreviewProps> = ({
                 </tbody>
               </table>
 
+              <div className="space-y-1 pt-1">
+                <p className="text-xs font-semibold">
+                  Определение минимального требуемого сопротивления теплопередаче перекрытия R<sub>min.пер</sub> (R<sub>треб</sub>):
+                </p>
+                <FormulaRow num="4.2а">
+                  R<sub>0.сг</sub><sup>тр</sup> = [n · (t<sub>в</sub> − t<sub>н</sub>)] / (Δt<sub>в.п</sub><sup>норм</sup> · α<sub>в.п</sub>) = [0,6 · ({fmtTrim(internalConditions.t_v, 1)} − ({fmtTrim(climate.t_coldest_5days_092, 1)}))] / ({fmtTrim(basement.delta_t_norm_sanitary, 1)} · {fmtTrim(basement.alpha_v, 1)}) = <b>{fmtNum(basement.R_sanitary_req, 2)} м²·°С/Вт</b> (СП 2.04.01-2020 ф-ла 6.1, табл. 6.2);   R<sub>т.норм.птп</sub> = R<sub>т.норм</sub> · n = 2,5 · 0,6 = <b>{fmtNum(basement.R_norm_table, 2)} м²·°С/Вт</b> (СН 2.04.02-2020 табл. 7.1)
+                </FormulaRow>
+                <FormulaRow num="4.2б">
+                  R<sub>min.пер</sub> = max(R<sub>0.сг</sub><sup>тр</sup>, R<sub>т.норм.птп</sub>) = max({fmtNum(basement.R_sanitary_req, 2)}, {fmtNum(basement.R_norm_table, 2)}) = <b>{fmtNum(Math.max(basement.R_sanitary_req, basement.R_norm_table), 2)} м²·°С/Вт</b>
+                  {basement.isRMinManual && (
+                    <> → принято по заданию пользователя: <b>R<sub>min.пер</sub> = {fmtNum(basement.R_required, 2)} м²·°С/Вт</b></>
+                  )}
+                  ;   δ<sub>ут.расч</sub> = (R<sub>min.пер</sub> − R<sub>без.ут</sub>) · λ<sub>ут</sub> = ({fmtNum(basement.R_required, 2)} − {fmtNum(basement.R_without_insulation, 3)}) · {fmtTrim(cipher.overrides?.basementInsulationConductivity ?? (internalConditions.exploitationConditions === 'А' ? basement.insulation.lambda_A : basement.insulation.lambda_B), 4)} = <b>{fmtNum(basement.delta_insulation_calc, 3)} м</b> (принято <b>δ<sub>ут</sub> = {fmtNum(basement.delta_insulation_adopted, 3)} м ({Math.round(basement.delta_insulation_adopted * 1000)} мм)</b>)
+                </FormulaRow>
+              </div>
+
               <h3 className="text-sm font-bold pt-1">
                 4.2 Два тепловых баланса подполья (Баланс №1 с R<sub>min.пер</sub> и Баланс №2 с учетом утеплителя) и проверка конденсации
               </h3>

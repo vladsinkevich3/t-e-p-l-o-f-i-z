@@ -29,6 +29,7 @@ import {
   Calculator,
   Ruler,
   Network,
+  Scale,
 } from 'lucide-react';
 import { CrossSectionTable } from './CrossSectionTable';
 import { NormativeWarningBanner } from './NormativeWarningBanner';
@@ -66,6 +67,27 @@ export const BasementCalculator: React.FC<BasementCalculatorProps> = ({
   const baseSumRpLayers = +basement.layers.reduce((sum, l) => sum + l.R_p, 0).toFixed(3);
   const baseRLayersExpr = basement.layers.map((l) => l.R.toFixed(3)).join(' + ');
   const baseRpLayersExpr = basement.layers.map((l) => l.R_p.toFixed(3)).join(' + ');
+
+  const handleRMinChange = (val: number | undefined) => {
+    if (!cipher || !onChangeCipher || val === undefined || val <= 0) return;
+    onChangeCipher({
+      ...cipher,
+      overrides: {
+        ...cipher.overrides,
+        R_norm_basement: +val.toFixed(2),
+      },
+    });
+  };
+
+  const handleRMinReset = () => {
+    if (!cipher || !onChangeCipher) return;
+    const nextOverrides = { ...cipher.overrides };
+    delete nextOverrides.R_norm_basement;
+    onChangeCipher({
+      ...cipher,
+      overrides: nextOverrides,
+    });
+  };
 
   const updateBasementPlan = (patch: Partial<BasementPlanOverride>) => {
     if (!cipher || !onChangeCipher) return;
@@ -362,6 +384,136 @@ export const BasementCalculator: React.FC<BasementCalculatorProps> = ({
         check={basementCheck}
         onOpenOverridesEditor={onOpenOverridesEditor}
       />
+
+      {/* 0. РАСЧЕТ И ИЗМЕНЕНИЕ Rmin.пер (Rтреб) */}
+      <div
+        data-testid="basement-rmin-card"
+        className="bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-xl space-y-4"
+      >
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-800 pb-4">
+          <div>
+            <div className="flex items-center space-x-2">
+              <Scale className="w-5 h-5 text-amber-400" />
+              <h3 className="text-base font-semibold text-white">
+                Расчет R<sub>min.пер</sub> (R<sub>треб</sub>) перекрытия над техподпольем
+              </h3>
+              {basement.isRMinManual ? (
+                <span
+                  data-testid="basement-rmin-badge-manual"
+                  className="text-[11px] font-medium bg-amber-950/80 text-amber-300 border border-amber-500/50 rounded-full px-2.5 py-0.5"
+                >
+                  Ручное значение
+                </span>
+              ) : (
+                <span
+                  data-testid="basement-rmin-badge-auto"
+                  className="text-[11px] font-medium bg-teal-950/80 text-teal-300 border border-teal-500/50 rounded-full px-2.5 py-0.5"
+                >
+                  Нормативный расчет
+                </span>
+              )}
+            </div>
+            <p className="text-xs text-slate-400 mt-1">
+              Минимальное требуемое сопротивление определяется как максимум из санитарно-гигиенического требования (СП 2.04.01-2020 п. 6.1) и нормы энергосбережения (СН 2.04.02-2020 табл. 7.1). Вы можете изменить его вручную — расчетная толщина утеплителя δ<sub>ут</sub> и Баланс №1 сразу пересчитаются.
+            </p>
+          </div>
+
+          {cipher && onChangeCipher && (
+            <div className="flex items-center gap-2.5 shrink-0 bg-slate-950/90 p-2.5 rounded-xl border border-slate-800">
+              <div className="text-right">
+                <label className="text-[11px] text-slate-300 block font-semibold">
+                  R<sub>min.пер</sub> (R<sub>треб</sub>):
+                </label>
+                <span className="text-[10px] text-slate-400 font-mono">
+                  {basement.isRMinManual ? 'задано вручную' : `норма: ${Math.max(basement.R_sanitary_req, basement.R_norm_table).toFixed(2)}`}
+                </span>
+              </div>
+              <NumericInput
+                aria-label="Минимальное требуемое сопротивление перекрытия Rmin"
+                data-testid="basement-rmin-input"
+                min={0.1}
+                max={10.0}
+                step={0.01}
+                value={basement.R_required}
+                disabled={!cipher || !onChangeCipher}
+                onChange={handleRMinChange}
+                className="w-24 bg-slate-900 border border-amber-500/50 focus:border-amber-400 rounded-lg px-2.5 py-1.5 text-amber-300 font-mono font-bold text-sm outline-none text-center"
+              />
+              <span className="text-xs text-slate-400 font-sans">м²·°С/Вт</span>
+              {basement.isRMinManual && (
+                <button
+                  type="button"
+                  data-testid="basement-rmin-reset"
+                  onClick={handleRMinReset}
+                  className="flex items-center space-x-1 px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-medium cursor-pointer transition"
+                  title="Сбросить к нормативному значению"
+                >
+                  <RotateCcw className="w-3.5 h-3.5 text-amber-400" />
+                  <span>Сброс</span>
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* 3 карточки с подробным раскрытием вычислений */}
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs font-mono">
+          <div className="bg-slate-950 p-3.5 rounded-xl border border-slate-800/90 space-y-1.5">
+            <span className="text-slate-300 font-sans block text-[11px] font-semibold">
+              1. Санитарно-гигиеническое требование (СП 2.04.01-2020 ф-ла 6.1):
+            </span>
+            <div className="text-teal-300 text-[11px]">
+              R₀.сг<sup>тр</sup> = [n · (t<sub>в</sub> − t<sub>н</sub>)] / (Δt<sub>в.п</sub><sup>норм</sup> · α<sub>в.п</sub>)
+            </div>
+            <div className="text-slate-300 text-[11px]">
+              = [0,6 · ({internalConditions.t_v} − ({climate.t_coldest_5days_092}))] / ({basement.delta_t_norm_sanitary} · {basement.alpha_v})
+            </div>
+            <div className="text-teal-300 font-bold text-sm pt-0.5">
+              = {basement.R_sanitary_req.toFixed(2)} <span className="text-xs font-normal text-slate-400">м²·°С/Вт</span>
+            </div>
+            <span className="text-[10px] text-slate-400 font-sans block pt-1 border-t border-slate-900">
+              n = 0,6 (табл. 6.2); Δt<sub>в.п</sub><sup>норм</sup> = {basement.delta_t_norm_sanitary}°C; α<sub>в.п</sub> = {basement.alpha_v} Вт/(м²·°С)
+            </span>
+          </div>
+
+          <div className="bg-slate-950 p-3.5 rounded-xl border border-slate-800/90 space-y-1.5">
+            <span className="text-slate-300 font-sans block text-[11px] font-semibold">
+              2. Требование энергосбережения (СН 2.04.02-2020 табл. 7.1):
+            </span>
+            <div className="text-blue-300 text-[11px]">
+              R<sub>т.норм.птп</sub> = R<sub>т.норм</sub> · n = 2,5 · 0,6
+            </div>
+            <div className="text-blue-300 font-bold text-sm pt-0.5">
+              = {basement.R_norm_table.toFixed(2)} <span className="text-xs font-normal text-slate-400">м²·°С/Вт</span>
+            </div>
+            <span className="text-[10px] text-slate-400 font-sans block pt-1 border-t border-slate-900">
+              Тип здания: «{internalConditions.buildingTypeName}», базовое R<sub>т.норм</sub> = 2,5; с n = 0,6 → {basement.R_norm_table.toFixed(2)} м²·°С/Вт
+            </span>
+          </div>
+
+          <div className="bg-slate-950 p-3.5 rounded-xl border border-amber-500/40 space-y-1.5">
+            <span className="text-amber-300 font-sans block text-[11px] font-semibold">
+              3. Итоговое R<sub>min.пер</sub> и расчет утеплителя:
+            </span>
+            <div className="text-amber-200 text-[11px] break-words">
+              R<sub>min.пер</sub> = max(R₀.сг<sup>тр</sup>; R<sub>т.норм.птп</sub>) = max({basement.R_sanitary_req.toFixed(2)}; {basement.R_norm_table.toFixed(2)}) = <b className="text-white">{Math.max(basement.R_sanitary_req, basement.R_norm_table).toFixed(2)}</b>
+            </div>
+            {basement.isRMinManual && (
+              <div className="text-amber-300 text-xs font-bold">
+                → Принято пользователем: R<sub>min.пер</sub> = {basement.R_required.toFixed(2)} м²·°С/Вт
+              </div>
+            )}
+            <div className="text-slate-300 text-[11px] pt-1 border-t border-slate-900 space-y-0.5">
+              <div>
+                • Баланс №1: U<sub>пер(1)</sub> = {tbMin.floorArea} / {basement.R_required.toFixed(2)} = <b>{tbMin.U_ceiling} Вт/°С</b> → <b>t<sub>п(1)</sub> = {tbMin.t_p_calculated}°C</b>
+              </div>
+              <div>
+                • δ<sub>ут.расч</sub> = ({basement.R_required.toFixed(2)} − {basement.R_without_insulation.toFixed(3)}) · {baseInsLambda} = <b>{basement.delta_insulation_calc} м</b>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
 
       {/* 1. ПРИВЕДЕНИЕ ПЛАНА ЗДАНИЯ К ПРЯМОУГОЛЬНИКУ, НЕСУЩИЕ СТЕНЫ, ОТМЕТКИ УГЛОВ, ЦОКОЛЬ И ЗОНЫ ПОЛА */}
       <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-xl space-y-5">
@@ -1653,6 +1805,35 @@ export const BasementCalculator: React.FC<BasementCalculatorProps> = ({
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs font-mono">
+          {/* 0. Определение минимального требуемого сопротивления перекрытия Rmin.пер */}
+          <div
+            data-testid="basement-rmin-formula-card"
+            className="bg-slate-950 p-4 rounded-xl border border-amber-500/40 space-y-2 md:col-span-2"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-amber-300 font-sans font-semibold">
+                0. Минимальное требуемое сопротивление перекрытия Rmin.пер (СП 2.04.01-2020 п. 6.1, табл. 6.2; СН 2.04.02-2020 табл. 7.1):
+              </span>
+              <span className="text-[11px] font-sans text-amber-300 bg-amber-950/60 border border-amber-500/30 rounded-lg px-2.5 py-0.5">
+                Rmin.пер = {basement.R_required.toFixed(2)} м²·°С/Вт {basement.isRMinManual ? '(ручной ввод)' : '(авто)'}
+              </span>
+            </div>
+            <div className="text-teal-300 break-words">
+              R₀.сг<sup>тр</sup> = [n · (t<sub>в</sub> − t<sub>н</sub>)] / (Δt<sub>в.п</sub><sup>норм</sup> · α<sub>в.п</sub>) = [0,6 · ({internalConditions.t_v} − ({climate.t_coldest_5days_092}))] / ({basement.delta_t_norm_sanitary} · {basement.alpha_v}) = <b className="text-white">{basement.R_sanitary_req.toFixed(2)} м²·°С/Вт</b>
+            </div>
+            <div className="text-blue-300 break-words">
+              R<sub>т.норм.птп</sub> = R<sub>т.норм</sub> · n = 2,5 · 0,6 = <b className="text-white">{basement.R_norm_table.toFixed(2)} м²·°С/Вт</b>
+            </div>
+            <div className="text-amber-200 break-words">
+              R<sub>min.пер</sub> = max(R₀.сг<sup>тр</sup>; R<sub>т.норм.птп</sub>) = max({basement.R_sanitary_req.toFixed(2)}; {basement.R_norm_table.toFixed(2)}) = <b className="text-white">{Math.max(basement.R_sanitary_req, basement.R_norm_table).toFixed(2)} м²·°С/Вт</b>
+              {basement.isRMinManual && (
+                <span className="text-amber-300 ml-1">
+                  → принято пользователем: <b className="text-white">{basement.R_required.toFixed(2)} м²·°С/Вт</b>
+                </span>
+              )}
+            </div>
+          </div>
+
           {/* 1. Приведение к прямоугольнику и цоколь */}
           <div className="bg-slate-950 p-4 rounded-xl border border-slate-800 space-y-2">
             <span className="text-slate-400 font-sans block font-semibold">

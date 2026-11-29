@@ -1905,3 +1905,57 @@ test('Воздушная прослойка 0,15 по табл. Д.1, два б�
   assert.equal(wsWin.getCell('I28').value, 1.55, 'На листе Окна_Расчет в ячейке I28 должен сохраняться ручной c_н - c_п');
 });
 
+test('Расчет R_min.пер перекрытия над техподпольем: санитарно-гигиеническое требование, энергосбережение и ручное изменение', async () => {
+  const cipher = parseTaskCipher('1-Ж-Г1-5-С1-П1-Т1-У1-О1');
+  const calcBase = calculateCoursework(cipher);
+
+  // 1. Проверка автоматического расчета R_min.пер
+  const b = calcBase.basement;
+  assert.ok(b.R_sanitary_req > 0, 'R_sanitary_req должно быть рассчитано');
+  assert.equal(b.n_crawl_space, 0.6, 'Коэффициент положения n для техподполья должен равняться 0,6');
+  assert.equal(b.delta_t_norm_sanitary, 2.0, 'Нормативный перепад пола для жилого здания должен равняться 2,0 °C');
+  assert.equal(b.R_norm_table, 1.87, 'Нормативное сопротивление теплопередаче по энергосбережению для жилого здания должно равняться 1,87');
+  assert.equal(b.isRMinManual, false, 'По умолчанию R_min не переопределено вручную');
+  assert.equal(b.R_required, 1.87, 'По умолчанию определяющим является энергосберегающее R = 1,87');
+  assert.ok(b.R_min_formula_expr.includes('max(R_0.сг^тр'), 'Должна присутствовать расшифровка формулы max(R_0.сг^тр; R_т.норм.птп)');
+
+  // 2. Проверка ручного переопределения R_min.пер = 2.40 м²·°С/Вт
+  const cipherOverride = {
+    ...parseTaskCipher('1-Ж-Г1-5-С1-П1-Т1-У1-О1'),
+    overrides: {
+      R_norm_basement: 2.4,
+    },
+  };
+  const calcOverride = calculateCoursework(cipherOverride);
+  const bOver = calcOverride.basement;
+
+  assert.equal(bOver.isRMinManual, true, 'isRMinManual должен стать true при наличии overrides.R_norm_basement');
+  assert.equal(bOver.R_required, 2.4, 'R_required должен стать 2,40 м²·°С/Вт');
+  assert.equal(bOver.R_ptp_min, 2.4, 'R_ptp_min должен стать 2,40 м²·°С/Вт');
+  assert.ok(bOver.R_min_formula_expr.includes('2,4') || bOver.R_min_formula_expr.includes('2.4'), 'R_min_formula_expr должна отражать принятое пользователем значение');
+
+  // Расчетная толщина утеплителя должна увеличиться пропорционально разнице (2.4 - R_без_ут)
+  assert.ok(
+    bOver.delta_insulation_calc > b.delta_insulation_calc,
+    `Толщина утеплителя при R_min=2.4 (${bOver.delta_insulation_calc}) должна быть больше, чем при R_min=1.87 (${b.delta_insulation_calc})`
+  );
+
+  // Баланс №1 должен использовать именно R_min.пер = 2.40: Uпер(1) = Fпол / 2.40
+  assert.equal(bOver.thermalBalanceMin.R_ptp_used, 2.4, 'Баланс №1 должен считаться с R_ptp = 2,40');
+  const expectedU1 = +(bOver.thermalBalanceMin.floorArea / 2.4).toFixed(3);
+  assert.equal(bOver.thermalBalanceMin.U_ceiling, expectedU1, 'Uпер(1) должно вычисляться как Fпол / 2,40');
+
+  // Проверка отражения в Excel
+  const wb = await buildCourseworkWorkbook(calcOverride);
+  const wsPtp = wb.getWorksheet('Подполье_ПТП')!;
+  assert.equal(wsPtp.getCell('C13').value, 2.4, 'В ячейке C13 листа Подполье_ПТП должно быть значение 2,40');
+
+  // Проверка отражения в Word
+  const docxBuf = await buildCourseworkDocxBuffer(calcOverride);
+  const zip = await JSZip.loadAsync(docxBuf);
+  const docXml = await zip.file('word/document.xml')!.async('string');
+  assert.ok(docXml.includes('R_min.пер'), 'В документе Word должна присутствовать формула R_min.пер');
+  assert.ok(docXml.includes('2.4') || docXml.includes('2,4'), 'В документе Word должно фигурировать значение 2,4');
+});
+
+

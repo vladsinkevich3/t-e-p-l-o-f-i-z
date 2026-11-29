@@ -1206,8 +1206,16 @@ export async function buildCourseworkWordDocument(
       ],
     }),
     ...pFormula(
-      `R_ПТП = 1/α_в.п + Σ(δ_i / λ_i) + 1/α_н.п = 1/${fmtTrim(basement.alpha_v, 1)} + ${fmtNum(basement.layers.reduce((a, l) => a + l.R, 0), 3)} + 1/${fmtTrim(basement.alpha_n, 1)} = ${fmtNum(basement.R_ptp, 3)} м²·°C/Вт ≥ R_т.норм = ${fmtNum(basement.R_required, 2)} м²·°C/Вт;   R_п.ПТП = 1/37 + ΣR_пi + 1/77 = ${fmtNum(basement.total_R_p, 2)} м²·ч·Па/мг`,
-      '(4.3)'
+      `R_0.сг^тр = [n · (t_в − t_н)] / (Δt_в.п^норм · α_в.п) = [${fmtNum(basement.n_crawl_space, 1)} · (${fmtTrim(internalConditions.t_v, 1)} − (${fmtTrim(climate.t_coldest_5days_092, 1)}))] / (${fmtNum(basement.delta_t_norm_sanitary, 1)} · ${fmtTrim(basement.alpha_v, 1)}) = ${fmtNum(basement.R_sanitary_req, 2)} м²·°C/Вт (СП 2.04.01-2020 ф-ла 6.1, табл. 6.2);   R_т.норм.птп = R_т.норм · n = 2,5 · 0,6 = ${fmtNum(basement.R_norm_table, 2)} м²·°C/Вт (СН 2.04.02-2020 табл. 7.1)`,
+      '(4.3а)'
+    ),
+    ...pFormula(
+      `R_min.пер = max(R_0.сг^тр; R_т.норм.птп) = max(${fmtNum(basement.R_sanitary_req, 2)}; ${fmtNum(basement.R_norm_table, 2)}) = ${fmtNum(Math.max(basement.R_sanitary_req, basement.R_norm_table), 2)} м²·°C/Вт${basement.isRMinManual ? ` (принято по заданию пользователя: ${fmtNum(basement.R_required, 2)} м²·°C/Вт)` : ''};   δ_ут.расч = (${fmtNum(basement.R_required, 2)} − ${fmtNum(basement.R_without_insulation, 3)}) · ${fmtTrim(calc.cipher.overrides?.basementInsulationConductivity ?? (calc.internalConditions.exploitationConditions === 'А' ? basement.insulation.lambda_A : basement.insulation.lambda_B), 4)} = ${fmtNum(basement.delta_insulation_calc, 3)} м (принято ${Math.round(basement.delta_insulation_adopted * 1000)} мм)`,
+      '(4.3б)'
+    ),
+    ...pFormula(
+      `R_ПТП = 1/α_в.п + Σ(δ_i / λ_i) + 1/α_н.п = 1/${fmtTrim(basement.alpha_v, 1)} + ${fmtNum(basement.layers.reduce((a, l) => a + l.R, 0), 3)} + 1/${fmtTrim(basement.alpha_n, 1)} = ${fmtNum(basement.R_ptp, 3)} м²·°C/Вт ≥ R_min.пер = ${fmtNum(basement.R_required, 2)} м²·°C/Вт;   R_п.ПТП = 1/37 + ΣR_пi + 1/77 = ${fmtNum(basement.total_R_p, 2)} м²·ч·Па/мг`,
+      '(4.3в)'
     ),
     pHeading('4.2. Полное уравнение теплового баланса технического подполья (2 баланса: с R_min.пер и с учетом утеплителя)', 2),
     pText(

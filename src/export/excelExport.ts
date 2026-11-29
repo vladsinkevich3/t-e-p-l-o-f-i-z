@@ -2183,7 +2183,17 @@ export async function buildCourseworkWorkbook(
   };
 
   const baseCalcRows: [number, string, string | number, string, string, boolean, boolean][] = [
-    [13, 'Нормативное сопротивление перекрытия R_норм.ПТП', "'Ввод_и_Итоги'!$F$28", '0.00', 'м²·°C/Вт', true, false],
+    [
+      13,
+      'Минимальное требуемое сопротивление перекрытия R_min.пер (R_норм.ПТП)',
+      calc.cipher.overrides?.R_norm_basement !== undefined
+        ? calc.cipher.overrides.R_norm_basement
+        : "'Ввод_и_Итоги'!$F$28",
+      '0.00',
+      'м²·°C/Вт',
+      true,
+      false,
+    ],
     [14, 'Расчетная толщина утеплителя δ_ут.расч, м', `ROUND((C13-(1/$F$14+1/$F$16+${baseNonInsRTerms}+E12))*'Ввод_и_Итоги'!$F$33,3)`, '0.000', 'м', false, false],
     [15, 'Принятая толщина утеплителя δ_ут.прин, м', 'MAX(0.05,ROUNDUP(C14,2))', '0.00', 'м', true, true],
     [16, 'Фактическое сопротивление перекрытия R_ПТП, м²·°C/Вт', 'ROUND(1/$F$14+SUM(E7:E12)+1/$F$16,2)', '0.00', 'м²·°C/Вт', true, true],
@@ -4652,6 +4662,7 @@ function populateFormulasSheet(
   calc: FullCourseworkCalculation,
   sp: BasementSpExcelRefs
 ) {
+  const bTypesEndRow = Object.keys(BUILDING_TYPES).length + 1;
   ws.columns = [
     { width: 10 }, // A: № ф-лы
     { width: 34 }, // B: Раздел и наименование расчетной величины
@@ -4959,6 +4970,15 @@ function populateFormulasSheet(
     isSpK1Formulas
       ? 'РАЗДЕЛ 4. ТЕПЛОВОЙ БАЛАНС ПОДПОЛЬЯ ПО СП 2.04.01-2020 (ПРИЛ. К.1) И ВЛАЖНОСТНЫЙ РЕЖИМ ПТП'
       : 'РАЗДЕЛ 4. ТЕПЛОВОЙ БАЛАНС ПОДПОЛЬЯ (ПРИЛ. О ШИБЕКО) И ВЛАЖНОСТНЫЙ РЕЖИМ ПТП'
+  );
+
+  addFormulaRow(
+    '(4.0)',
+    'Минимальное требуемое сопротивление перекрытия R_min.пер (СП 2.04.01-2020 ф-ла 6.1; СН 2.04.02-2020 табл. 7.1)',
+    'R_0.сг^тр = [n·(t_в − t_н)] / (Δt_в.п^норм · α_в.п); R_т.норм.птп = R_т.норм · n; R_min.пер = max(R_0.сг^тр; R_т.норм.птп)',
+    `"R_0.сг^тр = [0,6·("&ROUND('Ввод_и_Итоги'!$C$26,1)&" − ("&ROUND('Ввод_и_Итоги'!$F$11,1)&"))] / ("&ROUND(INDEX('Справ_ТипыЗданий'!$I$2:$I$${bTypesEndRow},MATCH('Ввод_и_Итоги'!$C$5,'Справ_ТипыЗданий'!$B$2:$B$${bTypesEndRow},0)),1)&"·"&ROUND(Подполье_ПТП!$F$14,1)&") = "&ROUND(${calc.basement.R_sanitary_req},2)&" м²·°C/Вт; R_т.норм.птп = "&ROUND('Ввод_и_Итоги'!$F$28,2)&" → R_min.пер = "&ROUND(Подполье_ПТП!C13,2)&" м²·°C/Вт"`,
+    'м²·°C/Вт',
+    'СП 2.04.01-2020 ф-ла 6.1, табл. 6.2; СН 2.04.02-2020 табл. 7.1'
   );
 
   addFormulaRow(

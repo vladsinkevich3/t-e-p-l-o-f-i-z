@@ -394,6 +394,14 @@ export interface BasementCalculationResult {
   delta_insulation_adopted: number;
   R_ptp: number;
   R_required: number;
+  R_ptp_min: number; // Минимальное требуемое сопротивление перекрытия R_min.пер
+  R_sanitary_req: number; // R_0.сг^тр по СП 2.04.01-2020 п. 6.1 (формула 6.1)
+  R_norm_table: number; // Нормативное R_т.норм.птп по СН 2.04.02-2020 табл. 7.1
+  n_crawl_space: number; // Коэффициент n = 0.6 (табл. 6.2 СП 2.04.01-2020)
+  delta_t_norm_sanitary: number; // Нормативный перепад Δt_в.п^норм
+  isRMinManual: boolean; // Флаг ручного задания пользователем
+  R_min_formula_expr: string; // Формула и подстановка для R_min.пер
+  R_min_sanitary_formula: string; // Формула и подстановка для R_0.сг^тр
   alpha_v: number; // α_в.п (по умолч. 8.7 Вт/(м²·°C))
   alpha_n: number; // α_н.п (по умолч. 12 Вт/(м²·°C), редактируется пользователем)
   total_R_p: number; // суммарное сопротивление паропроницанию перекрытия Rп (1/37 + ΣRпi + 1/77)
@@ -2741,7 +2749,28 @@ export function calculateCoursework(inputCipher: DecodedCipher | Partial<Decoded
     }
   }
 
-  const R_ptp_min = ov.R_norm_basement ?? bTypeDef.R_norm_basement;
+  // Расчет минимального требуемого сопротивления перекрытия над техподпольем R_min.пер (R_required):
+  // 1) Санитарно-гигиеническое требование (СП 2.04.01-2020 п. 6.1, ф-ла 6.1):
+  //    R_0.сг^тр = [n · (t_в - t_н)] / (Δt_в.п^норм · α_в.п)
+  const n_crawl_space = 0.6; // СП 2.04.01-2020 табл. 6.2 для перекрытий над техподпольями
+  const delta_t_norm_sanitary = ov.delta_t_norm_basement ?? bTypeDef.delta_t_norm_floor;
+  const t_n_crawl_design = climate.t_coldest_5days_092;
+  const R_sanitary_req_calc =
+    (n_crawl_space * (t_v - t_n_crawl_design)) / (delta_t_norm_sanitary * alpha_v_floor);
+  const R_sanitary_req = +R_sanitary_req_calc.toFixed(2);
+
+  // 2) Нормативное сопротивление теплопередаче по энергосбережению (СН 2.04.02-2020 табл. 7.1):
+  //    R_т.норм.птп = R_т.норм · n = 2.5 · 0.6 = 1.87 м²·°С/Вт (или 2.0 / 1.5 по типу здания)
+  const R_norm_table = bTypeDef.R_norm_basement;
+  const R_min_auto = +Math.max(R_sanitary_req, R_norm_table).toFixed(2);
+  const isRMinManual = ov.R_norm_basement !== undefined;
+  const R_ptp_min = isRMinManual ? ov.R_norm_basement! : R_min_auto;
+
+  const R_min_sanitary_formula = `[${fmtF(n_crawl_space, 1)} · (${fmtF(t_v, 1)} − (${fmtF(t_n_crawl_design, 1)}))] / (${fmtF(delta_t_norm_sanitary, 1)} · ${fmtF(alpha_v_floor, 1)}) = ${fmtF(R_sanitary_req, 2)} м²·°C/Вт`;
+  let R_min_formula_expr = `max(R_0.сг^тр = ${fmtF(R_sanitary_req, 2)}; R_т.норм.птп = ${fmtF(R_norm_table, 2)}) = ${fmtF(R_min_auto, 2)} м²·°C/Вт`;
+  if (isRMinManual) {
+    R_min_formula_expr += ` → принято пользователем: ${fmtF(R_ptp_min, 2)} м²·°C/Вт`;
+  }
   const customBaseInsLayer =
     filteredBaseCustomLayers.length > 0
       ? filteredBaseCustomLayers.find(
@@ -3113,7 +3142,9 @@ export function calculateCoursework(inputCipher: DecodedCipher | Partial<Decoded
 
   const baseMoistureRisk = basementMoisturePoints.some((p) => p.e >= p.E);
   const delta_t_floor_norm = ov.delta_t_norm_basement ?? bTypeDef.delta_t_norm_floor;
-  const baseRCompliant = R_ptp_total >= R_ptp_min && R_ptp_total >= bTypeDef.R_norm_basement;
+  const baseRCompliant = isRMinManual
+    ? R_ptp_total >= R_ptp_min
+    : R_ptp_total >= R_ptp_min && R_ptp_total >= bTypeDef.R_norm_basement;
 
   const baseResult: BasementCalculationResult = {
     construction: baseDef,
@@ -3124,6 +3155,14 @@ export function calculateCoursework(inputCipher: DecodedCipher | Partial<Decoded
     delta_insulation_adopted: delta_base_ins_adopted,
     R_ptp: R_ptp_total,
     R_required: R_ptp_min,
+    R_ptp_min: R_ptp_min,
+    R_sanitary_req: R_sanitary_req,
+    R_norm_table: R_norm_table,
+    n_crawl_space: n_crawl_space,
+    delta_t_norm_sanitary: delta_t_norm_sanitary,
+    isRMinManual: isRMinManual,
+    R_min_formula_expr: R_min_formula_expr,
+    R_min_sanitary_formula: R_min_sanitary_formula,
     alpha_v: alpha_v_floor,
     alpha_n: alpha_n_crawl,
     total_R_p: total_R_p_base,
@@ -3417,7 +3456,9 @@ export function calculateCoursework(inputCipher: DecodedCipher | Partial<Decoded
   const roofMinDeltaMm = Math.ceil(((roofReqEffective - R_roof_without_ins) * roofInsLambda) * 100) * 10;
   const roofSurfaceOk = roofResult.tau_v_min > roofResult.dew_point && roofResult.delta_t_actual <= roofResult.delta_t_norm;
 
-  const baseReqEffective = Math.max(baseResult.R_required, bTypeDef.R_norm_basement);
+  const baseReqEffective = baseResult.isRMinManual
+    ? baseResult.R_required
+    : Math.max(baseResult.R_required, bTypeDef.R_norm_basement);
   const baseDeficit = +Math.max(0, baseReqEffective - baseResult.R_ptp).toFixed(2);
   const baseMinDeltaMm = Math.max(50, Math.ceil(((baseReqEffective - R_ptp_without_ins) * baseInsLambda) * 100) * 10);
   const baseSurfaceOk =
