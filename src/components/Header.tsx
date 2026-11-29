@@ -18,13 +18,9 @@ import {
   BookOpen,
   Menu,
   X,
-  HardDrive,
-  Monitor,
-  Download,
+  Lock,
 } from 'lucide-react';
 import { FullCourseworkCalculation } from '../logic/calculations';
-import { usePWAInstall } from '../hooks/usePWAInstall';
-import { useOnlineStatus } from '../hooks/useOnlineStatus';
 
 interface HeaderProps {
   calc: FullCourseworkCalculation;
@@ -32,7 +28,6 @@ interface HeaderProps {
   setActiveTab: (tab: string) => void;
   onOpenProjects: () => void;
   onSaveCurrentProject: () => void;
-  onOpenLocalModal: () => void;
   onOpenMaterialsCatalog?: () => void;
   onOpenOverridesEditor?: () => void;
   hasOverrides?: boolean;
@@ -48,7 +43,6 @@ export const Header: React.FC<HeaderProps> = ({
   setActiveTab,
   onOpenProjects,
   onSaveCurrentProject,
-  onOpenLocalModal,
   onOpenMaterialsCatalog,
   onOpenOverridesEditor,
   hasOverrides,
@@ -59,8 +53,6 @@ export const Header: React.FC<HeaderProps> = ({
 }) => {
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const isCompliant = calc.summary.totalCompliance;
-  const isOnline = useOnlineStatus();
-  const { isInstallable, isInstalled, install } = usePWAInstall();
 
   useEffect(() => {
     if (!isDrawerOpen) return;
@@ -183,19 +175,6 @@ export const Header: React.FC<HeaderProps> = ({
         </div>
       </header>
 
-      {/* Плавающий индикатор при отсутствии интернета */}
-      {!isOnline && (
-        <button
-          type="button"
-          onClick={onOpenLocalModal}
-          className="fixed bottom-4 left-4 z-50 flex items-center gap-2 rounded-xl bg-amber-600/95 hover:bg-amber-600 text-white px-3.5 py-2 text-xs font-semibold shadow-xl border border-amber-400/40 backdrop-blur-md transition cursor-pointer print:hidden"
-          title="Нажмите для открытия панели локального режима"
-        >
-          <HardDrive className="w-4 h-4 shrink-0" />
-          <span>Офлайн-режим (все расчеты локально)</span>
-        </button>
-      )}
-
       {/* Выдвижное боковое меню со всеми действиями */}
       {isDrawerOpen && (
         <div
@@ -270,10 +249,13 @@ export const Header: React.FC<HeaderProps> = ({
                 <button
                   type="button"
                   onClick={() => runAndClose(onExportExcel)}
-                  className="w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-xs font-medium bg-emerald-700 hover:bg-emerald-600 text-white shadow-sm transition cursor-pointer"
+                  className="w-full flex items-center justify-between gap-2.5 px-3.5 py-2.5 rounded-xl text-xs font-medium bg-emerald-700 hover:bg-emerald-600 text-white shadow-sm transition cursor-pointer"
                 >
-                  <FileSpreadsheet className="w-4 h-4 shrink-0" />
-                  <span>Скачать Excel (.xlsx)</span>
+                  <span className="flex items-center gap-2.5">
+                    <FileSpreadsheet className="w-4 h-4 shrink-0" />
+                    <span>Скачать Excel (.xlsx)</span>
+                  </span>
+                  <Lock className="w-3.5 h-3.5 opacity-80 shrink-0" />
                 </button>
 
                 {onExportWord && (
@@ -341,37 +323,6 @@ export const Header: React.FC<HeaderProps> = ({
                 )}
               </div>
 
-              {/* Локальная работа и PWA */}
-              <div className="space-y-2">
-                <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 px-1">
-                  Автономная работа
-                </div>
-                {isInstallable && !isInstalled && (
-                  <button
-                    type="button"
-                    onClick={() => runAndClose(install)}
-                    className="w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-xs font-semibold bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white shadow-sm transition cursor-pointer"
-                  >
-                    <Download className="w-4 h-4 shrink-0" />
-                    <span>Установить на ПК / телефон</span>
-                  </button>
-                )}
-
-                <button
-                  type="button"
-                  onClick={() => runAndClose(onOpenLocalModal)}
-                  className="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition cursor-pointer"
-                >
-                  <span className="flex items-center gap-2.5">
-                    <Monitor className="w-4 h-4 shrink-0 text-blue-400" />
-                    <span>{isInstalled ? 'ПК-версия (установлена)' : 'Работа на ПК без интернета'}</span>
-                  </span>
-                  <span className="inline-flex items-center gap-1 text-[11px] text-emerald-400">
-                    <HardDrive className="w-3.5 h-3.5" />
-                    <span>100%</span>
-                  </span>
-                </button>
-              </div>
             </div>
           </aside>
         </div>

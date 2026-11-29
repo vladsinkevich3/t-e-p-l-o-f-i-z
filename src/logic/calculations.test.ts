@@ -24,6 +24,7 @@ import { getSaturatedVaporPressure, getWindPressureHeightCoeff } from '../data/n
 import { calculateVaporBarrierRp } from '../data/vaporBarriers';
 import { buildCourseworkWorkbook, buildCourseworkXlsxBuffer } from '../export/excelExport';
 import { buildCourseworkDocxBuffer } from '../export/wordExport';
+import { verifyExcelPassword } from './excelPassword';
 import {
   generateWallDrawingSvg,
   generateRoofDrawingSvg,
@@ -280,19 +281,17 @@ test('Поддержка всех 9 типов зданий (СП 2.04.01-2020 �
   assert.equal(resOverrideB.internalConditions.exploitationConditions, 'Б');
 });
 
-test('Генератор автономной книги Excel (.xlsx) создает 18 листов с живыми формулами без TEXT(), нативными графиками Шибеко и AutoCAD_Графики', async () => {
+test('Генератор автономной книги Excel (.xlsx) создает 16 листов без листов сравнения, с живыми формулами без TEXT(), нативными графиками Шибеко и AutoCAD_Графики', async () => {
   const calc = calculateCoursework(PDF_REFERENCE_CIPHER);
   const wb = await buildCourseworkWorkbook(calc);
 
-  // 1. Проверяем количество и точные имена всех 18 листов
+  // 1. Проверяем количество и точные имена всех 16 листов (без Стены_Все_Схемы и Покрытия_Все_Схемы)
   const expectedSheets = [
     'Ввод_и_Итоги',
     'В_отчет',
     'Формулы_расчета',
     'Стена_Расчет',
-    'Стены_Все_Схемы',
     'Покрытие_Расчет',
-    'Покрытия_Все_Схемы',
     'Подполье_ПТП',
     'Окна_Расчет',
     'Графики_Шибеко',
@@ -307,6 +306,8 @@ test('Генератор автономной книги Excel (.xlsx) созд�
   ];
   const actualNames = wb.worksheets.map((w) => w.name);
   assert.deepEqual(actualNames, expectedSheets);
+  assert.equal(wb.getWorksheet('Стены_Все_Схемы'), undefined);
+  assert.equal(wb.getWorksheet('Покрытия_Все_Схемы'), undefined);
 
   // 2. Сериализуем через buildCourseworkXlsxBuffer (включая внедрение 4 нативных графиков Шибеко)
   const buffer = await buildCourseworkXlsxBuffer(calc);
@@ -370,7 +371,7 @@ test('Генератор автономной книги Excel (.xlsx) созд�
       });
     });
   }
-  assert.ok(totalFormulas > 1000, `Ожидалось > 1000 живых формул, найдено ${totalFormulas}`);
+  assert.ok(totalFormulas > 500, `Ожидалось > 500 живых формул, найдено ${totalFormulas}`);
   assert.ok(
     interpolationFormulaCount >= 20,
     `Ожидалось >= 20 формул линейной интерполяции E(t), найдено ${interpolationFormulaCount}`
@@ -1788,9 +1789,9 @@ test('Excel (.xlsx): синхронизация фактического R0ф (6
   assert.equal(hasRibRef, false, 'В листах В_отчет и Формулы_расчета не должно быть ссылок на сечение по ребру');
 });
 
-
-
-
-
-
-
+test('Защита экспорта Excel паролем (PBKDF2-SHA256) отклоняет пустые и неверные пароли', async () => {
+  assert.equal(await verifyExcelPassword(''), false);
+  assert.equal(await verifyExcelPassword('123456'), false);
+  assert.equal(await verifyExcelPassword('wrong-pass'), false);
+  assert.equal(await verifyExcelPassword('Admin2026'), false);
+});

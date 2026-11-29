@@ -2,7 +2,7 @@
  * @license
  * SPDX-License-Identifier: Apache-2.0
  * Генератор полноценной автономной расчетной книги Microsoft Excel (.xlsx)
- * с живыми формулами (18 листов), выпадающими списками (Data Validation),
+ * с живыми формулами (16 листов), выпадающими списками (Data Validation),
  * готовым листом «В_отчет» (таблицы 1.1–5.2 по образцу отчета БНТУ),
  * листом «Формулы_Отчета» (все расчетные формулы с живой подстановкой чисел),
  * точной линейной интерполяцией E(t) по Таблице Е.1 (шаг 0,1 °C),
@@ -291,14 +291,12 @@ export async function buildCourseworkWorkbook(
   wb.modified = new Date();
   wb.calcProperties.fullCalcOnLoad = true;
 
-  // 11 расчетных, отчетных и графических листов + 7 справочных листов = 18 листов
+  // 9 расчетных, отчетных и графических листов + 7 справочных листов = 16 листов
   const wsInput = wb.addWorksheet('Ввод_и_Итоги', { views: [{ state: 'frozen', ySplit: 2 }] });
   const wsReport = wb.addWorksheet('В_отчет', { views: [{ state: 'frozen', ySplit: 2 }] });
   const wsFormulas = wb.addWorksheet('Формулы_расчета', { views: [{ state: 'frozen', ySplit: 2 }] });
   const wsWallMain = wb.addWorksheet('Стена_Расчет', { views: [{ state: 'frozen', ySplit: 2 }] });
-  const wsWallAll = wb.addWorksheet('Стены_Все_Схемы', { views: [{ state: 'frozen', ySplit: 4 }] });
   const wsRoofMain = wb.addWorksheet('Покрытие_Расчет', { views: [{ state: 'frozen', ySplit: 2 }] });
-  const wsRoofAll = wb.addWorksheet('Покрытия_Все_Схемы', { views: [{ state: 'frozen', ySplit: 4 }] });
   const wsBasement = wb.addWorksheet('Подполье_ПТП', { views: [{ state: 'frozen', ySplit: 2 }] });
   const wsWindows = wb.addWorksheet('Окна_Расчет', { views: [{ state: 'frozen', ySplit: 2 }] });
   const wsCharts = wb.addWorksheet('Графики_Шибеко', { views: [{ state: 'frozen', ySplit: 2 }] });
@@ -704,7 +702,7 @@ export async function buildCourseworkWorkbook(
     wsInput,
     'A1:G2',
     'КУРСОВАЯ РАБОТА ПО СТРОИТЕЛЬНОЙ ТЕПЛОФИЗИКЕ (БНТУ) — АВТОНОМНЫЙ КАЛЬКУЛЯТОР EXCEL',
-    'Изменяйте желтые ячейки с выпадающими списками — все 18 листов, таблицы «В_отчет», «Формулы_расчета», графики Шибеко и AutoCAD пересчитываются автоматически'
+    'Изменяйте желтые ячейки с выпадающими списками — все 16 листов, таблицы «В_отчет», «Формулы_расчета», графики Шибеко и AutoCAD пересчитываются автоматически'
   );
 
   wsInput.columns = [
@@ -1541,79 +1539,7 @@ export async function buildCourseworkWorkbook(
   }
 
   // =========================================================================
-  // 4. ЛИСТ 3: «Стены_Все_Схемы» (СРАВНЕНИЕ ВСЕХ 30 КОНСТРУКЦИЙ СТЕН С1–С30)
-  // =========================================================================
-  styleTitleBanner(
-    wsWallAll,
-    'A1:M2',
-    'СРАВНИТЕЛЬНЫЙ РАСЧЕТ ВСЕХ 30 КОНСТРУКЦИЙ НАРУЖНЫХ СТЕН (С1–С30, СХЕМЫ «а»–«е»)',
-    'Все 30 вариантов наружных стен пересчитываются автоматически по выбранному городу, типу здания, условиям А/Б и утеплителю с листа «Ввод_и_Итоги»'
-  );
-  wsWallAll.columns = [
-    { width: 8 }, { width: 8 }, { width: 38 }, { width: 8 },
-    { width: 10 }, { width: 11 }, { width: 11 }, { width: 11 },
-    { width: 10 }, { width: 10 }, { width: 10 }, { width: 10 }, { width: 16 },
-  ];
-  styleTableHeader(wsWallAll, 4, [
-    'Шифр', 'Схема', 'Описание конструкции стены', 'Коэф. n',
-    'R_пр', 'R_без_ут', 'δ_ут.расч, м', 'δ_ут.прин, м',
-    'R_0, факт', 'Инерция D', 't_н, °C', 'τ_в, °C', 'Статус',
-  ]);
-
-  wallList.forEach((wDef, idx) => {
-    const r = 5 + idx;
-    wsWallAll.getRow(r).height = 21;
-    wsWallAll.getCell(`A${r}`).value = wDef.id;
-    styleFormulaCell(wsWallAll.getCell(`A${r}`), '@', true, wDef.id === calc.cipher.wallCode);
-    wsWallAll.getCell(`B${r}`).value = `«${wDef.type}»`;
-    styleFormulaCell(wsWallAll.getCell(`B${r}`), '@');
-    wsWallAll.getCell(`C${r}`).value = wDef.typeName;
-    styleLabelCell(wsWallAll.getCell(`C${r}`));
-    wsWallAll.getCell(`D${r}`).value = wDef.increasingFactor_n;
-    styleFormulaCell(wsWallAll.getCell(`D${r}`), '0.00');
-    wsWallAll.getCell(`E${r}`).value = { formula: `ROUND('Ввод_и_Итоги'!$F$26*D${r},2)` };
-    styleFormulaCell(wsWallAll.getCell(`E${r}`), '0.00');
-
-    const nonInsTerms = wDef.layers
-      .filter((l) => !l.isInsulation && l.materialId)
-      .map(
-        (l) =>
-          `${l.thickness}/IF('Ввод_и_Итоги'!$C$33="А",INDEX('Справ_Материалы'!$E$2:$E$${matEndRow},MATCH("${l.materialId}",'Справ_Материалы'!$A$2:$A$${matEndRow},0)),INDEX('Справ_Материалы'!$F$2:$F$${matEndRow},MATCH("${l.materialId}",'Справ_Материалы'!$A$2:$A$${matEndRow},0)))`
-      );
-    wsWallAll.getCell(`F${r}`).value = {
-      formula: `ROUND(1/'Ввод_и_Итоги'!$C$34+1/'Ввод_и_Итоги'!$C$35+${nonInsTerms.join('+')},3)`,
-    };
-    styleFormulaCell(wsWallAll.getCell(`F${r}`), '0.000');
-    wsWallAll.getCell(`G${r}`).value = { formula: `ROUND((E${r}-F${r})*'Ввод_и_Итоги'!$F$33,3)` };
-    styleFormulaCell(wsWallAll.getCell(`G${r}`), '0.000');
-    wsWallAll.getCell(`H${r}`).value = { formula: `MAX(0.05,ROUNDUP(G${r},2))` };
-    styleFormulaCell(wsWallAll.getCell(`H${r}`), '0.00', true, true);
-    wsWallAll.getCell(`I${r}`).value = { formula: `ROUND(F${r}+H${r}/'Ввод_и_Итоги'!$F$33,2)` };
-    styleFormulaCell(wsWallAll.getCell(`I${r}`), '0.00', true);
-
-    const dTerms = wDef.layers.map((l) => {
-      if (l.isInsulation) {
-        return `(H${r}/'Ввод_и_Итоги'!$F$33)*'Ввод_и_Итоги'!$F$34`;
-      }
-      const mId = l.materialId || 'cement_sand_mortar_1800';
-      return `(${l.thickness}/IF('Ввод_и_Итоги'!$C$33="А",INDEX('Справ_Материалы'!$E$2:$E$${matEndRow},MATCH("${mId}",'Справ_Материалы'!$A$2:$A$${matEndRow},0)),INDEX('Справ_Материалы'!$F$2:$F$${matEndRow},MATCH("${mId}",'Справ_Материалы'!$A$2:$A$${matEndRow},0))))*IF('Ввод_и_Итоги'!$C$33="А",INDEX('Справ_Материалы'!$G$2:$G$${matEndRow},MATCH("${mId}",'Справ_Материалы'!$A$2:$A$${matEndRow},0)),INDEX('Справ_Материалы'!$H$2:$H$${matEndRow},MATCH("${mId}",'Справ_Материалы'!$A$2:$A$${matEndRow},0)))`;
-    });
-    wsWallAll.getCell(`J${r}`).value = { formula: `ROUND(${dTerms.join('+')},2)` };
-    styleFormulaCell(wsWallAll.getCell(`J${r}`), '0.00');
-    wsWallAll.getCell(`K${r}`).value = { formula: excelDesignTempByD(`J${r}`) };
-    styleFormulaCell(wsWallAll.getCell(`K${r}`), '0.0');
-    wsWallAll.getCell(`L${r}`).value = {
-      formula: `ROUND('Ввод_и_Итоги'!$C$26-('Ввод_и_Итоги'!$C$26-K${r})/(I${r}*'Ввод_и_Итоги'!$C$34),2)`,
-    };
-    styleFormulaCell(wsWallAll.getCell(`L${r}`), '0.00');
-    wsWallAll.getCell(`M${r}`).value = {
-      formula: `IF(AND(I${r}>=E${r},L${r}>'Ввод_и_Итоги'!$C$30),"СООТВЕТСТВУЕТ ✓","ПРОВЕРИТЬ ✗")`,
-    };
-    styleFormulaCell(wsWallAll.getCell(`M${r}`), '@', true);
-  });
-
-  // =========================================================================
-  // 5. ЛИСТ 4: «Покрытие_Расчет» (выбранное П1–П30 + пароизоляция + интерп. Е.1)
+  // 4. ЛИСТ: «Покрытие_Расчет» (выбранное П1–П30 + пароизоляция + интерп. Е.1)
   // =========================================================================
   styleTitleBanner(
     wsRoofMain,
@@ -2103,94 +2029,7 @@ export async function buildCourseworkWorkbook(
   }
 
   // =========================================================================
-  // 6. ЛИСТ 5: «Покрытия_Все_Схемы» (СРАВНЕНИЕ ВСЕХ 30 ПОКРЫТИЙ П1–П30)
-  // =========================================================================
-  styleTitleBanner(
-    wsRoofAll,
-    'A1:O2',
-    'СРАВНИТЕЛЬНЫЙ РАСЧЕТ ВСЕХ 30 ПОКРЫТИЙ И ЧЕРДАЧНЫХ ПЕРЕКРЫТИЙ (П1–П30, СХЕМЫ «а»–«е»)',
-    'Все 30 вариантов покрытий пересчитываются автоматически по выбранному городу, типу здания, условиям А/Б и утеплителю с листа «Ввод_и_Итоги»'
-  );
-  wsRoofAll.columns = [
-    { width: 8 }, { width: 8 }, { width: 34 }, { width: 8 },
-    { width: 8 }, { width: 8 }, { width: 9 }, { width: 10 },
-    { width: 10 }, { width: 11 }, { width: 11 }, { width: 10 },
-    { width: 10 }, { width: 10 }, { width: 16 },
-  ];
-  styleTableHeader(wsRoofAll, 4, [
-    'Шифр', 'Схема', 'Тип покрытия / перекрытия', 'h, мм',
-    'd, мм', 'шаг, мм', 'a, м', 'R_пл',
-    'R_без_ут', 'δ_ут.расч', 'δ_ут.прин', 'R_0^ф',
-    'D_покр', 't_н, °C', 'Статус',
-  ]);
-  roofList.forEach((rf, idx) => {
-    const r = 5 + idx;
-    wsRoofAll.getRow(r).height = 21;
-    wsRoofAll.getCell(`A${r}`).value = rf.id;
-    styleFormulaCell(wsRoofAll.getCell(`A${r}`), '@', true, rf.id === calc.cipher.roofCode);
-    wsRoofAll.getCell(`B${r}`).value = `«${rf.type}»`;
-    styleFormulaCell(wsRoofAll.getCell(`B${r}`), '@');
-    wsRoofAll.getCell(`C${r}`).value = rf.name;
-    styleLabelCell(wsRoofAll.getCell(`C${r}`));
-    wsRoofAll.getCell(`D${r}`).value = rf.slab.height;
-    styleFormulaCell(wsRoofAll.getCell(`D${r}`), '0');
-    wsRoofAll.getCell(`E${r}`).value = rf.slab.voidDiameter;
-    styleFormulaCell(wsRoofAll.getCell(`E${r}`), '0');
-    wsRoofAll.getCell(`F${r}`).value = rf.slab.spacing;
-    styleFormulaCell(wsRoofAll.getCell(`F${r}`), '0');
-    wsRoofAll.getCell(`G${r}`).value = { formula: `ROUND(SQRT(PI()*(E${r}/1000)^2/4),4)` };
-    styleFormulaCell(wsRoofAll.getCell(`G${r}`), '0.0000');
-
-    const lamB = `IF('Ввод_и_Итоги'!$C$33="А",1.92,2.04)`;
-    const sB = `IF('Ввод_и_Итоги'!$C$33="А",17.98,19.4)`;
-    wsRoofAll.getCell(`H${r}`).value = {
-      formula: `ROUND((F${r}/1000)/(((F${r}/1000-G${r})/((D${r}/1000)/${lamB}))+(G${r}/(((D${r}/1000-G${r})/${lamB})+0.15))),3)`,
-    };
-    styleFormulaCell(wsRoofAll.getCell(`H${r}`), '0.000', true);
-
-    const nonSlabLayers = rf.layers.filter(
-      (l) => !l.isInsulation && l.materialId && l.materialId !== 'reinforced_concrete'
-    );
-    const extraR = nonSlabLayers.map(
-      (l) =>
-        `${l.thickness}/IF('Ввод_и_Итоги'!$C$33="А",INDEX('Справ_Материалы'!$E$2:$E$${matEndRow},MATCH("${l.materialId}",'Справ_Материалы'!$A$2:$A$${matEndRow},0)),INDEX('Справ_Материалы'!$F$2:$F$${matEndRow},MATCH("${l.materialId}",'Справ_Материалы'!$A$2:$A$${matEndRow},0)))`
-    );
-    const extraRStr = extraR.length > 0 ? `+${extraR.join('+')}` : '';
-    wsRoofAll.getCell(`I${r}`).value = {
-      formula: `ROUND(1/'Ввод_и_Итоги'!$C$34+H${r}${extraRStr}+1/'Ввод_и_Итоги'!$C$35,3)`,
-    };
-    styleFormulaCell(wsRoofAll.getCell(`I${r}`), '0.000');
-    wsRoofAll.getCell(`J${r}`).value = {
-      formula: `ROUND(('Ввод_и_Итоги'!$F$27*${rf.increasingFactor_n}-I${r})*'Ввод_и_Итоги'!$F$33,3)`,
-    };
-    styleFormulaCell(wsRoofAll.getCell(`J${r}`), '0.000');
-    wsRoofAll.getCell(`K${r}`).value = { formula: `MAX(0.05,ROUNDUP(J${r},2))` };
-    styleFormulaCell(wsRoofAll.getCell(`K${r}`), '0.00', true, true);
-    wsRoofAll.getCell(`L${r}`).value = {
-      formula: `ROUND(I${r}-H${r}+(((D${r}-E${r})/1000)/${lamB}+0.15)+K${r}/'Ввод_и_Итоги'!$F$33,2)`,
-    };
-    styleFormulaCell(wsRoofAll.getCell(`L${r}`), '0.00', true);
-
-    // D покрытия по сечению через пустоту (s_возд = 0)
-    const extraD = nonSlabLayers.map(
-      (l) =>
-        `(${l.thickness}/IF('Ввод_и_Итоги'!$C$33="А",INDEX('Справ_Материалы'!$E$2:$E$${matEndRow},MATCH("${l.materialId}",'Справ_Материалы'!$A$2:$A$${matEndRow},0)),INDEX('Справ_Материалы'!$F$2:$F$${matEndRow},MATCH("${l.materialId}",'Справ_Материалы'!$A$2:$A$${matEndRow},0))))*IF('Ввод_и_Итоги'!$C$33="А",INDEX('Справ_Материалы'!$G$2:$G$${matEndRow},MATCH("${l.materialId}",'Справ_Материалы'!$A$2:$A$${matEndRow},0)),INDEX('Справ_Материалы'!$H$2:$H$${matEndRow},MATCH("${l.materialId}",'Справ_Материалы'!$A$2:$A$${matEndRow},0)))`
-    );
-    const extraDStr = extraD.length > 0 ? `+${extraD.join('+')}` : '';
-    wsRoofAll.getCell(`M${r}`).value = {
-      formula: `ROUND((((D${r}-E${r})/1000)/${lamB})*${sB}+(K${r}/'Ввод_и_Итоги'!$F$33)*'Ввод_и_Итоги'!$F$34${extraDStr},2)`,
-    };
-    styleFormulaCell(wsRoofAll.getCell(`M${r}`), '0.00');
-    wsRoofAll.getCell(`N${r}`).value = { formula: excelDesignTempByD(`M${r}`) };
-    styleFormulaCell(wsRoofAll.getCell(`N${r}`), '0.0');
-    wsRoofAll.getCell(`O${r}`).value = {
-      formula: `IF(L${r}>='Ввод_и_Итоги'!$F$27*${rf.increasingFactor_n},"СООТВЕТСТВУЕТ ✓","ПРОВЕРИТЬ ✗")`,
-    };
-    styleFormulaCell(wsRoofAll.getCell(`O${r}`), '@', true);
-  });
-
-  // =========================================================================
-  // 7. ЛИСТ 6: «Подполье_ПТП» (ТЕХНИЧЕСКОЕ ПОДПОЛЬЕ И ТРУБОПРОВОДЫ)
+  // 5. ЛИСТ: «Подполье_ПТП» (ТЕХНИЧЕСКОЕ ПОДПОЛЬЕ И ТРУБОПРОВОДЫ)
   // =========================================================================
   styleTitleBanner(
     wsBasement,

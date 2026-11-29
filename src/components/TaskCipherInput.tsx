@@ -91,7 +91,7 @@ export const TaskCipherInput: React.FC<TaskCipherInputProps> = ({
 
   return (
     <div className="space-y-6">
-      {/* Баннер автономной книги Microsoft Excel (.xlsx) с 18 листами и экспорта в Microsoft Word (.docx) */}
+      {/* Баннер автономной книги Microsoft Excel (.xlsx) с 16 листами и экспорта в Microsoft Word (.docx) */}
       {onExportExcel && (
         <div className="bg-gradient-to-r from-emerald-950/70 via-slate-900 to-blue-950/60 border border-emerald-500/30 rounded-2xl p-5 shadow-lg">
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
@@ -102,7 +102,7 @@ export const TaskCipherInput: React.FC<TaskCipherInputProps> = ({
                 </div>
                 <div>
                   <h2 className="text-base font-bold text-white">
-                    Автономный калькулятор Microsoft Excel (.xlsx, 18 листов) и пояснительная записка Word (.docx)
+                    Автономный калькулятор Microsoft Excel (.xlsx, 16 листов) и пояснительная записка Word (.docx)
                   </h2>
                   <p className="text-xs text-slate-300">
                     Скачайте расчетную книгу Excel (включая листы «В_отчет» и «Формулы_расчета», 4 графика Шибеко и AutoCAD) или готовую пояснительную записку Microsoft Word (.docx) с полным сохранением структуры таблиц из листа «В_отчет».

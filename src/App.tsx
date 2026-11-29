@@ -16,7 +16,7 @@ import { WindowCalculator } from './components/WindowCalculator';
 import { AutoCadCalculator } from './components/AutoCadCalculator';
 import { ReportPreview } from './components/ReportPreview';
 import { ProjectsModal } from './components/ProjectsModal';
-import { LocalModeModal } from './components/LocalModeModal';
+import { ExcelPasswordModal } from './components/ExcelPasswordModal';
 import { CalculationOverridesEditor } from './components/CalculationOverridesEditor';
 import { MaterialsCatalogModal } from './components/MaterialsCatalogModal';
 import { NormativeWarningBanner } from './components/NormativeWarningBanner';
@@ -31,7 +31,7 @@ export default function App() {
   const [cipher, setCipher] = useState<DecodedCipher>(PDF_REFERENCE_CIPHER);
   const [activeTab, setActiveTab] = useState<string>('task');
   const [isProjectsModalOpen, setIsProjectsModalOpen] = useState<boolean>(false);
-  const [isLocalModalOpen, setIsLocalModalOpen] = useState<boolean>(false);
+  const [isExcelPasswordModalOpen, setIsExcelPasswordModalOpen] = useState<boolean>(false);
   const [isMaterialsCatalogOpen, setIsMaterialsCatalogOpen] = useState<boolean>(false);
   const [isOverridesEditorOpen, setIsOverridesEditorOpen] = useState<boolean>(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -51,11 +51,16 @@ export default function App() {
     setTimeout(() => setToastMessage(null), 3500);
   };
 
-  // Экспорт в автономную книгу Excel (.xlsx с живыми формулами)
-  const handleExportExcel = async () => {
+  // Запрос пароля перед экспортом в Excel (.xlsx)
+  const handleExportExcel = () => {
+    setIsExcelPasswordModalOpen(true);
+  };
+
+  // Экспорт в автономную книгу Excel (.xlsx с живыми формулами) после подтверждения пароля
+  const handleConfirmedExportExcel = async () => {
     try {
       await exportCourseworkToExcel(calculation);
-      showToast('Автономная книга Excel (.xlsx, 18 листов, В_отчет, Формулы_расчета, графики Шибеко и AutoCAD) сформирована!');
+      showToast('Автономная книга Excel (.xlsx, 16 листов, В_отчет, Формулы_расчета, графики Шибеко и AutoCAD) сформирована!');
     } catch (err) {
       console.error('Ошибка экспорта в Excel:', err);
       showToast('Не удалось сформировать файл Excel. Попробуйте снова.');
@@ -140,7 +145,6 @@ export default function App() {
         setActiveTab={setActiveTab}
         onOpenProjects={() => setIsProjectsModalOpen(true)}
         onSaveCurrentProject={handleQuickSave}
-        onOpenLocalModal={() => setIsLocalModalOpen(true)}
         onOpenMaterialsCatalog={() => setIsMaterialsCatalogOpen(true)}
         onOpenOverridesEditor={() => setIsOverridesEditorOpen(true)}
         hasOverrides={hasOverrides}
@@ -243,17 +247,9 @@ export default function App() {
       {/* Подвал */}
       <footer className="border-t border-slate-900 bg-slate-950/80 text-center py-4 text-xs text-slate-500">
         <div className="max-w-7xl mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-2">
-          <div className="flex items-center gap-3">
-            <span>
-              «Теплофизика-Калькулятор» — автоматизированное проектирование по СП 2.04.01-2020 и СН 2.04.02-2020
-            </span>
-            <button
-              onClick={() => setIsLocalModalOpen(true)}
-              className="text-blue-400 hover:text-blue-300 underline font-medium cursor-pointer"
-            >
-              Автономная работа на ПК (100% Offline)
-            </button>
-          </div>
+          <span>
+            «Теплофизика-Калькулятор» — автоматизированное проектирование по СП 2.04.01-2020 и СН 2.04.02-2020
+          </span>
           <span>Белорусский национальный технический университет (БНТУ)</span>
         </div>
       </footer>
@@ -269,10 +265,11 @@ export default function App() {
         }}
       />
 
-      {/* Модальное окно локального режима на ПК */}
-      <LocalModeModal
-        isOpen={isLocalModalOpen}
-        onClose={() => setIsLocalModalOpen(false)}
+      {/* Модальное окно ввода пароля для экспорта Excel */}
+      <ExcelPasswordModal
+        isOpen={isExcelPasswordModalOpen}
+        onClose={() => setIsExcelPasswordModalOpen(false)}
+        onAuthorizedExport={handleConfirmedExportExcel}
       />
 
       {/* Модальное окно справочника материалов СП 2.04.01-2020 */}
