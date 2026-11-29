@@ -2057,6 +2057,13 @@ test('Инструкция пользователя (руководство пр
   const wordAuthWrong = await verifyWordPassword('0000000');
   assert.equal(wordAuthValid, true, 'Пароль к Word должен быть 1111304');
   assert.equal(wordAuthWrong, false, 'Неверный пароль к Word должен быть отклонен');
+
+  // Проверка автора приложения в FAQ инструкции
+  const fs = await import('node:fs/promises');
+  const modalCode = await fs.readFile('src/components/InstructionModal.tsx', 'utf-8');
+  assert.ok(modalCode.includes('Синькевич Владислав Андреевич'), 'Инструкция должна содержать ФИО автора');
+  assert.ok(modalCode.includes('11004224'), 'Инструкция должна содержать номер группы автора');
+  assert.ok(modalCode.includes('@w_e_r_t_y_1'), 'Инструкция должна содержать Telegram автора');
 });
 
 

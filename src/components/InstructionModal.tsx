@@ -25,7 +25,11 @@ import {
   Building2,
   AlertCircle,
   MapPin,
-  ShieldCheck,
+  FolderOpen,
+  Save,
+  HardDrive,
+  Download,
+  Upload,
 } from 'lucide-react';
 
 interface InstructionModalProps {
@@ -33,12 +37,15 @@ interface InstructionModalProps {
   onClose: () => void;
   onNavigateTab?: (tabId: string) => void;
   onOpenOverrides?: () => void;
+  onOpenProjects?: () => void;
+  onSaveCurrentProject?: () => void;
 }
 
 type GuideSectionId =
   | 'start'
   | 'climate'
   | 'sections'
+  | 'projects'
   | 'autocad'
   | 'export'
   | 'overrides'
@@ -56,6 +63,7 @@ const SECTIONS: GuideSection[] = [
   { id: 'start', title: 'Быстрый старт за 3 шага', shortTitle: 'Быстрый старт', icon: Sparkles, badge: 'С чего начать' },
   { id: 'climate', title: 'Параметры климата и микроклимата (Обязательно к проверке)', shortTitle: 'Климат и микроклимат', icon: Thermometer, badge: 'Важно' },
   { id: 'sections', title: 'Разделы курсовой работы (Стена, Покрытие, ПТП, Окна)', shortTitle: 'Разделы 1–5', icon: Layers },
+  { id: 'projects', title: 'Локальное сохранение работы и база проектов (IndexedDB)', shortTitle: 'Сохранение проектов', icon: FolderOpen, badge: 'IndexedDB' },
   { id: 'autocad', title: 'Координаты для AutoCAD (ПОЛИЛИНИЯ / PLINE)', shortTitle: 'AutoCAD (графики)', icon: Compass, badge: 'PLINE' },
   { id: 'export', title: 'Экспорт в Excel (16 листов), Word (OMML) и PDF (ГОСТ)', shortTitle: 'Экспорт и отчеты', icon: FileSpreadsheet, badge: 'Отчеты' },
   { id: 'overrides', title: 'Редактор «Параметры» (Тонкая настройка всех формул)', shortTitle: 'Параметры', icon: Sliders },
@@ -67,6 +75,8 @@ export const InstructionModal: React.FC<InstructionModalProps> = ({
   onClose,
   onNavigateTab,
   onOpenOverrides,
+  onOpenProjects,
+  onSaveCurrentProject,
 }) => {
   const [activeSection, setActiveSection] = useState<GuideSectionId>('start');
   const [dontShowAgain, setDontShowAgain] = useState<boolean>(() => {
@@ -131,7 +141,7 @@ export const InstructionModal: React.FC<InstructionModalProps> = ({
       />
 
       {/* Окно инструкции */}
-      <div className="relative z-10 w-full max-w-5xl h-[92vh] max-h-[860px] bg-slate-900 border border-slate-700/80 rounded-2xl shadow-2xl flex flex-col overflow-hidden text-slate-100">
+      <div className="relative z-10 w-full max-w-5xl h-[92vh] max-h-[880px] bg-slate-900 border border-slate-700/80 rounded-2xl shadow-2xl flex flex-col overflow-hidden text-slate-100">
         {/* Верхняя шапка */}
         <div className="flex items-center justify-between px-5 py-3.5 border-b border-slate-800 bg-slate-950/70">
           <div className="flex items-center space-x-3">
@@ -148,7 +158,7 @@ export const InstructionModal: React.FC<InstructionModalProps> = ({
                 </span>
               </div>
               <p className="text-xs text-slate-400">
-                Полное руководство по расчету строительной теплофизики, проверке нормативов и выгрузке отчетов
+                Полное руководство по теплофизическому расчету, сохранению проектов, проверке нормативов и выгрузке отчетов
               </p>
             </div>
           </div>
@@ -210,11 +220,11 @@ export const InstructionModal: React.FC<InstructionModalProps> = ({
             <div className="hidden md:block mt-auto pt-3 border-t border-slate-800/80 px-2 space-y-2">
               <div className="bg-slate-900/90 border border-slate-800 rounded-xl p-2.5 text-[11px] text-slate-400 space-y-1">
                 <div className="flex items-center gap-1.5 text-slate-300 font-semibold">
-                  <Lock className="w-3.5 h-3.5 text-amber-400" />
-                  <span>Защита экспорта:</span>
+                  <HardDrive className="w-3.5 h-3.5 text-blue-400" />
+                  <span>Локальная память:</span>
                 </div>
                 <div className="text-[10px] text-slate-300">
-                  Отчеты Excel и Word защищены персональным паролем доступа.
+                  Все проекты сохраняются в IndexedDB на вашем ПК.
                 </div>
               </div>
             </div>
@@ -231,7 +241,7 @@ export const InstructionModal: React.FC<InstructionModalProps> = ({
                     <span>Быстрый старт: Расчет курсовой работы за 3 шага</span>
                   </h3>
                   <p className="text-xs text-slate-400 mt-1">
-                    Программный комплекс автоматизирует 100% вычислений курсовой работы по строительной теплофизике кафедры «Строительная физика» БНТУ по нормам Республики Беларусь.
+                    Программный комплекс автоматизирует 100% вычислений курсовой работы по строительной теплофизике кафедры «Строительная физика» БНТУ по действующим нормам СП 2.04.01-2020 и СН 2.04.02-2020.
                   </p>
                 </div>
 
@@ -244,7 +254,7 @@ export const InstructionModal: React.FC<InstructionModalProps> = ({
                       </div>
                       <h4 className="font-bold text-white text-sm">Введите шифр или выберите пример</h4>
                       <p className="text-xs text-slate-400">
-                        На вкладке «1. Исходные и шифр» введите шифр вашего задания (например,{' '}
+                        На вкладке «1. Исходные и шифр» введите шифр задания (например,{' '}
                         <code className="text-sky-300 bg-slate-900 px-1 py-0.5 rounded font-mono">
                           Жилое – Г27 – 12 – С11 – П3 – ПТП10 – У11 – О5
                         </code>
@@ -288,9 +298,9 @@ export const InstructionModal: React.FC<InstructionModalProps> = ({
                       <div className="w-7 h-7 rounded-lg bg-indigo-600/30 text-indigo-400 font-bold flex items-center justify-center text-xs border border-indigo-500/40">
                         3
                       </div>
-                      <h4 className="font-bold text-white text-sm">Выгрузите готовую работу</h4>
+                      <h4 className="font-bold text-white text-sm">Сохраните и выгрузите отчеты</h4>
                       <p className="text-xs text-slate-400">
-                        Скачайте расчетную книгу Excel (.xlsx, 16 листов с живыми формулами), пояснительную записку Word (.docx) с формулами OMML, полилинии для AutoCAD или распечатайте академический отчет PDF по ГОСТ 2.105-95.
+                        Сохраните проект локально в браузере (IndexedDB), скачайте расчетную книгу Excel (.xlsx), пояснительную записку Word (.docx) с формулами OMML или скопируйте полилинии для AutoCAD.
                       </p>
                     </div>
                     <button
@@ -301,6 +311,48 @@ export const InstructionModal: React.FC<InstructionModalProps> = ({
                       <span>Перейти к разделу отчета</span>
                       <ArrowRight className="w-3.5 h-3.5" />
                     </button>
+                  </div>
+                </div>
+
+                {/* Расшифровка структуры шифра */}
+                <div className="bg-slate-950/70 border border-slate-800 rounded-xl p-4 space-y-2">
+                  <h4 className="text-xs font-bold text-white uppercase tracking-wider flex items-center gap-2">
+                    <BookOpen className="w-4 h-4 text-sky-400" />
+                    <span>Структура шифра курсового задания БНТУ:</span>
+                  </h4>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+                    <div className="bg-slate-900 p-2 rounded border border-slate-800">
+                      <span className="text-slate-400 block text-[11px]">1. Назначение:</span>
+                      <b className="text-sky-300">Жилое</b> (9 типов зданий)
+                    </div>
+                    <div className="bg-slate-900 p-2 rounded border border-slate-800">
+                      <span className="text-slate-400 block text-[11px]">2. Город:</span>
+                      <b className="text-sky-300">Г27</b> (Гродно, 31 город)
+                    </div>
+                    <div className="bg-slate-900 p-2 rounded border border-slate-800">
+                      <span className="text-slate-400 block text-[11px]">3. Этажность:</span>
+                      <b className="text-sky-300">12 этажей</b> (высота здания H)
+                    </div>
+                    <div className="bg-slate-900 p-2 rounded border border-slate-800">
+                      <span className="text-slate-400 block text-[11px]">4. Наружная стена:</span>
+                      <b className="text-sky-300">С11</b> (С1..С16)
+                    </div>
+                    <div className="bg-slate-900 p-2 rounded border border-slate-800">
+                      <span className="text-slate-400 block text-[11px]">5. Покрытие:</span>
+                      <b className="text-sky-300">П3</b> (П1..П16)
+                    </div>
+                    <div className="bg-slate-900 p-2 rounded border border-slate-800">
+                      <span className="text-slate-400 block text-[11px]">6. Подполье:</span>
+                      <b className="text-sky-300">ПТП10</b> (ПТП1..ПТП16)
+                    </div>
+                    <div className="bg-slate-900 p-2 rounded border border-slate-800">
+                      <span className="text-slate-400 block text-[11px]">7. Утеплитель:</span>
+                      <b className="text-sky-300">У11</b> (У1..У16)
+                    </div>
+                    <div className="bg-slate-900 p-2 rounded border border-slate-800">
+                      <span className="text-slate-400 block text-[11px]">8. Окно:</span>
+                      <b className="text-sky-300">О5</b> (О1..О10)
+                    </div>
                   </div>
                 </div>
 
@@ -584,7 +636,138 @@ export const InstructionModal: React.FC<InstructionModalProps> = ({
               </div>
             )}
 
-            {/* РАЗДЕЛ 4: AutoCAD */}
+            {/* РАЗДЕЛ 4: Локальное сохранение работы и база проектов (НОВЫЙ ПОДРОБНЫЙ ПУНКТ) */}
+            {activeSection === 'projects' && (
+              <div className="space-y-6" data-testid="instruction-content-projects">
+                <div>
+                  <h3 className="text-lg font-bold text-white flex items-center gap-2">
+                    <FolderOpen className="w-5 h-5 text-amber-400" />
+                    <span>Локальное сохранение работы и база проектов (IndexedDB)</span>
+                  </h3>
+                  <p className="text-xs text-slate-400 mt-1">
+                    Как сохранять свои варианты расчетов, предотвратить потерю данных и переносить проекты между компьютерами
+                  </p>
+                </div>
+
+                {/* Преимущества локального хранилища */}
+                <div className="bg-gradient-to-r from-amber-950/30 via-slate-900 to-blue-950/30 border border-amber-600/40 rounded-xl p-4 space-y-2 text-xs">
+                  <div className="flex items-center gap-2 font-bold text-amber-300 text-sm">
+                    <HardDrive className="w-4 h-4 text-amber-400 shrink-0" />
+                    <span>100% приватность и автономность без интернета</span>
+                  </div>
+                  <p className="text-slate-300">
+                    Все ваши расчеты, введенные параметры и созданные проекты сохраняются прямо во встроенную локальную базу данных вашего браузера — <b>IndexedDB</b>. Данные <b>не передаются на сторонние серверы</b>, не зависят от стабильности интернет-соединения и защищены от стирания при закрытии вкладки или перезагрузке страницы.
+                  </p>
+                </div>
+
+                {/* Что сохраняется в проекте */}
+                <div className="bg-slate-950/70 border border-slate-800 rounded-xl p-4 space-y-3">
+                  <h4 className="font-bold text-white text-xs uppercase tracking-wider flex items-center gap-2">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+                    <span>Что именно сохраняется в вашем проекте:</span>
+                  </h4>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs text-slate-300">
+                    <div className="flex items-start gap-2 bg-slate-900 p-2.5 rounded-lg border border-slate-800">
+                      <span className="text-emerald-400 font-bold">•</span>
+                      <span><b>Полный шифр задания:</b> город, тип здания, этажность, коды конструкций и материалов.</span>
+                    </div>
+                    <div className="flex items-start gap-2 bg-slate-900 p-2.5 rounded-lg border border-slate-800">
+                      <span className="text-emerald-400 font-bold">•</span>
+                      <span><b>Все ручные переопределения:</b> индивидуальные толщины слоев, коэффициенты λ и μ.</span>
+                    </div>
+                    <div className="flex items-start gap-2 bg-slate-900 p-2.5 rounded-lg border border-slate-800">
+                      <span className="text-emerald-400 font-bold">•</span>
+                      <span><b>Параметры техподполья:</b> размеры L × B, высота цоколя h_цок, диаметры теплосетей и n_а.</span>
+                    </div>
+                    <div className="flex items-start gap-2 bg-slate-900 p-2.5 rounded-lg border border-slate-800">
+                      <span className="text-emerald-400 font-bold">•</span>
+                      <span><b>Настройки окон:</b> выбранный тип местности (A/B/C) и аэродинамический коэффициент c_н − c_п.</span>
+                    </div>
+                    <div className="flex items-start gap-2 bg-slate-900 p-2.5 rounded-lg border border-slate-800 sm:col-span-2">
+                      <span className="text-emerald-400 font-bold">•</span>
+                      <span><b>Метаданные проекта:</b> имя студента, группа, пользовательские заметки к варианту и точное время сохранения.</span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Пошаговая инструкция сохранения и загрузки */}
+                <div className="space-y-3">
+                  <h4 className="font-bold text-white text-sm">Инструкция по работе с проектами:</h4>
+
+                  {/* Способ 1: Быстрое сохранение */}
+                  <div className="bg-slate-950/60 border border-slate-800 rounded-xl p-3.5 space-y-1.5 text-xs">
+                    <div className="flex items-center gap-2 font-semibold text-blue-300">
+                      <Save className="w-4 h-4 text-blue-400" />
+                      <span>1. Быстрое сохранение в 1 клик</span>
+                    </div>
+                    <p className="text-slate-300">
+                      В верхнем правом углу нажмите кнопку <b className="text-white">«Меню»</b> и выберите пункт <b className="text-blue-300">«Сохранить текущий вариант»</b>. Приложение мгновенно запишет снимок расчета в базу данных и подтвердит сохранение анимацией конфетти и всплывающим уведомлением.
+                    </p>
+                  </div>
+
+                  {/* Способ 2: База проектов */}
+                  <div className="bg-slate-950/60 border border-slate-800 rounded-xl p-3.5 space-y-1.5 text-xs">
+                    <div className="flex items-center gap-2 font-semibold text-amber-300">
+                      <FolderOpen className="w-4 h-4 text-amber-400" />
+                      <span>2. База проектов (Просмотр, переключение и заметки)</span>
+                    </div>
+                    <p className="text-slate-300">
+                      В боковом <b className="text-white">«Меню»</b> выберите <b className="text-amber-300">«База проектов»</b>. В открывшемся окне отображается список всех сохраненных вариантов с удобным поиском. Вы можете:
+                    </p>
+                    <ul className="list-disc list-inside pl-3 space-y-1 text-slate-400">
+                      <li>Загрузить любой ранее сохраненный расчет нажатием кнопки «Загрузить».</li>
+                      <li>Задать осмысленное имя проекту (например, «Вариант 27 — Гродно для Иванова И.И.») и добавить комментарии.</li>
+                      <li>Удалить устаревшие черновики кнопкой с иконкой корзины.</li>
+                    </ul>
+                  </div>
+
+                  {/* Способ 3: Экспорт и импорт базы (JSON) */}
+                  <div className="bg-slate-950/60 border border-slate-800 rounded-xl p-3.5 space-y-1.5 text-xs">
+                    <div className="flex items-center gap-2 font-semibold text-emerald-300">
+                      <Download className="w-4 h-4 text-emerald-400" />
+                      <span>3. Перенос проектов на другой компьютер (Экспорт / Импорт JSON)</span>
+                    </div>
+                    <p className="text-slate-300">
+                      В окне «База проектов» есть кнопки <b className="text-emerald-300">«Экспорт JSON»</b> и <b className="text-sky-300">«Импорт JSON»</b>. Вы можете выгрузить файл резервной копии со всеми вашими проектами на флешку или в облако, а затем на другом компьютере (дома или в университете) импортировать его обратно без потери данных.
+                    </p>
+                  </div>
+                </div>
+
+                {/* Кнопки быстрых действий */}
+                <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-800">
+                  <div className="text-xs text-slate-400">
+                    Попробуйте сохранить текущий вариант прямо сейчас:
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {onSaveCurrentProject && (
+                      <button
+                        type="button"
+                        onClick={onSaveCurrentProject}
+                        className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold bg-blue-600 hover:bg-blue-500 text-white shadow transition cursor-pointer"
+                      >
+                        <Save className="w-3.5 h-3.5" />
+                        <span>Сохранить текущий вариант</span>
+                      </button>
+                    )}
+                    {onOpenProjects && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onClose();
+                          onOpenProjects();
+                        }}
+                        className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-amber-300 border border-slate-700 transition cursor-pointer"
+                      >
+                        <FolderOpen className="w-3.5 h-3.5" />
+                        <span>Открыть базу проектов</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* РАЗДЕЛ 5: AutoCAD */}
             {activeSection === 'autocad' && (
               <div className="space-y-6" data-testid="instruction-content-autocad">
                 <div>
@@ -656,7 +839,7 @@ export const InstructionModal: React.FC<InstructionModalProps> = ({
               </div>
             )}
 
-            {/* РАЗДЕЛ 5: Экспорт и отчеты */}
+            {/* РАЗДЕЛ 6: Экспорт и отчеты */}
             {activeSection === 'export' && (
               <div className="space-y-6" data-testid="instruction-content-export">
                 <div>
@@ -725,7 +908,7 @@ export const InstructionModal: React.FC<InstructionModalProps> = ({
               </div>
             )}
 
-            {/* РАЗДЕЛ 6: Ручная настройка («Параметры») */}
+            {/* РАЗДЕЛ 7: Ручная настройка («Параметры») */}
             {activeSection === 'overrides' && (
               <div className="space-y-6" data-testid="instruction-content-overrides">
                 <div>
@@ -774,7 +957,7 @@ export const InstructionModal: React.FC<InstructionModalProps> = ({
               </div>
             )}
 
-            {/* РАЗДЕЛ 7: Частые вопросы (FAQ) */}
+            {/* РАЗДЕЛ 8: Частые вопросы (FAQ) */}
             {activeSection === 'faq' && (
               <div className="space-y-6" data-testid="instruction-content-faq">
                 <div>
@@ -788,9 +971,38 @@ export const InstructionModal: React.FC<InstructionModalProps> = ({
                 </div>
 
                 <div className="space-y-4">
+                  <div className="bg-gradient-to-r from-blue-950/60 via-slate-950/80 to-indigo-950/60 border border-blue-500/40 rounded-xl p-4 space-y-2.5">
+                    <div className="flex items-center gap-2">
+                      <div className="w-6 h-6 rounded-lg bg-blue-600 text-white flex items-center justify-center text-xs font-bold shrink-0">
+                        1
+                      </div>
+                      <h4 className="font-bold text-white text-xs sm:text-sm">
+                        Кто создал это приложение?
+                      </h4>
+                    </div>
+                    <div className="text-xs text-slate-200 pl-8 space-y-2">
+                      <p>
+                        Автор и разработчик расчетного комплекса:{' '}
+                        <b className="text-sky-300 font-semibold">Синькевич Владислав Андреевич</b>,{' '}
+                        студент группы <b className="text-white font-mono">11004224</b> (Белорусский национальный технический университет).
+                      </p>
+                      <p className="flex flex-wrap items-center gap-2 text-slate-300">
+                        <span>Для связи, вопросов и предложений:</span>
+                        <a
+                          href="https://t.me/w_e_r_t_y_1"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-sky-600/20 hover:bg-sky-600/30 text-sky-300 border border-sky-500/40 font-mono text-xs transition cursor-pointer"
+                        >
+                          <span>Telegram: @w_e_r_t_y_1</span>
+                        </a>
+                      </p>
+                    </div>
+                  </div>
+
                   <div className="bg-slate-950/60 border border-slate-800 rounded-xl p-4 space-y-1.5">
                     <h4 className="font-bold text-white text-xs">
-                      1. Почему фактическое R0ф отличается от термического сопротивления Rт?
+                      2. Почему фактическое R0ф отличается от термического сопротивления Rт?
                     </h4>
                     <p className="text-xs text-slate-300">
                       Потому что общее сопротивление теплопередаче R0ф учитывает сопротивление теплоотдаче внутренней поверхности (Rв = 1/αв = 1/8,7 ≈ 0,115) и наружной поверхности (Rн = 1/αн = 1/23 ≈ 0,043), а также коэффициент теплотехнической однородности r: R0ф = (Rв + Rт + Rн) · r. Термическое сопротивление Rт отражает только сумму слоев конструкции без учета теплоотдачи и мостиков холода.
@@ -799,7 +1011,7 @@ export const InstructionModal: React.FC<InstructionModalProps> = ({
 
                   <div className="bg-slate-950/60 border border-slate-800 rounded-xl p-4 space-y-1.5">
                     <h4 className="font-bold text-white text-xs">
-                      2. Как по графику Фокина доказывается отсутствие влагонакопления?
+                      3. Как по графику Фокина доказывается отсутствие влагонакопления?
                     </h4>
                     <p className="text-xs text-slate-300">
                       По методу Фокина строится график распределения парциального давления водяного пара e(x) и упругости насыщенного водяного пара E(x) в масштабе сопротивлений паропроницанию Rп. Если линия e(x) везде лежит ниже кривой E(x) и не касается ее, выпадение конденсата в толще ограждения отсутствует, и влажностный режим конструкции считается обеспеченным.
@@ -808,7 +1020,7 @@ export const InstructionModal: React.FC<InstructionModalProps> = ({
 
                   <div className="bg-slate-950/60 border border-slate-800 rounded-xl p-4 space-y-1.5">
                     <h4 className="font-bold text-white text-xs">
-                      3. Зачем в техподполье считаются два тепловых баланса?
+                      4. Зачем в техподполье считаются два тепловых баланса?
                     </h4>
                     <p className="text-xs text-slate-300">
                       Первый баланс рассчитывается при минимально допустимом санитарно-гигиеническом сопротивлении перекрытия R_мин.пер, чтобы определить минимально необходимую температуру подполья t_п1. Второй баланс выполняется уже с фактическим утеплением перекрытия (R0ф), что отражает реальный температурный режим техподполья t_п2 при эксплуатации с учетом утепления.
@@ -817,7 +1029,7 @@ export const InstructionModal: React.FC<InstructionModalProps> = ({
 
                   <div className="bg-slate-950/60 border border-slate-800 rounded-xl p-4 space-y-1.5">
                     <h4 className="font-bold text-white text-xs">
-                      4. Как восстановить исходный шифр задания?
+                      5. Как восстановить исходный шифр задания?
                     </h4>
                     <p className="text-xs text-slate-300">
                       На вкладке «1. Исходные и шифр» выберите нужный пресет из выпадающего списка или введите шифр вручную. Если были внесены ручные переопределения, в окне «Параметры» нажмите кнопку «Сбросить параметры».
@@ -826,7 +1038,7 @@ export const InstructionModal: React.FC<InstructionModalProps> = ({
 
                   <div className="bg-slate-950/60 border border-slate-800 rounded-xl p-4 space-y-1.5">
                     <h4 className="font-bold text-white text-xs">
-                      5. Где сохраняются мои проекты?
+                      6. Где сохраняются мои проекты?
                     </h4>
                     <p className="text-xs text-slate-300">
                       В боковом меню («Меню» → «База проектов») можно сохранять неограниченное количество вариантов расчета с заметками. Все данные надежно хранятся локально в вашем браузере (IndexedDB).

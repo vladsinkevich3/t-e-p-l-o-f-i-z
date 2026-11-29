@@ -269,13 +269,26 @@ export default function App() {
         )}
       </main>
 
-      {/* Подвал */}
-      <footer className="border-t border-slate-900 bg-slate-950/80 text-center py-4 text-xs text-slate-500">
-        <div className="max-w-7xl mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-2">
+      {/* Подвал (виден только при прокрутке страницы вниз на последней строке) */}
+      <footer className="border-t border-slate-900 bg-slate-950/80 text-center py-4 text-xs text-slate-500 print:hidden">
+        <div className="max-w-7xl mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-2.5">
           <span>
             «Теплофизика-Калькулятор» — автоматизированное проектирование по СП 2.04.01-2020 и СН 2.04.02-2020
           </span>
-          <span>Белорусский национальный технический университет (БНТУ)</span>
+          <div className="flex flex-wrap items-center justify-center gap-2 text-slate-400">
+            <span>Белорусский национальный технический университет (БНТУ)</span>
+            <span className="text-slate-700 hidden sm:inline">•</span>
+            <a
+              href="https://t.me/w_e_r_t_y_1"
+              target="_blank"
+              rel="noopener noreferrer"
+              data-testid="bottom-author-link"
+              className="inline-flex items-center gap-1.5 text-sky-400 hover:text-sky-300 hover:underline transition font-medium"
+            >
+              <span>Синькевич В. А.</span>
+              <span className="font-mono text-slate-400">(tg: @w_e_r_t_y_1)</span>
+            </a>
+          </div>
         </div>
       </footer>
 
@@ -325,6 +338,8 @@ export default function App() {
         onClose={() => setIsInstructionModalOpen(false)}
         onNavigateTab={setActiveTab}
         onOpenOverrides={() => setIsOverridesEditorOpen(true)}
+        onOpenProjects={() => setIsProjectsModalOpen(true)}
+        onSaveCurrentProject={handleQuickSave}
       />
     </div>
   );
