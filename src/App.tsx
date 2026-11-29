@@ -77,17 +77,41 @@ export default function App() {
 
   // Экспорт в PDF
   const handleExportPdf = async () => {
-    // Временно переключаем на вкладку отчета для корректного захвата canvas, если нужно
     setActiveTab('report');
-    setTimeout(async () => {
-      try {
-        await exportReportToPdf('academic-report-document', calculation);
-        showToast('Академический отчет PDF успешно сформирован!');
-      } catch (err) {
-        console.error('Ошибка экспорта в PDF:', err);
-        window.print();
+    showToast('Формируем PDF-отчет (ГОСТ 2.105-95)...');
+
+    // Ждем фактического рендера #academic-report-document в DOM (до 3 сек)
+    const waitForReportEl = (): Promise<HTMLElement | null> =>
+      new Promise((resolve) => {
+        const deadline = Date.now() + 3000;
+        const tick = () => {
+          const el = document.getElementById('academic-report-document');
+          if (el) {
+            // Даем браузеру 1 кадр на раскладку стилей и SVG-чертежей
+            requestAnimationFrame(() => resolve(el));
+            return;
+          }
+          if (Date.now() >= deadline) {
+            resolve(null);
+            return;
+          }
+          requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+      });
+
+    try {
+      const el = await waitForReportEl();
+      if (!el) {
+        showToast('Не удалось найти документ отчета на странице. Попробуйте снова.');
+        return;
       }
-    }, 200);
+      await exportReportToPdf('academic-report-document', calculation);
+      showToast('Академический отчет PDF успешно сформирован!');
+    } catch (err) {
+      console.error('Ошибка экспорта в PDF:', err);
+      showToast('Не удалось сформировать PDF-отчет. Проверьте вкладку «Отчет (ГОСТ)» и попробуйте снова.');
+    }
   };
 
   // Печать
@@ -203,7 +227,7 @@ export default function App() {
         {activeTab === 'autocad' && (
           <AutoCadCalculator
             calc={calculation}
-            onExportExcel={() => showToast('Отчет Excel временно отключен.')}
+            onExportExcel={handleExportExcel}
           />
         )}
 

@@ -199,7 +199,7 @@ export const ALPHA_V = {
 
 export const ALPHA_N = {
   exterior: 23.0, // Наружные стены, покрытия
-  crawl_space_interior: 17.0, // Стены и пол в техподполье
+  crawl_space_interior: 12.0, // Перекрытия над техподпольями/подвалами (СП 2.04.01-2020 табл. 6.6)
   underground: 12.0,
 };
 
@@ -238,12 +238,33 @@ export const R_NORM = {
 };
 
 /**
- * Аэродинамические коэффициенты c_н и c_п по СП 2.04.01 / Шибеко (п. 6.2, стр. 49)
- * c_н = +0,8 (наветренная сторона), c_п = -0,6 (подветренная сторона) => c_н - c_п = 1,4
+ * Аэродинамические коэффициенты c_н и c_п по СП 2.04.01 / СН 2.01.05-2019 (ТКП EN 1991-1-4)
+ * c_н = +0,8 (наветренная сторона);
+ * c_п (подветренная сторона):
+ *   - по СН 2.01.05-2019 зависит от отношения H/d:
+ *       H/d <= 0.25 -> -0.3
+ *       H/d = 1.0   -> -0.5
+ *       H/d >= 5.0  -> -0.7  (между узлами — линейная интерполяция)
+ *   - в упрощенной методике Шибеко (стр. 49): c_п = -0,6 => c_н - c_п = 1,4
  */
 export const C_N_AERODYNAMIC = 0.8;
 export const C_P_AERODYNAMIC = -0.6;
 export const DELTA_C_AERODYNAMIC = 1.4;
+
+export function getLeewardAerodynamicCoeff(heightMeters: number, depthMeters: number): number {
+  const safeD = Math.max(0.1, depthMeters);
+  const ratio = heightMeters / safeD;
+  if (ratio <= 0.25) return -0.3;
+  if (ratio <= 1.0) {
+    const val = -0.3 + ((-0.5 - -0.3) / (1.0 - 0.25)) * (ratio - 0.25);
+    return +val.toFixed(4);
+  }
+  if (ratio < 5.0) {
+    const val = -0.5 + ((-0.7 - -0.5) / (5.0 - 1.0)) * (ratio - 1.0);
+    return +val.toFixed(4);
+  }
+  return -0.7;
+}
 
 /**
  * Приложение М (Шибеко 2018, стр. 106):

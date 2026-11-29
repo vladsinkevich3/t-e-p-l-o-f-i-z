@@ -64,6 +64,26 @@ export const RoofCalculator: React.FC<RoofCalculatorProps> = ({
   const roofSumRLayers = +roof.layers.reduce((sum, l) => sum + l.R, 0).toFixed(3);
   const roofEout =
     roof.crossSectionProfile[roof.crossSectionProfile.length - 1]?.e_partial ?? 0;
+  const rZvp = cipher.overrides?.hollowCoreSlab?.R_zvp ?? 0.15;
+  const slabH_m = +(roof.hollowCore.height / 1000).toFixed(3);
+  const slabD_m = +(roof.hollowCore.voidDiameter / 1000).toFixed(3);
+  const slabS_m = +(roof.hollowCore.spacing / 1000).toFixed(3);
+  const rLayersSumExpr = roof.layers.map((l) => l.R.toFixed(3)).join(' + ');
+  const dLayersSumExpr = roof.layers.map((l) => `${l.R.toFixed(3)}·${l.s}`).join(' + ');
+  const rpLayersSumExpr = roof.layers.map((l) => l.R_p.toFixed(3)).join(' + ');
+
+  const handleToggleAirGapMuMode = (mode: 'sp_zero' | 'mu_1') => {
+    onChangeCipher({
+      ...cipher,
+      overrides: {
+        ...cipher.overrides,
+        hollowCoreSlab: {
+          ...cipher.overrides?.hollowCoreSlab,
+          airGapMuMode: mode,
+        },
+      },
+    });
+  };
 
   return (
     <div className="space-y-6">
@@ -222,13 +242,59 @@ export const RoofCalculator: React.FC<RoofCalculatorProps> = ({
 
       {/* Блок расчета приведенного сопротивления многопустотной ж/б плиты */}
       <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-xl space-y-4">
-        <h3 className="text-base font-semibold text-white flex items-center space-x-2">
-          <Layers className="w-5 h-5 text-indigo-400" />
-          <span>Теплотехнический расчет многопустотной железобетонной плиты перекрытия</span>
-        </h3>
-        <p className="text-xs text-slate-300">
-          Приведенное сопротивление теплопередаче плиты с круглыми невентилируемыми пустотами (a = {roof.hollowCore.a_eq} м, b₁ = {roof.hollowCore.b_rib} м, δп = {roof.hollowCore.delta_flange_eq} м) по СП 2.04.01-2020:
-        </p>
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div>
+            <h3 className="text-base font-semibold text-white flex items-center space-x-2">
+              <Layers className="w-5 h-5 text-indigo-400" />
+              <span>Теплотехнический расчет многопустотной железобетонной плиты перекрытия</span>
+            </h3>
+            <p className="text-xs text-slate-300 mt-1">
+              Железобетон (усл. <b className="text-white">{internalConditions.exploitationConditions}</b>):{' '}
+              <span className="font-mono text-indigo-300">
+                λб = {roof.hollowCore.concreteLambda} Вт/(м·°С), sб = {roof.hollowCore.concreteS}, μб = {roof.hollowCore.concreteMu}
+              </span>
+              ; толщина возд. прослойки из задания <span className="font-mono text-white">d = {roof.hollowCore.voidDiameter} мм</span> (h = {roof.hollowCore.height} мм, шаг {roof.hollowCore.spacing} мм).
+            </p>
+          </div>
+
+          <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-slate-950 border border-slate-800 text-[11px] shrink-0 self-start">
+            <span className="px-2 text-slate-400">Воздушная прослойка (Rп):</span>
+            <button
+              type="button"
+              onClick={() => handleToggleAirGapMuMode('sp_zero')}
+              className={`px-2.5 py-1 rounded-lg font-medium transition cursor-pointer ${
+                roof.hollowCore.airGapMuMode === 'sp_zero'
+                  ? 'bg-cyan-600 text-white shadow'
+                  : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              Rп.возд = 0 (СП)
+            </button>
+            <button
+              type="button"
+              onClick={() => handleToggleAirGapMuMode('mu_1')}
+              className={`px-2.5 py-1 rounded-lg font-medium transition cursor-pointer ${
+                roof.hollowCore.airGapMuMode === 'mu_1'
+                  ? 'bg-cyan-600 text-white shadow'
+                  : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              μвозд = 1 (d={slabD_m}м)
+            </button>
+          </div>
+        </div>
+
+        <div className="bg-slate-950/70 border border-slate-800 rounded-xl p-3 text-xs font-mono text-slate-300 flex flex-wrap gap-x-5 gap-y-1">
+          <span>
+            a = √(π·d²/4) = √(3,1416·{slabD_m}²/4) = <b className="text-white">{roof.hollowCore.a_eq} м</b>
+          </span>
+          <span>
+            b₁ = s − a = {slabS_m} − {roof.hollowCore.a_eq} = <b className="text-white">{roof.hollowCore.b_rib} м</b>
+          </span>
+          <span>
+            δп = (h − a)/2 = ({slabH_m} − {roof.hollowCore.a_eq})/2 = <b className="text-white">{roof.hollowCore.delta_flange_eq} м</b>
+          </span>
+        </div>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs font-mono">
           <div className="bg-slate-950 p-4 rounded-xl border border-slate-800">
@@ -236,7 +302,7 @@ export const RoofCalculator: React.FC<RoofCalculatorProps> = ({
               По бетонному ребру R₁ (худшее сечение):
             </span>
             <div className="text-indigo-300 text-sm font-bold">
-              R₁ = h / λб = {roof.hollowCore.R_1_rib} м²·°С/Вт
+              R₁ = h / λб = {slabH_m} / {roof.hollowCore.concreteLambda} = {roof.hollowCore.R_1_rib} м²·°С/Вт
             </div>
             <p className="text-[11px] font-sans text-slate-500 mt-2">
               Сплошной бетон ребра шириной b₁ = {roof.hollowCore.b_rib} м при h = {roof.hollowCore.height} мм.
@@ -248,10 +314,10 @@ export const RoofCalculator: React.FC<RoofCalculatorProps> = ({
               По круглой пустоте R₂ (с возд. прослойкой):
             </span>
             <div className="text-indigo-300 text-sm font-bold">
-              R₂ = 2·δп/λб + 0.15 = {roof.hollowCore.R_2_void} м²·°С/Вт
+              R₂ = 2·{roof.hollowCore.delta_flange_eq}/{roof.hollowCore.concreteLambda} + {rZvp} = {roof.hollowCore.R_2_void} м²·°С/Вт
             </div>
             <p className="text-[11px] font-sans text-slate-500 mt-2">
-              Эквивалентная сторона пустоты a = {roof.hollowCore.a_eq} м (d = {roof.hollowCore.voidDiameter} мм, Rзвп = 0.15).
+              Эквивалентная сторона пустоты a = {roof.hollowCore.a_eq} м (d = {roof.hollowCore.voidDiameter} мм, Rзвп = {rZvp}).
             </p>
           </div>
 
@@ -260,10 +326,10 @@ export const RoofCalculator: React.FC<RoofCalculatorProps> = ({
               Приведенное сопротивление плиты Rпл:
             </span>
             <div className="text-emerald-400 text-sm font-bold">
-              Rпл = (b₁ + a)/(b₁/R₁ + a/R₂) = {roof.hollowCore.R_slab} м²·°С/Вт
+              Rпл = ({roof.hollowCore.b_rib} + {roof.hollowCore.a_eq}) / ({roof.hollowCore.b_rib}/{roof.hollowCore.R_1_rib} + {roof.hollowCore.a_eq}/{roof.hollowCore.R_2_void}) = {roof.hollowCore.R_slab}
             </div>
             <p className="text-[11px] font-sans text-slate-500 mt-2">
-              Шаг пустот {roof.hollowCore.spacing} мм; Условия эксплуатации {internalConditions.exploitationConditions}.
+              В таблице слоев для плиты указывается λ материала ж/б ({roof.hollowCore.concreteLambda}), а термическое сопротивление R = Rпл = {roof.hollowCore.R_slab} м²·°С/Вт.
             </p>
           </div>
         </div>
@@ -298,7 +364,13 @@ export const RoofCalculator: React.FC<RoofCalculatorProps> = ({
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <h3 className="text-base font-semibold text-white flex items-center space-x-2">
             <ShieldCheck className="w-5 h-5 text-emerald-400" />
-            <span>Влажностный режим покрытия (метод К. Ф. Фокина, Rп.возд = 0)</span>
+            <span>
+              Влажностный режим покрытия (метод К. Ф. Фокина,{' '}
+              {roof.hollowCore.airGapMuMode === 'mu_1'
+                ? `μвозд = 1, Rп.возд = ${slabD_m}`
+                : 'Rп.возд = 0'}
+              )
+            </span>
           </h3>
           {onViewMoistureChart && (
             <button
@@ -488,16 +560,16 @@ export const RoofCalculator: React.FC<RoofCalculatorProps> = ({
             <span className="text-slate-400 font-sans block font-semibold">
               2. Приведенное сопротивление R₀ и тепловая инерция D:
             </span>
-            <div className="text-blue-300">
-              R₀ = 1/αв + Rпл + Σ(δᵢ/λᵢ) + 1/αн = 1/{alphaV} + {roofSumRLayers.toFixed(3)} + 1/{alphaN} ={' '}
+            <div className="text-blue-300 break-words">
+              R₀ = 1/αв + ΣRᵢ + 1/αн = 1/{alphaV} + ({rLayersSumExpr}) + 1/{alphaN} = {(1 / alphaV).toFixed(3)} + {roofSumRLayers.toFixed(3)} + {(1 / alphaN).toFixed(3)} ={' '}
               <span className="font-bold text-white">{roof.R_total} м²·°С/Вт</span>
             </div>
-            <div className="text-amber-300">
-              Dпокрытия = min(Dпуст = {roof.thermalInertia_D_void}, Dреб = {roof.thermalInertia_D_rib}) ={' '}
+            <div className="text-amber-300 break-words">
+              D = Σ(Rᵢ · sᵢ) = {dLayersSumExpr} → min(Dпуст = {roof.thermalInertia_D_void}, Dреб = {roof.thermalInertia_D_rib}) ={' '}
               <span className="font-bold text-white">{roof.thermalInertia_D}</span>
             </div>
             <p className="text-[11px] text-slate-500 font-sans">
-              {roof.designTempRule} → tн = {roof.design_t_out}°C (при sвозд = 0 в замкнутой пустоте плиты).
+              {roof.designTempRule} → tн = {roof.design_t_out}°C (при sвозд = 0 в замкнутой пустоте плиты d = {roof.hollowCore.voidDiameter} мм).
             </p>
           </div>
 
@@ -514,20 +586,20 @@ export const RoofCalculator: React.FC<RoofCalculatorProps> = ({
               <span className="font-bold text-white">{roof.tau_v_min} °C</span> &gt; tр ({roof.dew_point} °C)
             </div>
             <p className="text-[11px] text-slate-500 font-sans">
-              По ребру: τв = {roof.worstSection.tau_v_steady}°C; по пустоте: τв = {roof.voidSection.tau_v_steady}°C.
+              По ребру: τв = {roof.worstSection.tau_v_steady}°C (R₀={roof.worstSection.R_total_section}); по пустоте: τв = {roof.voidSection.tau_v_steady}°C (R₀={roof.voidSection.R_total_section}).
             </p>
           </div>
 
           <div className="bg-slate-950 p-4 rounded-xl border border-cyan-500/30 space-y-2">
             <span className="text-slate-400 font-sans block font-semibold">
-              4. Сопротивление паропроницанию Rп (Rп.возд = 0 по СП 2.04.01 п. 10.5):
+              4. Сопротивление паропроницанию Rп ({roof.hollowCore.airGapMuMode === 'mu_1' ? `μвозд = 1, Rп.возд = ${slabD_m}` : 'Rп.возд = 0 по СП 2.04.01 п. 10.5'}):
             </span>
-            <div className="text-cyan-300">
-              Rп = 1/37 + Σ(δᵢ/μᵢ){roof.vaporBarrier ? ' + Rп.пи' : ''} + 1/77 = 0,027 + {roofSumRpLayers} + 0,013 ={' '}
+            <div className="text-cyan-300 break-words">
+              Rп = 1/37 + Σ(δᵢ/μᵢ) + 1/77 = 0,027 + ({rpLayersSumExpr}) + 0,013 = 0,027 + {roofSumRpLayers} + 0,013 ={' '}
               <span className="font-bold text-white">{roof.total_R_p.toFixed(2)} м²·ч·Па/мг</span>
             </div>
             <div className="text-slate-300">
-              По пустоте (2 полки, Rп.возд = 0): <span className="text-cyan-300 font-bold">{roof.total_R_p_void.toFixed(2)}</span> | По ребру (h={roof.hollowCore.height} мм): <span className="text-indigo-300 font-bold">{roof.total_R_p_rib.toFixed(2)}</span>
+              По пустоте (2 полки по {(roof.hollowCore.delta_flange_actual * 1000).toFixed(1)} мм): <span className="text-cyan-300 font-bold">{roof.total_R_p_void.toFixed(2)}</span> | По ребру (h={roof.hollowCore.height} мм): <span className="text-indigo-300 font-bold">{roof.total_R_p_rib.toFixed(2)}</span>
             </div>
             <div className="text-slate-400">
               e(x) = eв − ((eв − eн.от) / Rп) · ΣRп = {internalConditions.e_v} − (({internalConditions.e_v} − {roofEout}) / {roof.total_R_p.toFixed(2)}) · ΣRп

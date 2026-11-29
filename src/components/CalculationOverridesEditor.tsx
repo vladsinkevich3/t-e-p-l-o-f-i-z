@@ -30,6 +30,7 @@ import {
   MATERIAL_CATEGORY_LABELS,
   getSortedMaterialsList,
 } from '../data/materials';
+import { NumericInput } from './NumericInput';
 
 interface CalculationOverridesEditorProps {
   isOpen: boolean;
@@ -43,12 +44,15 @@ type EditorTab = 'insulation' | 'layers' | 'slab' | 'climate' | 'microclimate' |
 
 interface EditableLayerRow {
   id: string;
+  name: string;
   materialName: string;
+  materialId?: string;
   thickness_mm: number;
   lambda: number;
   s: number;
   mu: number;
   isInsulation: boolean;
+  isHollowSlab?: boolean;
 }
 
 export const CalculationOverridesEditor: React.FC<CalculationOverridesEditorProps> = ({
@@ -169,108 +173,165 @@ export const CalculationOverridesEditor: React.FC<CalculationOverridesEditorProp
   // Basement insulation calculations
   const baseAdoptedMm = Math.round(calc.basement.delta_insulation_adopted * 1000);
 
-  // Custom layers helper
+  // Custom layers helper (пароизоляция редактируется в отдельном блоке VaporBarrierEditor и здесь исключается, чтобы не дублироваться)
   const getActiveLayersList = (): EditableLayerRow[] => {
+    const isVbName = (name?: string) => (name || '').toLowerCase().includes('пароизол');
+    const isSlabName = (name?: string) => {
+      const low = (name || '').toLowerCase();
+      return low.includes('многопустот') || low.includes('пустот') || low.includes('плита');
+    };
+
     if (selectedLayersTarget === 'wall') {
       if (currentOverrides.wallCustomLayers && currentOverrides.wallCustomLayers.length > 0) {
-        return currentOverrides.wallCustomLayers.map((l, i) => ({
-          id: l.id || `wall-layer-${i + 1}`,
+        return currentOverrides.wallCustomLayers
+          .filter((l) => !l.isVaporBarrier && !isVbName(l.name))
+          .map((l, i) => ({
+            id: l.id || `wall-layer-${i + 1}`,
+            name: l.name || l.materialName || `Слой ${i + 1}`,
+            materialName: l.materialName || l.name || `Слой ${i + 1}`,
+            materialId: l.materialId,
+            thickness_mm: Math.round(l.thickness * 1000 * 10) / 10,
+            lambda: l.lambda,
+            s: l.s,
+            mu: l.mu,
+            isInsulation: Boolean(l.isInsulation),
+          }));
+      }
+      return calc.wall.layers
+        .filter((l) => !l.isVaporBarrier && !isVbName(l.name))
+        .map((l, i) => ({
+          id: `wall-layer-${i + 1}`,
+          name: l.name,
           materialName: l.materialName || l.name,
+          materialId: l.materialId,
           thickness_mm: Math.round(l.thickness * 1000 * 10) / 10,
           lambda: l.lambda,
           s: l.s,
           mu: l.mu,
-          isInsulation: Boolean(l.isInsulation),
+          isInsulation: l.name.toLowerCase().includes('утепл') || l.lambda <= 0.08,
         }));
-      }
-      return calc.wall.layers.map((l, i) => ({
-        id: `wall-layer-${i + 1}`,
-        materialName: l.materialName || l.name,
-        thickness_mm: Math.round(l.thickness * 1000 * 10) / 10,
-        lambda: l.lambda,
-        s: l.s,
-        mu: l.mu,
-        isInsulation: l.name.toLowerCase().includes('утепл') || l.lambda <= 0.08,
-      }));
     }
     if (selectedLayersTarget === 'roof') {
       if (currentOverrides.roofCustomLayers && currentOverrides.roofCustomLayers.length > 0) {
-        return currentOverrides.roofCustomLayers.map((l, i) => ({
-          id: l.id || `roof-layer-${i + 1}`,
+        return currentOverrides.roofCustomLayers
+          .filter((l) => !l.isVaporBarrier && !isVbName(l.name))
+          .map((l, i) => ({
+            id: l.id || `roof-layer-${i + 1}`,
+            name: l.name || l.materialName || `Слой ${i + 1}`,
+            materialName: l.materialName || l.name || `Слой ${i + 1}`,
+            materialId: l.materialId,
+            thickness_mm: Math.round(l.thickness * 1000 * 10) / 10,
+            lambda: l.lambda,
+            s: l.s,
+            mu: l.mu,
+            isInsulation: Boolean(l.isInsulation) && !l.isHollowSlab,
+            isHollowSlab: Boolean(l.isHollowSlab) || isSlabName(l.name) || isSlabName(l.materialName),
+          }));
+      }
+      return calc.roof.layers
+        .filter((l) => !l.isVaporBarrier && !isVbName(l.name))
+        .map((l, i) => ({
+          id: `roof-layer-${i + 1}`,
+          name: l.name,
           materialName: l.materialName || l.name,
+          materialId: l.materialId,
+          thickness_mm: Math.round(l.thickness * 1000 * 10) / 10,
+          lambda: l.lambda,
+          s: l.s,
+          mu: l.mu,
+          isInsulation: !l.isHollowSlab && (l.name.toLowerCase().includes('утепл') || l.lambda <= 0.08),
+          isHollowSlab: Boolean(l.isHollowSlab) || isSlabName(l.name),
+        }));
+    }
+    // basement
+    if (currentOverrides.basementCustomLayers && currentOverrides.basementCustomLayers.length > 0) {
+      return currentOverrides.basementCustomLayers
+        .filter((l) => !l.isVaporBarrier && !isVbName(l.name))
+        .map((l, i) => ({
+          id: l.id || `basement-layer-${i + 1}`,
+          name: l.name || l.materialName || `Слой ${i + 1}`,
+          materialName: l.materialName || l.name || `Слой ${i + 1}`,
+          materialId: l.materialId,
           thickness_mm: Math.round(l.thickness * 1000 * 10) / 10,
           lambda: l.lambda,
           s: l.s,
           mu: l.mu,
           isInsulation: Boolean(l.isInsulation),
         }));
-      }
-      return calc.roof.layers.map((l, i) => ({
-        id: `roof-layer-${i + 1}`,
+    }
+    return calc.basement.layers
+      .filter((l) => !l.isVaporBarrier && !isVbName(l.name))
+      .map((l, i) => ({
+        id: `basement-layer-${i + 1}`,
+        name: l.name,
         materialName: l.materialName || l.name,
+        materialId: l.materialId,
         thickness_mm: Math.round(l.thickness * 1000 * 10) / 10,
         lambda: l.lambda,
         s: l.s,
         mu: l.mu,
         isInsulation: l.name.toLowerCase().includes('утепл') || l.lambda <= 0.08,
       }));
-    }
-    // basement
-    if (currentOverrides.basementCustomLayers && currentOverrides.basementCustomLayers.length > 0) {
-      return currentOverrides.basementCustomLayers.map((l, i) => ({
-        id: l.id || `basement-layer-${i + 1}`,
-        materialName: l.materialName || l.name,
-        thickness_mm: Math.round(l.thickness * 1000 * 10) / 10,
-        lambda: l.lambda,
-        s: l.s,
-        mu: l.mu,
-        isInsulation: Boolean(l.isInsulation),
-      }));
-    }
-    return calc.basement.layers.map((l, i) => ({
-      id: `basement-layer-${i + 1}`,
-      materialName: l.materialName || l.name,
-      thickness_mm: Math.round(l.thickness * 1000 * 10) / 10,
-      lambda: l.lambda,
-      s: l.s,
-      mu: l.mu,
-      isInsulation: l.name.toLowerCase().includes('утепл') || l.lambda <= 0.08,
-    }));
   };
 
   const serializeLayers = (list: EditableLayerRow[]): CustomLayerOverride[] => {
     return list.map((r) => ({
       id: r.id,
-      name: r.materialName,
+      name: r.name || r.materialName,
       materialName: r.materialName,
+      materialId: r.materialId,
       thickness: r.thickness_mm / 1000,
       lambda: r.lambda,
       s: r.s,
       mu: r.mu,
-      isInsulation: r.isInsulation,
+      isInsulation: r.isHollowSlab ? false : r.isInsulation,
+      isHollowSlab: r.isHollowSlab,
     }));
   };
 
   const handleUpdateLayer = (idx: number, patch: Partial<EditableLayerRow>) => {
     const list = [...getActiveLayersList()];
-    list[idx] = { ...list[idx], ...patch };
+    const prevRow = list[idx];
+    if (!prevRow) return;
+    list[idx] = { ...prevRow, ...patch };
     const updatedRow = list[idx];
     const serialized = serializeLayers(list);
     const patchFields: Partial<CalculationOverrides> = {};
     if (selectedLayersTarget === 'wall') {
       patchFields.wallCustomLayers = serialized;
-      if (patch.thickness_mm !== undefined && updatedRow?.isInsulation) {
+      if (patch.thickness_mm !== undefined && updatedRow.isInsulation) {
         patchFields.wallInsulationThickness = Math.max(0, Number(patch.thickness_mm) || 0) / 1000;
+      }
+      if (patch.lambda !== undefined && updatedRow.isInsulation) {
+        patchFields.wallInsulationConductivity = Number(patch.lambda);
       }
     } else if (selectedLayersTarget === 'roof') {
       patchFields.roofCustomLayers = serialized;
-      if (patch.thickness_mm !== undefined && updatedRow?.isInsulation) {
-        patchFields.roofInsulationThickness = Math.max(0, Number(patch.thickness_mm) || 0) / 1000;
+      if (updatedRow.isHollowSlab) {
+        // При изменении параметров многопустотной плиты синхронизируем только явно измененные поля плиты,
+        // а изменение μ НЕ трогает Rпл и Rт!
+        if (patch.thickness_mm !== undefined || patch.lambda !== undefined) {
+          patchFields.hollowCoreSlab = {
+            ...currentOverrides.hollowCoreSlab,
+            ...(patch.thickness_mm !== undefined ? { height: Math.max(50, Number(patch.thickness_mm) || 260) } : {}),
+            ...(patch.lambda !== undefined ? { concreteLambda: Math.max(0.1, Number(patch.lambda) || 1.92) } : {}),
+          };
+        }
+      } else {
+        if (patch.thickness_mm !== undefined && updatedRow.isInsulation) {
+          patchFields.roofInsulationThickness = Math.max(0, Number(patch.thickness_mm) || 0) / 1000;
+        }
+        if (patch.lambda !== undefined && updatedRow.isInsulation) {
+          patchFields.roofInsulationConductivity = Number(patch.lambda);
+        }
       }
     } else {
       patchFields.basementCustomLayers = serialized;
-      if (patch.thickness_mm !== undefined && updatedRow?.isInsulation) {
+      if (patch.thickness_mm !== undefined && updatedRow.isInsulation) {
         patchFields.basementInsulationThickness = Math.max(0, Number(patch.thickness_mm) || 0) / 1000;
+      }
+      if (patch.lambda !== undefined && updatedRow.isInsulation) {
+        patchFields.basementInsulationConductivity = Number(patch.lambda);
       }
     }
     updateOverrideFields(patchFields);
@@ -280,6 +341,7 @@ export const CalculationOverridesEditor: React.FC<CalculationOverridesEditorProp
     const list = [...getActiveLayersList()];
     list.push({
       id: `new-layer-${Date.now()}`,
+      name: 'Новый расчетный слой',
       materialName: 'Новый расчетный слой',
       thickness_mm: 50,
       lambda: 0.045,
@@ -472,15 +534,13 @@ export const CalculationOverridesEditor: React.FC<CalculationOverridesEditorProp
                   <div>
                     <label className="text-[11px] text-slate-400 block mb-1">Принятая толщина утеплителя δут, мм:</label>
                     <div className="flex items-center gap-2">
-                      <input
-                        type="number"
-                        step="5"
-                        min="10"
-                        max="600"
+                      <NumericInput
+                        allowEmpty
+                        min={10}
+                        max={600}
                         value={currentOverrides.wallInsulationThickness !== undefined ? Math.round(currentOverrides.wallInsulationThickness * 1000) : wallAdoptedMm}
-                        onChange={(e) => {
-                          const val = parseFloat(e.target.value);
-                          updateOverrideField('wallInsulationThickness', isNaN(val) ? undefined : +(val / 1000).toFixed(3));
+                        onChange={(v) => {
+                          updateOverrideField('wallInsulationThickness', v === undefined ? undefined : +(v / 1000).toFixed(3));
                         }}
                         className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white font-mono text-xs focus:ring-1 focus:ring-blue-500 outline-none"
                       />
@@ -489,12 +549,18 @@ export const CalculationOverridesEditor: React.FC<CalculationOverridesEditorProp
                   </div>
 
                   <div>
-                    <label className="text-[11px] text-slate-400 block mb-1">Теплопроводность λут, Вт/(м·°C):</label>
-                    <input
-                      type="number"
-                      step="0.001"
-                      value={currentOverrides.wallInsulationConductivity ?? calc.wall.insulation.lambda_B}
-                      onChange={(e) => updateOverrideField('wallInsulationConductivity', parseFloat(e.target.value))}
+                    <label className="text-[11px] text-slate-400 block mb-1">
+                      Теплопроводность λут (усл. {activeExpCond}), Вт/(м·°C):
+                    </label>
+                    <NumericInput
+                      allowEmpty
+                      min={0.01}
+                      max={2}
+                      value={
+                        currentOverrides.wallInsulationConductivity ??
+                        (activeExpCond === 'А' ? calc.wall.insulation.lambda_A : calc.wall.insulation.lambda_B)
+                      }
+                      onChange={(v) => updateOverrideField('wallInsulationConductivity', v)}
                       className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white font-mono text-xs outline-none"
                     />
                   </div>
@@ -535,15 +601,13 @@ export const CalculationOverridesEditor: React.FC<CalculationOverridesEditorProp
                   <div>
                     <label className="text-[11px] text-slate-400 block mb-1">Принятая толщина утеплителя δут, мм:</label>
                     <div className="flex items-center gap-2">
-                      <input
-                        type="number"
-                        step="5"
-                        min="10"
-                        max="600"
+                      <NumericInput
+                        allowEmpty
+                        min={10}
+                        max={600}
                         value={currentOverrides.roofInsulationThickness !== undefined ? Math.round(currentOverrides.roofInsulationThickness * 1000) : roofAdoptedMm}
-                        onChange={(e) => {
-                          const val = parseFloat(e.target.value);
-                          updateOverrideField('roofInsulationThickness', isNaN(val) ? undefined : +(val / 1000).toFixed(3));
+                        onChange={(v) => {
+                          updateOverrideField('roofInsulationThickness', v === undefined ? undefined : +(v / 1000).toFixed(3));
                         }}
                         className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white font-mono text-xs focus:ring-1 focus:ring-blue-500 outline-none"
                       />
@@ -552,12 +616,18 @@ export const CalculationOverridesEditor: React.FC<CalculationOverridesEditorProp
                   </div>
 
                   <div>
-                    <label className="text-[11px] text-slate-400 block mb-1">Теплопроводность λут, Вт/(м·°C):</label>
-                    <input
-                      type="number"
-                      step="0.001"
-                      value={currentOverrides.roofInsulationConductivity ?? calc.roof.insulation.lambda_B}
-                      onChange={(e) => updateOverrideField('roofInsulationConductivity', parseFloat(e.target.value))}
+                    <label className="text-[11px] text-slate-400 block mb-1">
+                      Теплопроводность λут (усл. {activeExpCond}), Вт/(м·°C):
+                    </label>
+                    <NumericInput
+                      allowEmpty
+                      min={0.01}
+                      max={2}
+                      value={
+                        currentOverrides.roofInsulationConductivity ??
+                        (activeExpCond === 'А' ? calc.roof.insulation.lambda_A : calc.roof.insulation.lambda_B)
+                      }
+                      onChange={(v) => updateOverrideField('roofInsulationConductivity', v)}
                       className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white font-mono text-xs outline-none"
                     />
                   </div>
@@ -598,15 +668,13 @@ export const CalculationOverridesEditor: React.FC<CalculationOverridesEditorProp
                   <div>
                     <label className="text-[11px] text-slate-400 block mb-1">Толщина утеплителя перекрытия, мм:</label>
                     <div className="flex items-center gap-2">
-                      <input
-                        type="number"
-                        step="5"
-                        min="10"
-                        max="300"
+                      <NumericInput
+                        allowEmpty
+                        min={10}
+                        max={300}
                         value={currentOverrides.basementInsulationThickness !== undefined ? Math.round(currentOverrides.basementInsulationThickness * 1000) : baseAdoptedMm}
-                        onChange={(e) => {
-                          const val = parseFloat(e.target.value);
-                          updateOverrideField('basementInsulationThickness', isNaN(val) ? undefined : +(val / 1000).toFixed(3));
+                        onChange={(v) => {
+                          updateOverrideField('basementInsulationThickness', v === undefined ? undefined : +(v / 1000).toFixed(3));
                         }}
                         className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white font-mono text-xs focus:ring-1 focus:ring-blue-500 outline-none"
                       />
@@ -615,12 +683,18 @@ export const CalculationOverridesEditor: React.FC<CalculationOverridesEditorProp
                   </div>
 
                   <div>
-                    <label className="text-[11px] text-slate-400 block mb-1">Теплопроводность λут, Вт/(м·°C):</label>
-                    <input
-                      type="number"
-                      step="0.001"
-                      value={currentOverrides.basementInsulationConductivity ?? calc.basement.insulation.lambda_B}
-                      onChange={(e) => updateOverrideField('basementInsulationConductivity', parseFloat(e.target.value))}
+                    <label className="text-[11px] text-slate-400 block mb-1">
+                      Теплопроводность λут (усл. {activeExpCond}), Вт/(м·°C):
+                    </label>
+                    <NumericInput
+                      allowEmpty
+                      min={0.01}
+                      max={2}
+                      value={
+                        currentOverrides.basementInsulationConductivity ??
+                        (activeExpCond === 'А' ? calc.basement.insulation.lambda_A : calc.basement.insulation.lambda_B)
+                      }
+                      onChange={(v) => updateOverrideField('basementInsulationConductivity', v)}
                       className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white font-mono text-xs outline-none"
                     />
                   </div>
@@ -720,26 +794,37 @@ export const CalculationOverridesEditor: React.FC<CalculationOverridesEditorProp
                   </thead>
                   <tbody className="divide-y divide-slate-800/60 font-mono">
                     {getActiveLayersList().map((layer, idx) => (
-                      <tr key={layer.id || idx} className="hover:bg-slate-900/50">
+                      <tr key={layer.id || idx} className={`hover:bg-slate-900/50 ${layer.isHollowSlab ? 'bg-indigo-950/25' : ''}`}>
                         <td className="py-2 px-3 text-slate-500">{idx + 1}</td>
                         <td className="py-2 px-3 font-sans space-y-1 min-w-[230px]">
-                          <input
-                            type="text"
-                            value={layer.materialName}
-                            onChange={(e) => handleUpdateLayer(idx, { materialName: e.target.value })}
-                            className="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1 text-white text-xs outline-none focus:border-blue-500"
-                          />
+                          <div className="flex items-center gap-1.5">
+                            <input
+                              type="text"
+                              value={layer.materialName}
+                              onChange={(e) => handleUpdateLayer(idx, { materialName: e.target.value })}
+                              className="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1 text-white text-xs outline-none focus:border-blue-500"
+                            />
+                            {layer.isHollowSlab && (
+                              <span
+                                className="shrink-0 px-1.5 py-0.5 rounded text-[10px] font-mono bg-indigo-500/20 text-indigo-300 border border-indigo-500/40"
+                                title="Многопустотная ж/б плита: λ — материал железобетона, R = Rпл"
+                              >
+                                Плита ж/б
+                              </span>
+                            )}
+                          </div>
                           <select
                             value=""
                             onChange={(e) => {
                               const mat = MATERIALS[e.target.value];
                               if (!mat) return;
                               handleUpdateLayer(idx, {
+                                materialId: mat.id,
                                 materialName: mat.name,
                                 lambda: activeExpCond === 'А' ? mat.lambda_A : mat.lambda_B,
                                 s: activeExpCond === 'А' ? mat.s_A : mat.s_B,
                                 mu: mat.mu,
-                                isInsulation: mat.category === 'insulation',
+                                isInsulation: layer.isHollowSlab ? false : mat.category === 'insulation',
                               });
                             }}
                             className="w-full bg-slate-950 border border-slate-800 rounded px-1.5 py-1 text-[10px] text-cyan-300 outline-none focus:border-cyan-500 cursor-pointer"
@@ -760,38 +845,42 @@ export const CalculationOverridesEditor: React.FC<CalculationOverridesEditorProp
                           </select>
                         </td>
                         <td className="py-2 px-2">
-                          <input
-                            type="number"
-                            step="1"
+                          <NumericInput
+                            min={0}
                             value={layer.thickness_mm}
-                            onChange={(e) => handleUpdateLayer(idx, { thickness_mm: parseFloat(e.target.value) || 0 })}
+                            onChange={(v) => {
+                              if (v !== undefined) handleUpdateLayer(idx, { thickness_mm: v });
+                            }}
                             className="w-20 bg-slate-900 border border-slate-700 rounded px-2 py-1 text-blue-300 text-xs outline-none"
                           />
                         </td>
                         <td className="py-2 px-2">
-                          <input
-                            type="number"
-                            step="0.01"
+                          <NumericInput
+                            min={0.01}
                             value={layer.lambda}
-                            onChange={(e) => handleUpdateLayer(idx, { lambda: parseFloat(e.target.value) || 0.01 })}
+                            onChange={(v) => {
+                              if (v !== undefined) handleUpdateLayer(idx, { lambda: Math.max(0.01, v) });
+                            }}
                             className="w-20 bg-slate-900 border border-slate-700 rounded px-2 py-1 text-slate-200 text-xs outline-none"
                           />
                         </td>
                         <td className="py-2 px-2">
-                          <input
-                            type="number"
-                            step="0.1"
+                          <NumericInput
+                            min={0}
                             value={layer.s}
-                            onChange={(e) => handleUpdateLayer(idx, { s: parseFloat(e.target.value) || 0 })}
+                            onChange={(v) => {
+                              if (v !== undefined) handleUpdateLayer(idx, { s: v });
+                            }}
                             className="w-20 bg-slate-900 border border-slate-700 rounded px-2 py-1 text-slate-200 text-xs outline-none"
                           />
                         </td>
                         <td className="py-2 px-2">
-                          <input
-                            type="number"
-                            step="0.001"
+                          <NumericInput
+                            min={0}
                             value={layer.mu}
-                            onChange={(e) => handleUpdateLayer(idx, { mu: parseFloat(e.target.value) || 0 })}
+                            onChange={(v) => {
+                              if (v !== undefined) handleUpdateLayer(idx, { mu: v });
+                            }}
                             className="w-24 bg-slate-900 border border-slate-700 rounded px-2 py-1 text-slate-200 text-xs outline-none"
                           />
                         </td>
@@ -849,10 +938,11 @@ export const CalculationOverridesEditor: React.FC<CalculationOverridesEditorProp
                       className="mt-0.5 text-amber-500 focus:ring-amber-500"
                     />
                     <div>
-                      <span className="font-bold block text-sm">★ Худшее сечение (по ребру, Rпл = 0.127)</span>
+                      <span className="font-bold block text-sm">
+                        ★ Худшее сечение (по ребру, Rпл = {calc.roof.hollowCore.R_rib_worst})
+                      </span>
                       <p className="text-[11px] opacity-80 mt-1">
-                        Сечение через участок сплошного бетона ребра плиты: R = h/λ = 0.26 / 2.04 = 0.127 м²·°С/Вт.
-                        Дает наименьшую внутреннюю температуру τв и критическую проверку на выпадение росы.
+                        Сечение через участок сплошного бетона ребра плиты: R₁ = h/λб = {(calc.roof.hollowCore.height / 1000).toFixed(3)} / {calc.roof.hollowCore.concreteLambda} = {calc.roof.hollowCore.R_rib_worst} м²·°С/Вт (усл. {activeExpCond}).
                       </p>
                     </div>
                   </label>
@@ -870,9 +960,11 @@ export const CalculationOverridesEditor: React.FC<CalculationOverridesEditorProp
                       className="mt-0.5 text-blue-500 focus:ring-blue-500"
                     />
                     <div>
-                      <span className="font-bold block text-sm">Сечение по воздушной пустоте (Rпл = 0.199)</span>
+                      <span className="font-bold block text-sm">
+                        Сечение по воздушной пустоте (Rпл = {calc.roof.hollowCore.R_void_section})
+                      </span>
                       <p className="text-[11px] opacity-80 mt-1">
-                        Сечение через круглую воздушную пустоту диаметром 159 мм: R = 2·(δп/λ) + Rзвп = 2·0.05/2.04 + 0.15 = 0.199 м²·°С/Вт.
+                        Пустота d = {calc.roof.hollowCore.voidDiameter} мм (a = {calc.roof.hollowCore.a_eq} м, δп = {calc.roof.hollowCore.delta_flange_eq} м): R₂ = 2·({calc.roof.hollowCore.delta_flange_eq}/{calc.roof.hollowCore.concreteLambda}) + {currentOverrides.hollowCoreSlab?.R_zvp ?? 0.15} = {calc.roof.hollowCore.R_void_section} м²·°С/Вт.
                       </p>
                     </div>
                   </label>
@@ -882,63 +974,118 @@ export const CalculationOverridesEditor: React.FC<CalculationOverridesEditorProp
               {/* Geometry of hollow core slab */}
               <div className="p-4 rounded-xl bg-slate-950/70 border border-slate-800 space-y-3 font-mono">
                 <span className="font-semibold text-slate-200 block text-xs font-sans">
-                  Геометрические и теплофизические характеристики плиты перекрытия:
+                  Геометрические и теплофизические характеристики плиты перекрытия (усл. эксплуатации {activeExpCond}):
                 </span>
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                   <div className="p-2.5 bg-slate-900 border border-slate-800 rounded-lg">
                     <label className="text-[10px] text-slate-400 font-sans block mb-1">Высота плиты h (мм):</label>
-                    <input
-                      type="number"
-                      step="5"
+                    <NumericInput
+                      min={50}
+                      max={600}
                       value={currentOverrides.hollowCoreSlab?.height ?? calc.roof.hollowCore.height}
-                      onChange={(e) => updateOverrideField('hollowCoreSlab', {
-                        ...currentOverrides.hollowCoreSlab,
-                        height: parseFloat(e.target.value) || 260,
-                      })}
+                      onChange={(v) => {
+                        if (v !== undefined)
+                          updateOverrideField('hollowCoreSlab', {
+                            ...currentOverrides.hollowCoreSlab,
+                            height: v,
+                          });
+                      }}
                       className="w-full bg-slate-950 border border-slate-700 rounded px-2 py-1 text-white text-xs outline-none"
                     />
                   </div>
 
                   <div className="p-2.5 bg-slate-900 border border-slate-800 rounded-lg">
-                    <label className="text-[10px] text-slate-400 font-sans block mb-1">Диаметр пустоты d (мм):</label>
-                    <input
-                      type="number"
-                      step="1"
+                    <label className="text-[10px] text-slate-400 font-sans block mb-1">Толщина возд. прослойки d (мм):</label>
+                    <NumericInput
+                      min={10}
+                      max={500}
                       value={currentOverrides.hollowCoreSlab?.voidDiameter ?? calc.roof.hollowCore.voidDiameter}
-                      onChange={(e) => updateOverrideField('hollowCoreSlab', {
-                        ...currentOverrides.hollowCoreSlab,
-                        voidDiameter: parseFloat(e.target.value) || 159,
-                      })}
+                      onChange={(v) => {
+                        if (v !== undefined)
+                          updateOverrideField('hollowCoreSlab', {
+                            ...currentOverrides.hollowCoreSlab,
+                            voidDiameter: v,
+                          });
+                      }}
                       className="w-full bg-slate-950 border border-slate-700 rounded px-2 py-1 text-white text-xs outline-none"
                     />
                   </div>
 
                   <div className="p-2.5 bg-slate-900 border border-slate-800 rounded-lg">
-                    <label className="text-[10px] text-slate-400 font-sans block mb-1">λ бетона (Вт/м·°С):</label>
-                    <input
-                      type="number"
-                      step="0.01"
-                      value={currentOverrides.hollowCoreSlab?.concreteLambda ?? 2.04}
-                      onChange={(e) => updateOverrideField('hollowCoreSlab', {
-                        ...currentOverrides.hollowCoreSlab,
-                        concreteLambda: parseFloat(e.target.value) || 2.04,
-                      })}
+                    <label className="text-[10px] text-slate-400 font-sans block mb-1">
+                      λ ж/б (усл. {activeExpCond}: {activeExpCond === 'А' ? '1.92' : '2.04'}):
+                    </label>
+                    <NumericInput
+                      min={0.1}
+                      max={5}
+                      value={currentOverrides.hollowCoreSlab?.concreteLambda ?? calc.roof.hollowCore.concreteLambda}
+                      onChange={(v) => {
+                        if (v !== undefined)
+                          updateOverrideField('hollowCoreSlab', {
+                            ...currentOverrides.hollowCoreSlab,
+                            concreteLambda: v,
+                          });
+                      }}
                       className="w-full bg-slate-950 border border-slate-700 rounded px-2 py-1 text-white text-xs outline-none"
                     />
                   </div>
 
                   <div className="p-2.5 bg-slate-900 border border-slate-800 rounded-lg">
-                    <label className="text-[10px] text-slate-400 font-sans block mb-1">R прослойки (м²·°С/Вт):</label>
-                    <input
-                      type="number"
-                      step="0.01"
+                    <label className="text-[10px] text-slate-400 font-sans block mb-1">R прослойки Rзвп (м²·°С/Вт):</label>
+                    <NumericInput
+                      min={0}
+                      max={2}
                       value={currentOverrides.hollowCoreSlab?.R_zvp ?? 0.15}
-                      onChange={(e) => updateOverrideField('hollowCoreSlab', {
-                        ...currentOverrides.hollowCoreSlab,
-                        R_zvp: parseFloat(e.target.value) || 0.15,
-                      })}
+                      onChange={(v) => {
+                        if (v !== undefined)
+                          updateOverrideField('hollowCoreSlab', {
+                            ...currentOverrides.hollowCoreSlab,
+                            R_zvp: v,
+                          });
+                      }}
                       className="w-full bg-slate-950 border border-slate-700 rounded px-2 py-1 text-white text-xs outline-none"
                     />
+                  </div>
+                </div>
+
+                {/* Air gap vapor permeability mode */}
+                <div className="pt-2 border-t border-slate-800/80 font-sans space-y-2">
+                  <span className="text-[11px] font-semibold text-slate-300 block">
+                    Учет замкнутой воздушной прослойки в расчете паропроницаемости Rп:
+                  </span>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px]">
+                    <label className={`flex items-center gap-2 p-2.5 rounded-lg border cursor-pointer ${
+                      (currentOverrides.hollowCoreSlab?.airGapMuMode ?? 'sp_zero') === 'sp_zero'
+                        ? 'bg-cyan-950/40 border-cyan-500/60 text-cyan-200'
+                        : 'bg-slate-900 border-slate-800 text-slate-400'
+                    }`}>
+                      <input
+                        type="radio"
+                        name="airGapMuMode"
+                        checked={(currentOverrides.hollowCoreSlab?.airGapMuMode ?? 'sp_zero') === 'sp_zero'}
+                        onChange={() => updateOverrideField('hollowCoreSlab', {
+                          ...currentOverrides.hollowCoreSlab,
+                          airGapMuMode: 'sp_zero',
+                        })}
+                      />
+                      <span>Rп.возд = 0 (СП 2.04.01-2020 п. 10.5 — стандарт)</span>
+                    </label>
+                    <label className={`flex items-center gap-2 p-2.5 rounded-lg border cursor-pointer ${
+                      currentOverrides.hollowCoreSlab?.airGapMuMode === 'mu_1'
+                        ? 'bg-cyan-950/40 border-cyan-500/60 text-cyan-200'
+                        : 'bg-slate-900 border-slate-800 text-slate-400'
+                    }`}>
+                      <input
+                        type="radio"
+                        name="airGapMuMode"
+                        checked={currentOverrides.hollowCoreSlab?.airGapMuMode === 'mu_1'}
+                        onChange={() => updateOverrideField('hollowCoreSlab', {
+                          ...currentOverrides.hollowCoreSlab,
+                          airGapMuMode: 'mu_1',
+                        })}
+                      />
+                      <span>μвозд = 1 мг/(м·ч·Па) → Rп.возд = d / 1 = {(calc.roof.hollowCore.voidDiameter / 1000).toFixed(3)}</span>
+                    </label>
                   </div>
                 </div>
               </div>
@@ -962,11 +1109,10 @@ export const CalculationOverridesEditor: React.FC<CalculationOverridesEditorProp
                 {/* t_х.5 (0.92) */}
                 <div className="p-2.5 bg-slate-950 border border-slate-800 rounded-lg">
                   <label className="text-[11px] text-slate-400 font-sans block mb-1">tх.5 (0.92), °C (D &gt; 7):</label>
-                  <input
-                    type="number"
-                    step="0.5"
+                  <NumericInput
+                    allowEmpty
                     value={calc.climate.t_coldest_5days_092}
-                    onChange={(e) => updateOverrideField('t_coldest_5days_092', parseFloat(e.target.value))}
+                    onChange={(v) => updateOverrideField('t_coldest_5days_092', v)}
                     className="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1 text-white text-xs outline-none"
                   />
                 </div>
@@ -974,11 +1120,10 @@ export const CalculationOverridesEditor: React.FC<CalculationOverridesEditorProp
                 {/* t_х.с (0.92) */}
                 <div className="p-2.5 bg-slate-950 border border-slate-800 rounded-lg">
                   <label className="text-[11px] text-slate-400 font-sans block mb-1">tх.с (0.92), °C (1.5&lt;D≤4):</label>
-                  <input
-                    type="number"
-                    step="0.5"
+                  <NumericInput
+                    allowEmpty
                     value={calc.climate.t_coldest_day_092}
-                    onChange={(e) => updateOverrideField('t_coldest_day_092', parseFloat(e.target.value))}
+                    onChange={(v) => updateOverrideField('t_coldest_day_092', v)}
                     className="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1 text-white text-xs outline-none"
                   />
                 </div>
@@ -986,11 +1131,10 @@ export const CalculationOverridesEditor: React.FC<CalculationOverridesEditorProp
                 {/* t_х.с (0.98) */}
                 <div className="p-2.5 bg-slate-950 border border-slate-800 rounded-lg">
                   <label className="text-[11px] text-slate-400 font-sans block mb-1">tх.с (0.98), °C (D ≤ 1.5):</label>
-                  <input
-                    type="number"
-                    step="0.5"
+                  <NumericInput
+                    allowEmpty
                     value={calc.climate.t_coldest_day_098}
-                    onChange={(e) => updateOverrideField('t_coldest_day_098', parseFloat(e.target.value))}
+                    onChange={(v) => updateOverrideField('t_coldest_day_098', v)}
                     className="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1 text-white text-xs outline-none"
                   />
                 </div>
@@ -1006,11 +1150,10 @@ export const CalculationOverridesEditor: React.FC<CalculationOverridesEditorProp
                 {/* t_н.от */}
                 <div className="p-2.5 bg-slate-950 border border-slate-800 rounded-lg">
                   <label className="text-[11px] text-slate-400 font-sans block mb-1">tн.от, °C:</label>
-                  <input
-                    type="number"
-                    step="0.1"
+                  <NumericInput
+                    allowEmpty
                     value={calc.climate.t_heating_period}
-                    onChange={(e) => updateOverrideField('t_heating_period', parseFloat(e.target.value))}
+                    onChange={(v) => updateOverrideField('t_heating_period', v)}
                     className="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1 text-white text-xs outline-none"
                   />
                 </div>
@@ -1018,11 +1161,12 @@ export const CalculationOverridesEditor: React.FC<CalculationOverridesEditorProp
                 {/* z_от */}
                 <div className="p-2.5 bg-slate-950 border border-slate-800 rounded-lg">
                   <label className="text-[11px] text-slate-400 font-sans block mb-1">zот, сут:</label>
-                  <input
-                    type="number"
-                    step="1"
+                  <NumericInput
+                    allowEmpty
+                    integer
+                    min={1}
                     value={calc.climate.duration_heating_period}
-                    onChange={(e) => updateOverrideField('duration_heating_period', parseInt(e.target.value, 10))}
+                    onChange={(v) => updateOverrideField('duration_heating_period', v)}
                     className="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1 text-white text-xs outline-none"
                   />
                 </div>
@@ -1030,11 +1174,11 @@ export const CalculationOverridesEditor: React.FC<CalculationOverridesEditorProp
                 {/* v_ср */}
                 <div className="p-2.5 bg-slate-950 border border-slate-800 rounded-lg">
                   <label className="text-[11px] text-slate-400 font-sans block mb-1">vср (январь), м/с:</label>
-                  <input
-                    type="number"
-                    step="0.1"
+                  <NumericInput
+                    allowEmpty
+                    min={0}
                     value={calc.climate.wind_speed_winter}
-                    onChange={(e) => updateOverrideField('wind_speed_winter', parseFloat(e.target.value))}
+                    onChange={(v) => updateOverrideField('wind_speed_winter', v)}
                     className="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1 text-white text-xs outline-none"
                   />
                 </div>
@@ -1042,11 +1186,13 @@ export const CalculationOverridesEditor: React.FC<CalculationOverridesEditorProp
                 {/* φ_н.от */}
                 <div className="p-2.5 bg-slate-950 border border-slate-800 rounded-lg">
                   <label className="text-[11px] text-slate-400 font-sans block mb-1">φн.от, %:</label>
-                  <input
-                    type="number"
-                    step="1"
+                  <NumericInput
+                    allowEmpty
+                    integer
+                    min={1}
+                    max={100}
                     value={calc.climate.rh_heating_period}
-                    onChange={(e) => updateOverrideField('rh_heating_period', parseInt(e.target.value, 10))}
+                    onChange={(v) => updateOverrideField('rh_heating_period', v)}
                     className="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1 text-white text-xs outline-none"
                   />
                 </div>
@@ -1139,17 +1285,15 @@ export const CalculationOverridesEditor: React.FC<CalculationOverridesEditorProp
                   </label>
 
                   <div className="flex items-center gap-2">
-                    <input
-                      type="number"
-                      step="0.5"
+                    <NumericInput
+                      allowEmpty
                       placeholder="Своя tн, °C"
-                      value={currentOverrides.customDesignTemp ?? ''}
-                      onChange={(e) => {
-                        const val = parseFloat(e.target.value);
-                        if (isNaN(val)) {
+                      value={currentOverrides.customDesignTemp}
+                      onChange={(v) => {
+                        if (v === undefined) {
                           updateOverrideFields({ designTemperatureMode: 'auto', customDesignTemp: undefined });
                         } else {
-                          updateOverrideFields({ designTemperatureMode: 'custom', customDesignTemp: val });
+                          updateOverrideFields({ designTemperatureMode: 'custom', customDesignTemp: v });
                         }
                       }}
                       className="w-full bg-slate-900 border border-slate-700 rounded px-2 py-2 text-white text-xs outline-none focus:border-blue-500 font-mono"
@@ -1274,132 +1418,132 @@ export const CalculationOverridesEditor: React.FC<CalculationOverridesEditorProp
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 font-mono">
                 <div className="p-2.5 bg-slate-950 border border-slate-800 rounded-lg">
                   <label className="text-[11px] text-slate-400 font-sans block mb-1">tв (помещение), °C:</label>
-                  <input
-                    type="number"
-                    step="0.5"
+                  <NumericInput
+                    allowEmpty
                     value={calc.internalConditions.t_v}
-                    onChange={(e) => updateOverrideField('t_indoor', parseFloat(e.target.value))}
+                    onChange={(v) => updateOverrideField('t_indoor', v)}
                     className="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1 text-white text-xs outline-none"
                   />
                 </div>
 
                 <div className="p-2.5 bg-slate-950 border border-slate-800 rounded-lg">
                   <label className="text-[11px] text-slate-400 font-sans block mb-1">φв (влажность), %:</label>
-                  <input
-                    type="number"
-                    step="1"
+                  <NumericInput
+                    allowEmpty
+                    min={10}
+                    max={100}
                     value={calc.internalConditions.phi_v}
-                    onChange={(e) => updateOverrideField('phi_indoor', parseFloat(e.target.value))}
+                    onChange={(v) => updateOverrideField('phi_indoor', v)}
                     className="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1 text-white text-xs outline-none"
                   />
                 </div>
 
                 <div className="p-2.5 bg-slate-950 border border-slate-800 rounded-lg">
                   <label className="text-[11px] text-slate-400 font-sans block mb-1">αв, Вт/(м²·°С):</label>
-                  <input
-                    type="number"
-                    step="0.1"
+                  <NumericInput
+                    allowEmpty
+                    min={0.5}
                     value={currentOverrides.alpha_v ?? 8.7}
-                    onChange={(e) => updateOverrideField('alpha_v', parseFloat(e.target.value))}
+                    onChange={(v) => updateOverrideField('alpha_v', v)}
                     className="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1 text-white text-xs outline-none"
                   />
                 </div>
 
                 <div className="p-2.5 bg-slate-950 border border-slate-800 rounded-lg">
                   <label className="text-[11px] text-slate-400 font-sans block mb-1">αн, Вт/(м²·°С):</label>
-                  <input
-                    type="number"
-                    step="0.1"
+                  <NumericInput
+                    allowEmpty
+                    min={0.5}
                     value={currentOverrides.alpha_n ?? 23.0}
-                    onChange={(e) => updateOverrideField('alpha_n', parseFloat(e.target.value))}
+                    onChange={(v) => updateOverrideField('alpha_n', v)}
                     className="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1 text-white text-xs outline-none"
                   />
                 </div>
 
                 <div className="p-2.5 bg-slate-950 border border-slate-800 rounded-lg">
                   <label className="text-[11px] text-slate-400 font-sans block mb-1">n стены:</label>
-                  <input
-                    type="number"
-                    step="0.01"
+                  <NumericInput
+                    allowEmpty
+                    min={0.1}
                     value={currentOverrides.n_wall ?? calc.wall.construction.increasingFactor_n}
-                    onChange={(e) => updateOverrideField('n_wall', parseFloat(e.target.value))}
+                    onChange={(v) => updateOverrideField('n_wall', v)}
                     className="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1 text-white text-xs outline-none"
                   />
                 </div>
 
                 <div className="p-2.5 bg-slate-950 border border-slate-800 rounded-lg">
                   <label className="text-[11px] text-slate-400 font-sans block mb-1">n покрытия:</label>
-                  <input
-                    type="number"
-                    step="0.01"
+                  <NumericInput
+                    allowEmpty
+                    min={0.1}
                     value={currentOverrides.n_roof ?? calc.roof.construction.increasingFactor_n}
-                    onChange={(e) => updateOverrideField('n_roof', parseFloat(e.target.value))}
+                    onChange={(v) => updateOverrideField('n_roof', v)}
                     className="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1 text-white text-xs outline-none"
                   />
                 </div>
 
                 <div className="p-2.5 bg-slate-950 border border-slate-800 rounded-lg">
                   <label className="text-[11px] text-slate-400 font-sans block mb-1">n подполья:</label>
-                  <input
-                    type="number"
-                    step="0.01"
+                  <NumericInput
+                    allowEmpty
+                    min={0.1}
                     value={currentOverrides.n_basement ?? 0.6}
-                    onChange={(e) => updateOverrideField('n_basement', parseFloat(e.target.value))}
+                    onChange={(v) => updateOverrideField('n_basement', v)}
                     className="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1 text-white text-xs outline-none"
                   />
                 </div>
 
                 <div className="p-2.5 bg-slate-950 border border-slate-800 rounded-lg">
                   <label className="text-[11px] text-slate-400 font-sans block mb-1">Δtв.норм стены, °C:</label>
-                  <input
-                    type="number"
-                    step="0.5"
+                  <NumericInput
+                    allowEmpty
+                    min={0.5}
                     value={currentOverrides.delta_t_norm_wall ?? calc.wall.delta_t_norm}
-                    onChange={(e) => updateOverrideField('delta_t_norm_wall', parseFloat(e.target.value))}
+                    onChange={(v) => updateOverrideField('delta_t_norm_wall', v)}
                     className="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1 text-white text-xs outline-none"
                   />
                 </div>
 
                 <div className="p-2.5 bg-slate-950 border border-slate-800 rounded-lg">
                   <label className="text-[11px] text-slate-400 font-sans block mb-1">Rт.норм стены, м²·°С/Вт:</label>
-                  <input
-                    type="number"
-                    step="0.1"
+                  <NumericInput
+                    allowEmpty
+                    min={0.5}
                     value={currentOverrides.R_norm_wall ?? (BUILDING_TYPES[calc.internalConditions.buildingTypeId]?.R_norm_wall ?? 3.2)}
-                    onChange={(e) => updateOverrideField('R_norm_wall', parseFloat(e.target.value))}
+                    onChange={(v) => updateOverrideField('R_norm_wall', v)}
                     className="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1 text-white text-xs outline-none"
                   />
                 </div>
 
                 <div className="p-2.5 bg-slate-950 border border-slate-800 rounded-lg">
                   <label className="text-[11px] text-slate-400 font-sans block mb-1">Rт.норм кровли, м²·°С/Вт:</label>
-                  <input
-                    type="number"
-                    step="0.1"
+                  <NumericInput
+                    allowEmpty
+                    min={0.5}
                     value={currentOverrides.R_norm_roof ?? (BUILDING_TYPES[calc.internalConditions.buildingTypeId]?.R_norm_roof ?? 6.0)}
-                    onChange={(e) => updateOverrideField('R_norm_roof', parseFloat(e.target.value))}
+                    onChange={(v) => updateOverrideField('R_norm_roof', v)}
                     className="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1 text-white text-xs outline-none"
                   />
                 </div>
 
                 <div className="p-2.5 bg-slate-950 border border-slate-800 rounded-lg">
                   <label className="text-[11px] text-slate-400 font-sans block mb-1">Rт.норм пола, м²·°С/Вт:</label>
-                  <input
-                    type="number"
-                    step="0.1"
+                  <NumericInput
+                    allowEmpty
+                    min={0.5}
                     value={currentOverrides.R_norm_basement ?? (BUILDING_TYPES[calc.internalConditions.buildingTypeId]?.R_norm_basement ?? 2.5)}
-                    onChange={(e) => updateOverrideField('R_norm_basement', parseFloat(e.target.value))}
+                    onChange={(v) => updateOverrideField('R_norm_basement', v)}
                     className="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1 text-white text-xs outline-none"
                   />
                 </div>
 
                 <div className="p-2.5 bg-slate-950 border border-slate-800 rounded-lg">
                   <label className="text-[11px] text-slate-400 font-sans block mb-1">Δt пола подполья, °C:</label>
-                  <input
-                    type="number"
-                    step="0.1"
+                  <NumericInput
+                    allowEmpty
+                    min={0.5}
                     value={currentOverrides.delta_t_norm_basement ?? calc.basement.delta_t_floor_norm}
-                    onChange={(e) => updateOverrideField('delta_t_norm_basement', parseFloat(e.target.value))}
+                    onChange={(v) => updateOverrideField('delta_t_norm_basement', v)}
                     className="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1 text-white text-xs outline-none"
                   />
                 </div>
@@ -1425,28 +1569,32 @@ export const CalculationOverridesEditor: React.FC<CalculationOverridesEditorProp
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div className="p-2.5 bg-slate-900 border border-slate-800 rounded-lg">
                     <label className="text-[10px] text-slate-400 font-sans block mb-1">Rсв (остекление), м²·°С/Вт:</label>
-                    <input
-                      type="number"
-                      step="0.01"
+                    <NumericInput
+                      min={0.1}
                       value={currentOverrides.windowOverride?.R_glazing ?? calc.window.R_transparent}
-                      onChange={(e) => updateOverrideField('windowOverride', {
-                        ...currentOverrides.windowOverride,
-                        R_glazing: parseFloat(e.target.value) || 0.6,
-                      })}
+                      onChange={(v) => {
+                        if (v !== undefined)
+                          updateOverrideField('windowOverride', {
+                            ...currentOverrides.windowOverride,
+                            R_glazing: v,
+                          });
+                      }}
                       className="w-full bg-slate-950 border border-slate-700 rounded px-2 py-1 text-white text-xs outline-none"
                     />
                   </div>
 
                   <div className="p-2.5 bg-slate-900 border border-slate-800 rounded-lg">
                     <label className="text-[10px] text-slate-400 font-sans block mb-1">Rнепр (коробка), м²·°С/Вт:</label>
-                    <input
-                      type="number"
-                      step="0.01"
+                    <NumericInput
+                      min={0.1}
                       value={currentOverrides.windowOverride?.R_profile ?? calc.window.R_opaque}
-                      onChange={(e) => updateOverrideField('windowOverride', {
-                        ...currentOverrides.windowOverride,
-                        R_profile: parseFloat(e.target.value) || 0.45,
-                      })}
+                      onChange={(v) => {
+                        if (v !== undefined)
+                          updateOverrideField('windowOverride', {
+                            ...currentOverrides.windowOverride,
+                            R_profile: v,
+                          });
+                      }}
                       className="w-full bg-slate-950 border border-slate-700 rounded px-2 py-1 text-white text-xs outline-none"
                     />
                   </div>
@@ -1549,17 +1697,16 @@ export const CalculationOverridesEditor: React.FC<CalculationOverridesEditorProp
                           <tr key={idx} className="hover:bg-slate-900/30">
                             <td className="p-1.5 text-slate-400 font-semibold">{idx + 1}</td>
                             <td className="p-1.5">
-                              <input
-                                type="number"
-                                step="1"
-                                min="20"
-                                max="150"
+                              <NumericInput
+                                min={20}
+                                max={150}
                                 value={p.temp}
-                                onChange={(e) => {
+                                onChange={(v) => {
+                                  if (v === undefined) return;
                                   const list = [
                                     ...(currentOverrides.crawlSpacePipes?.customPipes || arr),
                                   ];
-                                  list[idx] = { ...list[idx], temp: parseFloat(e.target.value) || 0 };
+                                  list[idx] = { ...list[idx], temp: v };
                                   updateOverrideField('crawlSpacePipes', {
                                     ...currentOverrides.crawlSpacePipes,
                                     customPipes: list,
@@ -1585,22 +1732,21 @@ export const CalculationOverridesEditor: React.FC<CalculationOverridesEditorProp
                               >
                                 {[15, 20, 25, 32, 40, 50, 65, 70, 80, 100, 125, 150].map((dVal) => (
                                   <option key={dVal} value={dVal}>
-                                    dу {dVal}
+                                    dвн {dVal}
                                   </option>
                                 ))}
                               </select>
                             </td>
                             <td className="p-1.5">
-                              <input
-                                type="number"
-                                step="0.5"
-                                min="0"
+                              <NumericInput
+                                min={0}
                                 value={p.length}
-                                onChange={(e) => {
+                                onChange={(v) => {
+                                  if (v === undefined) return;
                                   const list = [
                                     ...(currentOverrides.crawlSpacePipes?.customPipes || arr),
                                   ];
-                                  list[idx] = { ...list[idx], length: parseFloat(e.target.value) || 0 };
+                                  list[idx] = { ...list[idx], length: v };
                                   updateOverrideField('crawlSpacePipes', {
                                     ...currentOverrides.crawlSpacePipes,
                                     customPipes: list,
@@ -1643,17 +1789,14 @@ export const CalculationOverridesEditor: React.FC<CalculationOverridesEditorProp
                     <label className="text-[10px] text-slate-400 font-sans block mb-1">
                       Ручная температура воздуха подполья tп, °C:
                     </label>
-                    <input
-                      type="number"
-                      step="0.5"
+                    <NumericInput
+                      allowEmpty
                       placeholder="Авто (из уравнения баланса)"
-                      value={currentOverrides.crawlSpacePipes?.crawlSpaceTempOverride ?? ''}
-                      onChange={(e) =>
+                      value={currentOverrides.crawlSpacePipes?.crawlSpaceTempOverride}
+                      onChange={(v) =>
                         updateOverrideField('crawlSpacePipes', {
                           ...currentOverrides.crawlSpacePipes,
-                          crawlSpaceTempOverride: isNaN(parseFloat(e.target.value))
-                            ? undefined
-                            : parseFloat(e.target.value),
+                          crawlSpaceTempOverride: v,
                         })
                       }
                       className="w-full bg-slate-950 border border-slate-700 rounded px-2 py-1 text-white text-xs outline-none"
@@ -1664,19 +1807,16 @@ export const CalculationOverridesEditor: React.FC<CalculationOverridesEditorProp
                     <label className="text-[10px] text-slate-400 font-sans block mb-1">
                       Относительная влажность подполья φп, %:
                     </label>
-                    <input
-                      type="number"
-                      step="1"
-                      min="30"
-                      max="100"
+                    <NumericInput
+                      allowEmpty
+                      min={30}
+                      max={100}
                       placeholder="75%"
-                      value={currentOverrides.crawlSpacePipes?.crawlSpaceRHOverride ?? ''}
-                      onChange={(e) =>
+                      value={currentOverrides.crawlSpacePipes?.crawlSpaceRHOverride}
+                      onChange={(v) =>
                         updateOverrideField('crawlSpacePipes', {
                           ...currentOverrides.crawlSpacePipes,
-                          crawlSpaceRHOverride: isNaN(parseFloat(e.target.value))
-                            ? undefined
-                            : parseFloat(e.target.value),
+                          crawlSpaceRHOverride: v,
                         })
                       }
                       className="w-full bg-slate-950 border border-slate-700 rounded px-2 py-1 text-white text-xs outline-none"

@@ -26,6 +26,7 @@ import {
   buildAutoCadCoordinates,
   extractSurfaceProfilePoints,
 } from '../logic/autocadExport';
+import { NumericInput } from './NumericInput';
 
 interface AutoCadCalculatorProps {
   calc: FullCourseworkCalculation;
@@ -285,74 +286,60 @@ export const AutoCadCalculator: React.FC<AutoCadCalculatorProps> = ({
           <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3 bg-slate-950/70 p-4 rounded-xl border border-slate-800/80">
             <label className="block">
               <span className="text-[11px] text-slate-400 block mb-1">Высота рамки H (мм)</span>
-              <input
-                type="number"
-                step="10"
-                min="50"
+              <NumericInput
+                min={50}
                 value={settings.frameHeightMm}
-                onChange={(e) => updateNumeric('frameHeightMm', e.target.value)}
+                onChange={(v) => updateNumeric('frameHeightMm', String(v))}
                 className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-sm font-mono text-amber-300 focus:outline-none focus:border-cyan-500"
               />
             </label>
             <label className="block">
               <span className="text-[11px] text-slate-400 block mb-1">t min (°C)</span>
-              <input
-                type="number"
-                step="1"
+              <NumericInput
                 value={settings.tMin}
-                onChange={(e) => updateNumeric('tMin', e.target.value)}
+                onChange={(v) => updateNumeric('tMin', String(v))}
                 className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-sm font-mono text-rose-300 focus:outline-none focus:border-cyan-500"
               />
             </label>
             <label className="block">
               <span className="text-[11px] text-slate-400 block mb-1">t max (°C)</span>
-              <input
-                type="number"
-                step="1"
+              <NumericInput
                 value={settings.tMax}
-                onChange={(e) => updateNumeric('tMax', e.target.value)}
+                onChange={(v) => updateNumeric('tMax', String(v))}
                 className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-sm font-mono text-rose-300 focus:outline-none focus:border-cyan-500"
               />
             </label>
             <label className="block">
               <span className="text-[11px] text-slate-400 block mb-1">E, e min (Па)</span>
-              <input
-                type="number"
-                step="50"
+              <NumericInput
                 value={settings.eMin}
-                onChange={(e) => updateNumeric('eMin', e.target.value)}
+                onChange={(v) => updateNumeric('eMin', String(v))}
                 className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-sm font-mono text-sky-300 focus:outline-none focus:border-cyan-500"
               />
             </label>
             <label className="block">
               <span className="text-[11px] text-slate-400 block mb-1">E, e max (Па)</span>
-              <input
-                type="number"
-                step="50"
+              <NumericInput
                 value={settings.eMax}
-                onChange={(e) => updateNumeric('eMax', e.target.value)}
+                onChange={(v) => updateNumeric('eMax', String(v))}
                 className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-sm font-mono text-sky-300 focus:outline-none focus:border-cyan-500"
               />
             </label>
             <label className="block">
               <span className="text-[11px] text-slate-400 block mb-1">Шаг делений t (°C)</span>
-              <input
-                type="number"
-                step="0.5"
-                min="0.5"
+              <NumericInput
+                min={0.5}
                 value={settings.tTickStepDeg}
-                onChange={(e) => updateNumeric('tTickStepDeg', e.target.value)}
+                onChange={(v) => updateNumeric('tTickStepDeg', String(v))}
                 className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-sm font-mono text-slate-200 focus:outline-none focus:border-cyan-500"
               />
             </label>
             <label className="block">
               <span className="text-[11px] text-slate-400 block mb-1">Шаг делений E (Па)</span>
-              <input
-                type="number"
-                step="50"
-                min="10"
+              <NumericInput
+                min={10}
                 value={settings.eTickStepPa}
-                onChange={(e) => updateNumeric('eTickStepPa', e.target.value)}
+                onChange={(v) => updateNumeric('eTickStepPa', String(v))}
                 className="w-full px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-sm font-mono text-slate-200 focus:outline-none focus:border-cyan-500"
               />
             </label>

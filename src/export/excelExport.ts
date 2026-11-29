@@ -813,7 +813,7 @@ export async function buildCourseworkWorkbook(
   const climateFormulas: [string, string, string, string][] = [
     ['Населенный пункт', `INDEX('Справ_Города'!$B$2:$B$${citiesEndRow},MATCH($C$6,'Справ_Города'!$A$2:$A$${citiesEndRow},0))`, '@', 'Город РБ'],
     ['Область / Метеостанция', `INDEX('Справ_Города'!$C$2:$C$${citiesEndRow},MATCH($C$6,'Справ_Города'!$A$2:$A$${citiesEndRow},0))&" ("&INDEX('Справ_Города'!$D$2:$D$${citiesEndRow},MATCH($C$6,'Справ_Города'!$A$2:$A$${citiesEndRow},0))&")"`, '@', 'СП 2.04.04-2026'],
-    ['Высота здания H = 1,0 + 3,0·N + 2,7', '3.7+3*$C$7', '0.0', 'м (рис. 6.4 Шибеко)'],
+    ['Высота здания H = h_цок + N·H_эт + чердак + 0,7', "'Окна_Расчет'!$F$15", '0.00', 'м (рис. 6.4 Шибеко)'],
     ['Температура наиболее холодных суток (0.98)', `INDEX('Справ_Города'!$E$2:$E$${citiesEndRow},MATCH($C$6,'Справ_Города'!$A$2:$A$${citiesEndRow},0))`, '0.0', '°C (t_х.с 0.98)'],
     ['Температура наиболее холодных суток (0.92)', `INDEX('Справ_Города'!$F$2:$F$${citiesEndRow},MATCH($C$6,'Справ_Города'!$A$2:$A$${citiesEndRow},0))`, '0.0', '°C (t_х.с 0.92)'],
     ['Температура холодной пятидневки (0.98)', `INDEX('Справ_Города'!$G$2:$G$${citiesEndRow},MATCH($C$6,'Справ_Города'!$A$2:$A$${citiesEndRow},0))`, '0.0', '°C (t_х.5 0.98)'],
@@ -2346,20 +2346,72 @@ export async function buildCourseworkWorkbook(
     .join('+');
 
   const MAX_EXCEL_PIPE_SLOTS = Math.max(18, calc.basement.pipesDetails.length + 5);
+  const tb = calc.basement.thermalBalance;
+  const spBase = 28 + MAX_EXCEL_PIPE_SLOTS + 2;
+  const rGeo = spBase + 1;
+  const rZonesSec = rGeo + 9;
+  const rZonesHdr = rGeo + 10;
+  const rZonesStart = rGeo + 11;
+  const rZonesEnd = rGeo + 14;
+  const rZonesTot = rGeo + 15;
+  const rNetSec = rGeo + 17;
+  const rNetHdr = rGeo + 18;
+  const rNetStart = rGeo + 19;
+  const rNetEnd = rGeo + 24;
+  const rNetTot = rGeo + 25;
+  const rBalSec = rGeo + 27;
+  const rBalStart = rGeo + 28;
+
+  const spRefs: BasementSpExcelRefs = {
+    modeCell: `C${rGeo}`,
+    areaFloorCell: `F${rGeo}`,
+    longSideCell: `I${rGeo}`,
+    shortSideCell: `C${rGeo + 1}`,
+    hBaseCell: `F${rGeo + 1}`,
+    volCell: `I${rGeo + 1}`,
+    rPlinthCell: `C${rGeo + 2}`,
+    nAirCell: `F${rGeo + 2}`,
+    tOutCell: `I${rGeo + 2}`,
+    pActCell: `I${rGeo + 3}`,
+    hPlinthAvgCell: `F${rGeo + 5}`,
+    areaPlinthCell: `I${rGeo + 5}`,
+    z1ModeCell: `C${rGeo + 6}`,
+    z1WallHCell: `I${rGeo + 6}`,
+    hBuriedCell: `C${rGeo + 7}`,
+    w1FloorCell: `I${rGeo + 7}`,
+    rZonesStart,
+    rZonesEnd,
+    rZonesTot,
+    rNetStart,
+    rNetEnd,
+    rNetTot,
+    rhoOutCell: `C${rBalStart}`,
+    gVentCell: `C${rBalStart + 1}`,
+    uPlinthCell: `C${rBalStart + 2}`,
+    uFloorCell: `C${rBalStart + 3}`,
+    uCeilCell: `C${rBalStart + 4}`,
+    balNumCell: `C${rBalStart + 5}`,
+    balDenCell: `C${rBalStart + 6}`,
+    balTpAutoCell: `C${rBalStart + 7}`,
+    balTpManualCell: `F${rBalStart + 7}`,
+    balTauAboveCell: `C${rBalStart + 8}`,
+    balTauBelowCell: `C${rBalStart + 9}`,
+  };
+
   const baseCalcRows: [number, string, string | number, string, string, boolean, boolean][] = [
     [13, 'Нормативное сопротивление перекрытия R_норм.ПТП', "'Ввод_и_Итоги'!$F$28", '0.00', 'м²·°C/Вт', true, false],
-    [14, 'Расчетная толщина утеплителя δ_ут.расч, м', `ROUND((C13-(1/8.7+1/17+${baseNonInsRTerms}+E12))*'Ввод_и_Итоги'!$F$33,3)`, '0.000', 'м', false, false],
+    [14, 'Расчетная толщина утеплителя δ_ут.расч, м', `ROUND((C13-(1/$F$14+1/$F$16+${baseNonInsRTerms}+E12))*'Ввод_и_Итоги'!$F$33,3)`, '0.000', 'м', false, false],
     [15, 'Принятая толщина утеплителя δ_ут.прин, м', 'MAX(0.05,ROUNDUP(C14,2))', '0.00', 'м', true, true],
-    [16, 'Фактическое сопротивление перекрытия R_ПТП, м²·°C/Вт', 'ROUND(1/8.7+SUM(E7:E12)+1/17,2)', '0.00', 'м²·°C/Вт', true, true],
+    [16, 'Фактическое сопротивление перекрытия R_ПТП, м²·°C/Вт', 'ROUND(1/$F$14+SUM(E7:E12)+1/$F$16,2)', '0.00', 'м²·°C/Вт', true, true],
     [17, 'Суммарное сопротивление паропроницанию R_п.ПТП = 1/37 + ΣR_п.i + 1/77', 'ROUND(1/37+SUM(I7:I12)+1/77,2)', '0.00', 'м²·ч·Па/мг', true, true],
-    [18, 'Температура воздуха в подполье t_п, °C (редактируемая)', calc.basement.crawlSpaceTemp_t_p, '0.0', '°C', true, false],
+    [18, 'Температура воздуха в подполье t_п, °C (из теплового баланса)', `IF(${spRefs.balTpManualCell}="",${spRefs.balTpAutoCell},${spRefs.balTpManualCell})`, '0.00', '°C', true, true],
     [19, 'Относительная влажность в подполье φ_п, % (редактируемая)', calc.basement.crawlSpaceRH, '0', '%', false, false],
     [20, 'Точка росы в техподполье t_р.п, °C (интерп. Е.1)', excelInterpDewPoint(`(C19/100)*${excelInterpE('C18', e1EndRow)}`, e1EndRow), '0.00', '°C', false, false],
-    [21, 'Температурный перепад на полу 1 этажа Δt_п, °C', `ROUND(('Ввод_и_Итоги'!$C$26-C18)/(C16*8.7),2)`, '0.00', '°C', true, false],
+    [21, 'Температурный перепад на полу 1 этажа Δt_п, °C', `ROUND(('Ввод_и_Итоги'!$C$26-C18)/(C16*$F$14),2)`, '0.00', '°C', true, false],
     [22, 'Температура поверхности пола 1 этажа τ_в.пол, °C', `ROUND('Ввод_и_Итоги'!$C$26-C21,2)`, '0.00', '°C', true, false],
-    [23, 'Температура внутренней поверхности цокольной стены τ_в.цок, °C', `ROUND(C18-(C18-'Ввод_и_Итоги'!$F$13)/(1.25*17),2)`, '0.00', '°C', false, false],
-    [24, 'Суммарные тепловыделения от трубопроводов ΣQ_тр, Вт', `ROUND(SUM(F29:F${28 + MAX_EXCEL_PIPE_SLOTS}),1)`, '0.0', 'Вт', true, false],
-    [25, 'Заключение по техническому подполью', `IF(AND(C16>=C13,C21<=INDEX('Справ_ТипыЗданий'!$I$2:$I$${bTypesEndRow},MATCH('Ввод_и_Итоги'!$C$5,'Справ_ТипыЗданий'!$B$2:$B$${bTypesEndRow},0)),C23>C20),"СООТВЕТСТВУЕТ ✓","ПРОВЕРИТЬ ✗")`, '@', 'СП 2.04.01-2020', true, true],
+    [23, 'Температура внутренней поверхности надземного цоколя τ_в^НС, °C', `${spRefs.balTauAboveCell}`, '0.00', '°C', false, false],
+    [24, 'Суммарные тепловыделения от трубопроводов ΣQ_тр (Прил. О), Вт', `ROUND(SUM(F29:F${28 + MAX_EXCEL_PIPE_SLOTS}),1)`, '0.0', 'Вт', true, false],
+    [25, 'Заключение по техническому подполью', `IF(AND(C16>=C13,C21<=INDEX('Справ_ТипыЗданий'!$I$2:$I$${bTypesEndRow},MATCH('Ввод_и_Итоги'!$C$5,'Справ_ТипыЗданий'!$B$2:$B$${bTypesEndRow},0)),C23>C20,${spRefs.balTauBelowCell}>C20),"СООТВЕТСТВУЕТ ✓","ПРОВЕРИТЬ ✗")`, '@', 'СП 2.04.01-2020', true, true],
   ];
 
   baseCalcRows.forEach(([r, lbl, valOrF, fmt, unit, bold, accent]) => {
@@ -2380,6 +2432,19 @@ export async function buildCourseworkWorkbook(
     styleLabelCell(wsBasement.getCell(`D${r}`));
   });
 
+  // Редактируемые коэффициенты теплоотдачи перекрытия ПТП (F14 = α_в.п, F16 = α_н.п)
+  wsBasement.getCell('F14').value = calc.basement.alpha_v;
+  styleInputCell(wsBasement.getCell('F14'), '0.0');
+  wsBasement.mergeCells('G14:I14');
+  wsBasement.getCell('G14').value = 'α_в.п, Вт/(м²·°C) (внутр.)';
+  styleLabelCell(wsBasement.getCell('G14'));
+
+  wsBasement.getCell('F16').value = calc.basement.alpha_n;
+  styleInputCell(wsBasement.getCell('F16'), '0.0');
+  wsBasement.mergeCells('G16:I16');
+  wsBasement.getCell('G16').value = 'α_н.п, Вт/(м²·°C) (подполье, редактир.)';
+  styleLabelCell(wsBasement.getCell('G16'));
+
   // Справа на строках 5..19 (K5:S19): Справочная таблица Приложения О (Шибеко стр. 108) для точного выбора q_i^5 (Вт/м)
   wsBasement.mergeCells('K5:S5');
   wsBasement.getCell('K5').value = 'Приложение О (Шибеко 2018, стр. 108): линейная плотность теплового потока q_i^5, Вт/м';
@@ -2387,7 +2452,7 @@ export async function buildCourseworkWorkbook(
   wsBasement.getCell('K5').fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: COLORS.slateSubHeader } };
   wsBasement.getCell('K5').alignment = { vertical: 'middle', horizontal: 'center' };
   const appOTemps = [50, 60, 70, 80, 90, 95, 100, 105];
-  styleTableHeader(wsBasement, 6, ['d_у, мм', '50°C', '60°C', '70°C', '80°C', '90°C', '95°C', '100°C', '105°C'], 11);
+  styleTableHeader(wsBasement, 6, ['d_вн, мм', '50°C', '60°C', '70°C', '80°C', '90°C', '95°C', '100°C', '105°C'], 11);
   const appODys = [10, 15, 20, 25, 32, 40, 50, 65, 70, 80, 100, 125, 150];
   const appOQTable: Record<number, number[]> = {
     10: [11, 12, 14, 15, 17, 17.5, 18, 19],
@@ -2417,10 +2482,14 @@ export async function buildCourseworkWorkbook(
       styleFormulaCell(wsBasement.getCell(rr, 12 + cIdx), '0.0');
     });
   });
+  [11, 12, 13].forEach((colIdx) => {
+    const col = wsBasement.getColumn(colIdx);
+    if (!col.width || col.width < 12) col.width = 12;
+  });
 
-  styleSectionRow(wsBasement, 27, 9, `2. ТЕПЛОПОТЕРИ ТРУБОПРОВОДОВ В ТЕХПОДПОЛЬЕ (${MAX_EXCEL_PIPE_SLOTS} УЧАСТКОВ — РЕДАКТИРУЕМЫЕ ЖЕЛТЫЕ ЯЧЕЙКИ, ПРИЛ. О ШИБЕКО)`);
+  styleSectionRow(wsBasement, 27, 9, `2. ТЕПЛОПОТЕРИ ТРУБОПРОВОДОВ В ТЕХПОДПОЛЬЕ (${MAX_EXCEL_PIPE_SLOTS} УЧАСТКОВ — ПРИЛ. О ШИБЕКО, ВНУТР. ДИАМЕТР d_вн)`);
   styleTableHeader(wsBasement, 28, [
-    'Назначение / № участка', 't_т, °C', 'd_у, мм', 'Длина l_i, м', 'q_i^5, Вт/м (Прил. О)', 'Q_i = q_i^5·l_i, Вт', 'Примечание',
+    'Назначение / № участка', 't_т, °C', 'd_вн, мм', 'Длина l_i, м', 'q_i^5, Вт/м (Прил. О)', 'Q_i = q_i^5·l_i, Вт', 'Примечание',
   ]);
   wsBasement.mergeCells('G28:I28');
   for (let idx = 0; idx < MAX_EXCEL_PIPE_SLOTS; idx++) {
@@ -2429,7 +2498,7 @@ export async function buildCourseworkWorkbook(
     wsBasement.getRow(r).height = 19;
     wsBasement.getCell(`A${r}`).value = p
       ? `Участок ${idx + 1} (${p.temp >= 85 ? 'Отопление подача Т1' : p.temp >= 65 ? 'Отопление обратка Т2' : 'ГВС Т3'})`
-      : `Доп. участок ${idx + 1} (введите t_т, d_у, l_i)`;
+      : `Доп. участок ${idx + 1} (введите t_т, d_вн, l_i)`;
     styleLabelCell(wsBasement.getCell(`A${r}`));
     wsBasement.getCell(`B${r}`).value = p ? p.temp : null;
     styleInputCell(wsBasement.getCell(`B${r}`), '0');
@@ -2445,10 +2514,492 @@ export async function buildCourseworkWorkbook(
     styleFormulaCell(wsBasement.getCell(`F${r}`), '0.0', true);
     wsBasement.mergeCells(`G${r}:I${r}`);
     wsBasement.getCell(`G${r}`).value = {
-      formula: `IF(F${r}>0,"Учтен в тепловом балансе","Свободный слот")`,
+      formula: `IF(F${r}>0,"Учтен в режиме Прил. О","Свободный слот")`,
     };
     styleLabelCell(wsBasement.getCell(`G${r}`));
   }
+
+  // =========================================================================
+  // 7.3. РАЗДЕЛ 3 НА ЛИСТЕ «Подполье_ПТП»: ПОЛНЫЙ РАСЧЕТ ПО СП 2.04.01-2020 (ПРИЛ. К.1)
+  // Геометрия плана L×B, активные стены, отметки углов, высота 1-й зоны по стене,
+  // 4 зоны пола по грунту, цилиндрические сети (СО/ГВС/ТС с d_вн), полный тепловой баланс и τ_в^НС/τ_в^НСП
+  // =========================================================================
+  styleSectionRow(
+    wsBasement,
+    spBase,
+    9,
+    '3. ТЕПЛОВОЙ БАЛАНС ПОДПОЛЬЯ ПО СП 2.04.01-2020 (ПРИЛ. К.1): ПЛАН L×B, ЦОКОЛЬ, 4 ЗОНЫ ПОЛА, СЕТИ СО/ГВС/ТС И БАЛАНС'
+  );
+
+  // Строки rGeo..rGeo+7: Геометрия, активные стены, отметки углов и параметры 1-й зоны
+  const zone1ModeText =
+    tb.zone1WallHeightMode === 'plinth'
+      ? 'По цоколю'
+      : tb.zone1WallHeightMode === 'none'
+      ? 'Нет (0 м)'
+      : tb.zone1WallHeightMode === 'custom'
+      ? 'Вручную'
+      : 'По заглублению';
+
+  // rGeo + 0: Режим, F_пол, L
+  wsBasement.getRow(rGeo).height = 20;
+  wsBasement.mergeCells(`A${rGeo}:B${rGeo}`);
+  wsBasement.getCell(`A${rGeo}`).value = 'Режим теплового баланса (выбор):';
+  styleLabelCell(wsBasement.getCell(`A${rGeo}`), true);
+  wsBasement.getCell(`C${rGeo}`).value = tb.balanceMode === 'sp_k1' ? 'СП 2.04.01 (Прил. К.1)' : 'Прил. О Шибеко';
+  styleInputCell(wsBasement.getCell(`C${rGeo}`), '@');
+  wsBasement.getCell(`C${rGeo}`).dataValidation = {
+    type: 'list',
+    allowBlank: false,
+    formulae: ['"СП 2.04.01 (Прил. К.1),Прил. О Шибеко"'],
+  };
+  wsBasement.mergeCells(`D${rGeo}:E${rGeo}`);
+  wsBasement.getCell(`D${rGeo}`).value =
+    tb.dimensionInputMode === 'two_sides'
+      ? 'Площадь пола F_пол = L·B, м²:'
+      : 'Площадь пола подвала F_пол, м²:';
+  styleLabelCell(wsBasement.getCell(`D${rGeo}`));
+  if (tb.dimensionInputMode === 'two_sides') {
+    wsBasement.getCell(`F${rGeo}`).value = { formula: `ROUND(${spRefs.longSideCell}*${spRefs.shortSideCell},2)` };
+    styleFormulaCell(wsBasement.getCell(`F${rGeo}`), '0.0', true);
+  } else {
+    wsBasement.getCell(`F${rGeo}`).value = tb.floorArea;
+    styleInputCell(wsBasement.getCell(`F${rGeo}`), '0.0');
+  }
+  wsBasement.mergeCells(`G${rGeo}:H${rGeo}`);
+  wsBasement.getCell(`G${rGeo}`).value = 'Сторона L, м:';
+  styleLabelCell(wsBasement.getCell(`G${rGeo}`));
+  wsBasement.getCell(`I${rGeo}`).value = tb.longSide;
+  styleInputCell(wsBasement.getCell(`I${rGeo}`), '0.0');
+
+  // rGeo + 1: B, H_под, V_п
+  wsBasement.getRow(rGeo + 1).height = 20;
+  wsBasement.mergeCells(`A${rGeo + 1}:B${rGeo + 1}`);
+  wsBasement.getCell(`A${rGeo + 1}`).value =
+    tb.dimensionInputMode === 'two_sides'
+      ? 'Вторая сторона B, м (ввод):'
+      : 'Вторая сторона B = F_пол / L, м:';
+  styleLabelCell(wsBasement.getCell(`A${rGeo + 1}`), true);
+  if (tb.dimensionInputMode === 'two_sides') {
+    wsBasement.getCell(`C${rGeo + 1}`).value = tb.shortSide;
+    styleInputCell(wsBasement.getCell(`C${rGeo + 1}`), '0.00');
+  } else {
+    wsBasement.getCell(`C${rGeo + 1}`).value = { formula: `ROUND(${spRefs.areaFloorCell}/MAX(0.1,${spRefs.longSideCell}),2)` };
+    styleFormulaCell(wsBasement.getCell(`C${rGeo + 1}`), '0.00', true);
+  }
+  wsBasement.mergeCells(`D${rGeo + 1}:E${rGeo + 1}`);
+  wsBasement.getCell(`D${rGeo + 1}`).value = 'Высота подвала H_под, м:';
+  styleLabelCell(wsBasement.getCell(`D${rGeo + 1}`));
+  wsBasement.getCell(`F${rGeo + 1}`).value = tb.basementHeight;
+  styleInputCell(wsBasement.getCell(`F${rGeo + 1}`), '0.00');
+  wsBasement.mergeCells(`G${rGeo + 1}:H${rGeo + 1}`);
+  wsBasement.getCell(`G${rGeo + 1}`).value = 'Объем подвала V_п = F_пол·H_под, м³:';
+  styleLabelCell(wsBasement.getCell(`G${rGeo + 1}`));
+  wsBasement.getCell(`I${rGeo + 1}`).value = { formula: `ROUND(${spRefs.areaFloorCell}*${spRefs.hBaseCell},1)` };
+  styleFormulaCell(wsBasement.getCell(`I${rGeo + 1}`), '0.0', true);
+
+  // rGeo + 2: R_цок, n_а, t_н
+  wsBasement.getRow(rGeo + 2).height = 20;
+  wsBasement.mergeCells(`A${rGeo + 2}:B${rGeo + 2}`);
+  wsBasement.getCell(`A${rGeo + 2}`).value = 'R_цок (1,5 мало / 2,5 много труб), м²·°C/Вт:';
+  styleLabelCell(wsBasement.getCell(`A${rGeo + 2}`), true);
+  wsBasement.getCell(`C${rGeo + 2}`).value = tb.R_plinth;
+  styleInputCell(wsBasement.getCell(`C${rGeo + 2}`), '0.00');
+  wsBasement.mergeCells(`D${rGeo + 2}:E${rGeo + 2}`);
+  wsBasement.getCell(`D${rGeo + 2}`).value = 'Кратность воздухообмена n_а, 1/ч:';
+  styleLabelCell(wsBasement.getCell(`D${rGeo + 2}`));
+  wsBasement.getCell(`F${rGeo + 2}`).value = tb.airExchangeRate;
+  styleInputCell(wsBasement.getCell(`F${rGeo + 2}`), '0.00');
+  wsBasement.mergeCells(`G${rGeo + 2}:H${rGeo + 2}`);
+  wsBasement.getCell(`G${rGeo + 2}`).value = 'Расчетная t_н (холодн. пятидневка 0,92), °C:';
+  styleLabelCell(wsBasement.getCell(`G${rGeo + 2}`));
+  wsBasement.getCell(`I${rGeo + 2}`).value = { formula: "'Ввод_и_Итоги'!$F$11" };
+  styleFormulaCell(wsBasement.getCell(`I${rGeo + 2}`), '0.0', true);
+
+  // rGeo + 3: Активные наружные несущие стены (1 = учитывать, 0 = смежная/ненесущая) и активный периметр P_акт
+  const wTopCell = `B${rGeo + 3}`;
+  const wBotCell = `D${rGeo + 3}`;
+  const wLeftCell = `F${rGeo + 3}`;
+  const wRightCell = `H${rGeo + 3}`;
+  wsBasement.getRow(rGeo + 3).height = 20;
+  wsBasement.getCell(`A${rGeo + 3}`).value = 'Несущие наруж. стены (1=да,0=нет): Верх (L)';
+  styleLabelCell(wsBasement.getCell(`A${rGeo + 3}`));
+  wsBasement.getCell(wTopCell).value = tb.activeWalls.top ? 1 : 0;
+  styleInputCell(wsBasement.getCell(wTopCell), '0');
+  wsBasement.getCell(`C${rGeo + 3}`).value = 'Низ (L):';
+  styleLabelCell(wsBasement.getCell(`C${rGeo + 3}`));
+  wsBasement.getCell(wBotCell).value = tb.activeWalls.bottom ? 1 : 0;
+  styleInputCell(wsBasement.getCell(wBotCell), '0');
+  wsBasement.getCell(`E${rGeo + 3}`).value = 'Лево (B):';
+  styleLabelCell(wsBasement.getCell(`E${rGeo + 3}`));
+  wsBasement.getCell(wLeftCell).value = tb.activeWalls.left ? 1 : 0;
+  styleInputCell(wsBasement.getCell(wLeftCell), '0');
+  wsBasement.getCell(`G${rGeo + 3}`).value = 'Право (B) / P_акт:';
+  styleLabelCell(wsBasement.getCell(`G${rGeo + 3}`));
+  wsBasement.getCell(wRightCell).value = tb.activeWalls.right ? 1 : 0;
+  styleInputCell(wsBasement.getCell(wRightCell), '0');
+  wsBasement.getCell(spRefs.pActCell).value = {
+    formula: `ROUND((${wTopCell}+${wBotCell})*${spRefs.longSideCell}+(${wLeftCell}+${wRightCell})*${spRefs.shortSideCell},2)`,
+  };
+  styleFormulaCell(wsBasement.getCell(spRefs.pActCell), '0.00" м"', true);
+
+  // rGeo + 4: Отметки углов цоколя h_1..h_4 и средневзвешенная высота цоколя по активным стенам
+  const h1Cell = `B${rGeo + 4}`;
+  const h2Cell = `D${rGeo + 4}`;
+  const h3Cell = `F${rGeo + 4}`;
+  const h4Cell = `H${rGeo + 4}`;
+  const hPlinthCalcCell = `I${rGeo + 4}`;
+  wsBasement.getRow(rGeo + 4).height = 20;
+  wsBasement.getCell(`A${rGeo + 4}`).value = 'Отметки цоколя углов (м): Угол 1 (верх-лев) h₁';
+  styleLabelCell(wsBasement.getCell(`A${rGeo + 4}`));
+  wsBasement.getCell(h1Cell).value = tb.cornerHeights.tl;
+  styleInputCell(wsBasement.getCell(h1Cell), '0.00');
+  wsBasement.getCell(`C${rGeo + 4}`).value = 'Угол 2 h₂:';
+  styleLabelCell(wsBasement.getCell(`C${rGeo + 4}`));
+  wsBasement.getCell(h2Cell).value = tb.cornerHeights.tr;
+  styleInputCell(wsBasement.getCell(h2Cell), '0.00');
+  wsBasement.getCell(`E${rGeo + 4}`).value = 'Угол 3 h₃:';
+  styleLabelCell(wsBasement.getCell(`E${rGeo + 4}`));
+  wsBasement.getCell(h3Cell).value = tb.cornerHeights.br;
+  styleInputCell(wsBasement.getCell(h3Cell), '0.00');
+  wsBasement.getCell(`G${rGeo + 4}`).value = 'Угол 4 h₄ / h_расч:';
+  styleLabelCell(wsBasement.getCell(`G${rGeo + 4}`));
+  wsBasement.getCell(h4Cell).value = tb.cornerHeights.bl;
+  styleInputCell(wsBasement.getCell(h4Cell), '0.00');
+  wsBasement.getCell(hPlinthCalcCell).value = {
+    formula: `IF(${spRefs.pActCell}>0,ROUND((${wTopCell}*${spRefs.longSideCell}*(${h1Cell}+${h2Cell})/2+${wRightCell}*${spRefs.shortSideCell}*(${h2Cell}+${h3Cell})/2+${wBotCell}*${spRefs.longSideCell}*(${h3Cell}+${h4Cell})/2+${wLeftCell}*${spRefs.shortSideCell}*(${h4Cell}+${h1Cell})/2)/${spRefs.pActCell},2),ROUND((${h1Cell}+${h2Cell}+${h3Cell}+${h4Cell})/4,2))`,
+  };
+  styleFormulaCell(wsBasement.getCell(hPlinthCalcCell), '0.00', true);
+
+  // rGeo + 5: Ручная h_цок, принятая h_цок.ср, площадь надземного цоколя F_цок
+  const hPlinthManualCell = `C${rGeo + 5}`;
+  wsBasement.getRow(rGeo + 5).height = 20;
+  wsBasement.mergeCells(`A${rGeo + 5}:B${rGeo + 5}`);
+  wsBasement.getCell(`A${rGeo + 5}`).value = 'Ручная высота цоколя (пусто = по углам), м:';
+  styleLabelCell(wsBasement.getCell(`A${rGeo + 5}`));
+  wsBasement.getCell(hPlinthManualCell).value = tb.isPlinthHeightManual ? tb.h_plinth_avg : null;
+  styleInputCell(wsBasement.getCell(hPlinthManualCell), '0.00');
+  wsBasement.mergeCells(`D${rGeo + 5}:E${rGeo + 5}`);
+  wsBasement.getCell(`D${rGeo + 5}`).value = 'Принятая высота цоколя h_цок.ср, м:';
+  styleLabelCell(wsBasement.getCell(`D${rGeo + 5}`), true);
+  wsBasement.getCell(spRefs.hPlinthAvgCell).value = {
+    formula: `IF(${hPlinthManualCell}="",${hPlinthCalcCell},${hPlinthManualCell})`,
+  };
+  styleFormulaCell(wsBasement.getCell(spRefs.hPlinthAvgCell), '0.00', true, true);
+  wsBasement.mergeCells(`G${rGeo + 5}:H${rGeo + 5}`);
+  wsBasement.getCell(`G${rGeo + 5}`).value = 'Площадь надземного цоколя F_цок, м²:';
+  styleLabelCell(wsBasement.getCell(`G${rGeo + 5}`), true);
+  wsBasement.getCell(spRefs.areaPlinthCell).value = {
+    formula: `ROUND(${spRefs.hPlinthAvgCell}*${spRefs.pActCell},2)`,
+  };
+  styleFormulaCell(wsBasement.getCell(spRefs.areaPlinthCell), '0.00', true);
+
+  // rGeo + 6: Режим высоты 1-й зоны по стене, ручная h_1.ст и принятая h_1.ст
+  const z1CustomCell = `F${rGeo + 6}`;
+  wsBasement.getRow(rGeo + 6).height = 20;
+  wsBasement.mergeCells(`A${rGeo + 6}:B${rGeo + 6}`);
+  wsBasement.getCell(`A${rGeo + 6}`).value = 'Высота 1-й зоны по стене (режим):';
+  styleLabelCell(wsBasement.getCell(`A${rGeo + 6}`), true);
+  wsBasement.getCell(spRefs.z1ModeCell).value = zone1ModeText;
+  styleInputCell(wsBasement.getCell(spRefs.z1ModeCell), '@');
+  wsBasement.getCell(spRefs.z1ModeCell).dataValidation = {
+    type: 'list',
+    allowBlank: false,
+    formulae: ['"По заглублению,По цоколю,Нет (0 м),Вручную"'],
+  };
+  wsBasement.mergeCells(`D${rGeo + 6}:E${rGeo + 6}`);
+  wsBasement.getCell(`D${rGeo + 6}`).value = 'Ручная высота 1-й зоны по стене h_1.ст, м:';
+  styleLabelCell(wsBasement.getCell(`D${rGeo + 6}`));
+  wsBasement.getCell(z1CustomCell).value = tb.zone1WallHeightMode === 'custom' ? tb.zone1WallHeight : tb.h_buried;
+  styleInputCell(wsBasement.getCell(z1CustomCell), '0.00');
+  wsBasement.mergeCells(`G${rGeo + 6}:H${rGeo + 6}`);
+  wsBasement.getCell(`G${rGeo + 6}`).value = 'Принятая h_1.ст (начало 1-й зоны), м:';
+  styleLabelCell(wsBasement.getCell(`G${rGeo + 6}`), true);
+  wsBasement.getCell(spRefs.z1WallHCell).value = {
+    formula: `ROUND(IF(${spRefs.z1ModeCell}="По цоколю",${spRefs.hPlinthAvgCell},IF(${spRefs.z1ModeCell}="Нет (0 м)",0,IF(${spRefs.z1ModeCell}="Вручную",MAX(0,${z1CustomCell}),MAX(0,${spRefs.hBaseCell}-${spRefs.hPlinthAvgCell})))),2)`,
+  };
+  styleFormulaCell(wsBasement.getCell(spRefs.z1WallHCell), '0.00', true, true);
+
+  // rGeo + 7: Заглубление h_загл, счетчики nL/nB и ширина 1-й зоны по полу w_1 = MAX(0, 2 - h_1.ст)
+  const nLCell = `F${rGeo + 7}`;
+  const nBCell = `G${rGeo + 7}`;
+  wsBasement.getRow(rGeo + 7).height = 20;
+  wsBasement.mergeCells(`A${rGeo + 7}:B${rGeo + 7}`);
+  wsBasement.getCell(`A${rGeo + 7}`).value = 'Заглубление подвала h_загл = H_под − h_цок.ср, м:';
+  styleLabelCell(wsBasement.getCell(`A${rGeo + 7}`));
+  wsBasement.getCell(spRefs.hBuriedCell).value = {
+    formula: `ROUND(MAX(0,${spRefs.hBaseCell}-${spRefs.hPlinthAvgCell}),2)`,
+  };
+  styleFormulaCell(wsBasement.getCell(spRefs.hBuriedCell), '0.00');
+  wsBasement.mergeCells(`D${rGeo + 7}:E${rGeo + 7}`);
+  wsBasement.getCell(`D${rGeo + 7}`).value = 'Активных длинных nL / коротких nB:';
+  styleLabelCell(wsBasement.getCell(`D${rGeo + 7}`));
+  wsBasement.getCell(nLCell).value = { formula: `${wTopCell}+${wBotCell}` };
+  styleFormulaCell(wsBasement.getCell(nLCell), '0');
+  wsBasement.getCell(nBCell).value = { formula: `${wLeftCell}+${wRightCell}` };
+  styleFormulaCell(wsBasement.getCell(nBCell), '0');
+  wsBasement.getCell(`H${rGeo + 7}`).value = 'Ширина w₁ по полу:';
+  styleLabelCell(wsBasement.getCell(`H${rGeo + 7}`), true);
+  wsBasement.getCell(spRefs.w1FloorCell).value = { formula: `ROUND(MAX(0,2-${spRefs.z1WallHCell}),2)` };
+  styleFormulaCell(wsBasement.getCell(spRefs.w1FloorCell), '0.00" м"', true, true);
+
+  // Блок 3.2: Таблица 4 зон пола по грунту (СП 2.04.01-2020)
+  styleSectionRow(wsBasement, rZonesSec, 9, '3.2. РАСЧЕТ 4 ЗОН ПОЛА ПО ГРУНТУ (ШИРИНА КАЖДОЙ ЗОНЫ 2,0 М, С УЧЕТОМ h_1.ст И АКТИВНЫХ СТЕН)');
+  styleTableHeader(wsBasement, rZonesHdr, [
+    'Зона пола', 'R_i, м²·°C/Вт', 'h_ст, м', 'w_i (пол), м', 'F_стена, м²', 'F_пол, м²', 'F_i, м²', 'F_i / R_i, Вт/°C', 'Область зоны',
+  ]);
+  const zoneRValues = [2.1, 4.3, 8.6, 14.2];
+  const zoneNotes = ['Полоса 0–2 м от наруж. стен', 'Полоса 2–4 м', 'Полоса 4–6 м', 'Оставшееся ядро > 6 м'];
+  zoneRValues.forEach((rVal, idx) => {
+    const z = idx + 1;
+    const rr = rZonesStart + idx;
+    wsBasement.getRow(rr).height = 20;
+    wsBasement.getCell(`A${rr}`).value = `Зона ${z}`;
+    styleLabelCell(wsBasement.getCell(`A${rr}`), true);
+    wsBasement.getCell(`B${rr}`).value = rVal;
+    styleFormulaCell(wsBasement.getCell(`B${rr}`), '0.0', true);
+
+    if (z <= 3) {
+      const sStart = 2 * (z - 1);
+      const sEnd = 2 * z;
+      const off0 = `MAX(0,${sStart}-${spRefs.z1WallHCell})`;
+      const off1 = `MAX(0,${sEnd}-${spRefs.z1WallHCell})`;
+      wsBasement.getCell(`C${rr}`).value = {
+        formula: `ROUND(MAX(0,MIN(${sEnd},${spRefs.z1WallHCell})-MIN(${sStart},${spRefs.z1WallHCell})),2)`,
+      };
+      wsBasement.getCell(`D${rr}`).value = {
+        formula: `ROUND(MAX(0,${off1}-${off0}),2)`,
+      };
+      wsBasement.getCell(`E${rr}`).value = { formula: `ROUND(C${rr}*${spRefs.pActCell},2)` };
+      wsBasement.getCell(`F${rr}`).value = {
+        formula: `ROUND(MAX(0,MAX(0,${spRefs.longSideCell}-${nBCell}*${off0})*MAX(0,${spRefs.shortSideCell}-${nLCell}*${off0})-MAX(0,${spRefs.longSideCell}-${nBCell}*${off1})*MAX(0,${spRefs.shortSideCell}-${nLCell}*${off1})),2)`,
+      };
+    } else {
+      const off4 = `MAX(0,6-${spRefs.z1WallHCell})`;
+      wsBasement.getCell(`C${rr}`).value = { formula: `ROUND(MAX(0,${spRefs.z1WallHCell}-6),2)` };
+      wsBasement.getCell(`D${rr}`).value = {
+        formula: `ROUND(MIN(MAX(0,${spRefs.longSideCell}-${nBCell}*${off4}),MAX(0,${spRefs.shortSideCell}-${nLCell}*${off4})),2)`,
+      };
+      wsBasement.getCell(`E${rr}`).value = { formula: `ROUND(C${rr}*${spRefs.pActCell},2)` };
+      wsBasement.getCell(`F${rr}`).value = {
+        formula: `ROUND(MAX(0,${spRefs.longSideCell}-${nBCell}*${off4})*MAX(0,${spRefs.shortSideCell}-${nLCell}*${off4}),2)`,
+      };
+    }
+    styleFormulaCell(wsBasement.getCell(`C${rr}`), '0.00');
+    styleFormulaCell(wsBasement.getCell(`D${rr}`), '0.00');
+    styleFormulaCell(wsBasement.getCell(`E${rr}`), '0.00');
+    styleFormulaCell(wsBasement.getCell(`F${rr}`), '0.00');
+    wsBasement.getCell(`G${rr}`).value = { formula: `ROUND(E${rr}+F${rr},2)` };
+    styleFormulaCell(wsBasement.getCell(`G${rr}`), '0.00', true);
+    wsBasement.getCell(`H${rr}`).value = { formula: `ROUND(G${rr}/B${rr},3)` };
+    styleFormulaCell(wsBasement.getCell(`H${rr}`), '0.000', true);
+    wsBasement.getCell(`I${rr}`).value = zoneNotes[idx];
+    styleLabelCell(wsBasement.getCell(`I${rr}`));
+  });
+
+  // Итого по 4 зонам пола
+  wsBasement.getRow(rZonesTot).height = 22;
+  wsBasement.mergeCells(`A${rZonesTot}:D${rZonesTot}`);
+  wsBasement.getCell(`A${rZonesTot}`).value = 'ИТОГО ПО 4 ЗОНАМ (ΣF_i, Σ(F_i/R_i), приведенное R_пол = ΣF_i / Σ(F_i/R_i)):';
+  styleLabelCell(wsBasement.getCell(`A${rZonesTot}`), true);
+  wsBasement.getCell(`E${rZonesTot}`).value = { formula: `ROUND(SUM(E${rZonesStart}:E${rZonesEnd}),2)` };
+  styleFormulaCell(wsBasement.getCell(`E${rZonesTot}`), '0.00', true);
+  wsBasement.getCell(`F${rZonesTot}`).value = { formula: `ROUND(SUM(F${rZonesStart}:F${rZonesEnd}),2)` };
+  styleFormulaCell(wsBasement.getCell(`F${rZonesTot}`), '0.00', true);
+  wsBasement.getCell(`G${rZonesTot}`).value = { formula: `ROUND(SUM(G${rZonesStart}:G${rZonesEnd}),2)` };
+  styleFormulaCell(wsBasement.getCell(`G${rZonesTot}`), '0.00', true, true);
+  wsBasement.getCell(`H${rZonesTot}`).value = { formula: `ROUND(SUM(H${rZonesStart}:H${rZonesEnd}),3)` };
+  styleFormulaCell(wsBasement.getCell(`H${rZonesTot}`), '0.000', true, true);
+  wsBasement.getCell(`I${rZonesTot}`).value = { formula: `ROUND(IF(H${rZonesTot}>0,G${rZonesTot}/H${rZonesTot},14.2),2)` };
+  styleFormulaCell(wsBasement.getCell(`I${rZonesTot}`), '0.00', true, true);
+
+  // Блок 3.3: Инженерные сети СО, ГВС, ТС (СП 2.04.01 Прил. К.1, внутренний диаметр d_вн, r_нар = d_вн/2 + δ_из)
+  styleSectionRow(wsBasement, rNetSec, 9, '3.3. ИНЖЕНЕРНЫЕ СЕТИ В ПОДПОЛЬЕ (СО, ГВС, ТС — СП 2.04.01 ПРИЛ. К.1, ВНУТР. ДИАМЕТР d_вн)');
+  styleTableHeader(wsBasement, rNetHdr, [
+    'Сеть / ветвь', 'Вкл (1/0)', 'Длина l, м', 't_т, °C', 'd_вн, мм', 'δ_из, мм', 'λ_из', 'F / R_из, Вт/°C', 't·(F/R_из), Вт',
+  ]);
+  styleTableHeader(wsBasement, rNetHdr, ['r_нар, м', 'R_из, м²·°C/Вт', 'F_тр, м²'], 11);
+
+  interface ExcelNetBranchInit {
+    label: string;
+    enabled: number;
+    length: number;
+    temp: number;
+    dInner: number;
+    insThk: number;
+    insLambda: number;
+  }
+  const netBranchInits: ExcelNetBranchInit[] = [];
+  tb.networks.forEach((n) => {
+    const cfg = n.config;
+    if (cfg.contourMode === 'split') {
+      netBranchInits.push({
+        label: `${cfg.shortName} (подача)`,
+        enabled: cfg.enabled ? 1 : 0,
+        length: n.l_supply,
+        temp: cfg.t_supply,
+        dInner: cfg.diameterMm,
+        insThk: cfg.insulationThicknessMm,
+        insLambda: cfg.insulationLambda,
+      });
+      netBranchInits.push({
+        label: `${cfg.shortName} (обратка)`,
+        enabled: cfg.enabled ? 1 : 0,
+        length: n.l_return,
+        temp: cfg.t_return,
+        dInner: cfg.diameterMm,
+        insThk: cfg.insulationThicknessMm,
+        insLambda: cfg.insulationLambda,
+      });
+    } else {
+      netBranchInits.push({
+        label: `${cfg.shortName} (одиночный контур)`,
+        enabled: cfg.enabled ? 1 : 0,
+        length: n.l_supply,
+        temp: cfg.t_supply,
+        dInner: cfg.diameterMm,
+        insThk: cfg.insulationThicknessMm,
+        insLambda: cfg.insulationLambda,
+      });
+      netBranchInits.push({
+        label: `${cfg.shortName} (обратка — нет, один. контур)`,
+        enabled: 0,
+        length: 0,
+        temp: cfg.t_return,
+        dInner: cfg.diameterMm,
+        insThk: cfg.insulationThicknessMm,
+        insLambda: cfg.insulationLambda,
+      });
+    }
+  });
+
+  netBranchInits.slice(0, 6).forEach((br, idx) => {
+    const rr = rNetStart + idx;
+    wsBasement.getRow(rr).height = 20;
+    wsBasement.getCell(`A${rr}`).value = br.label;
+    styleLabelCell(wsBasement.getCell(`A${rr}`), br.enabled === 1 && br.length > 0);
+    wsBasement.getCell(`B${rr}`).value = br.enabled;
+    styleInputCell(wsBasement.getCell(`B${rr}`), '0');
+    wsBasement.getCell(`C${rr}`).value = br.length;
+    styleInputCell(wsBasement.getCell(`C${rr}`), '0.0');
+    wsBasement.getCell(`D${rr}`).value = br.temp;
+    styleInputCell(wsBasement.getCell(`D${rr}`), '0');
+    wsBasement.getCell(`E${rr}`).value = br.dInner;
+    styleInputCell(wsBasement.getCell(`E${rr}`), '0');
+    wsBasement.getCell(`F${rr}`).value = br.insThk;
+    styleInputCell(wsBasement.getCell(`F${rr}`), '0');
+    wsBasement.getCell(`G${rr}`).value = br.insLambda;
+    styleInputCell(wsBasement.getCell(`G${rr}`), '0.000');
+
+    // Вспомогательные расчетные колонки K, L, M: r_нар = (d_вн/2 + δ_из)/1000, R_из = δ_из/λ_из + 1/6, F = 2π·r_нар·l
+    wsBasement.getCell(`K${rr}`).value = { formula: `ROUND((E${rr}/2+F${rr})/1000,4)` };
+    styleFormulaCell(wsBasement.getCell(`K${rr}`), '0.0000');
+    wsBasement.getCell(`L${rr}`).value = { formula: `IF(G${rr}>0,ROUND((F${rr}/1000)/G${rr}+1/6,2),0)` };
+    styleFormulaCell(wsBasement.getCell(`L${rr}`), '0.00');
+    wsBasement.getCell(`M${rr}`).value = { formula: `IF(OR(B${rr}=0,C${rr}<=0),0,ROUND(2*PI()*K${rr}*C${rr},2))` };
+    styleFormulaCell(wsBasement.getCell(`M${rr}`), '0.00');
+
+    wsBasement.getCell(`H${rr}`).value = {
+      formula: `IF(OR(B${rr}=0,C${rr}<=0,G${rr}<=0),0,ROUND((2*PI()*((E${rr}/2+F${rr})/1000)*C${rr})/((F${rr}/1000)/G${rr}+1/6),3))`,
+    };
+    styleFormulaCell(wsBasement.getCell(`H${rr}`), '0.000', true);
+    wsBasement.getCell(`I${rr}`).value = { formula: `ROUND(D${rr}*H${rr},2)` };
+    styleFormulaCell(wsBasement.getCell(`I${rr}`), '0.00', true);
+  });
+
+  wsBasement.getRow(rNetTot).height = 22;
+  wsBasement.mergeCells(`A${rNetTot}:G${rNetTot}`);
+  wsBasement.getCell(`A${rNetTot}`).value = 'ИТОГО ПО АКТИВНЫМ ИНЖЕНЕРНЫМ СЕТЯМ (Σ(F/R_из) и Σ(t·F/R_из)):';
+  styleLabelCell(wsBasement.getCell(`A${rNetTot}`), true);
+  wsBasement.getCell(`H${rNetTot}`).value = { formula: `ROUND(SUM(H${rNetStart}:H${rNetEnd}),3)` };
+  styleFormulaCell(wsBasement.getCell(`H${rNetTot}`), '0.000', true, true);
+  wsBasement.getCell(`I${rNetTot}`).value = { formula: `ROUND(SUM(I${rNetStart}:I${rNetEnd}),2)` };
+  styleFormulaCell(wsBasement.getCell(`I${rNetTot}`), '0.00', true, true);
+  wsBasement.getCell(`K${rNetTot}`).value = 'ΣF_тр =';
+  styleLabelCell(wsBasement.getCell(`K${rNetTot}`), true);
+  wsBasement.mergeCells(`L${rNetTot}:M${rNetTot}`);
+  wsBasement.getCell(`L${rNetTot}`).value = { formula: `ROUND(SUM(M${rNetStart}:M${rNetEnd}),2)` };
+  styleFormulaCell(wsBasement.getCell(`L${rNetTot}`), '0.00" м²"', true);
+
+  // Блок 3.4: Полный тепловой баланс подполья и проверка конденсации на цоколе
+  styleSectionRow(wsBasement, rBalSec, 9, '3.4. ТЕПЛОВОЙ БАЛАНС ПОДПОЛЬЯ (АВТОПЕРЕКЛЮЧЕНИЕ СП К.1 / ПРИЛ. О) И КОНДЕНСАЦИЯ НА ЦОКОЛЕ');
+  const balRows: [number, string, string, string, string, boolean, boolean][] = [
+    [rBalStart + 0, 'Плотность наружного воздуха ρ_н = 353 / (273 + t_н)', `ROUND(353/(273+${spRefs.tOutCell}),2)`, '0.00', 'кг/м³', false, false],
+    [rBalStart + 1, 'Вентиляционная проводимость G_вент = 0,28·V_п·n_а·1,0·ρ_н', `ROUND(0.28*${spRefs.volCell}*${spRefs.nAirCell}*1*${spRefs.rhoOutCell},2)`, '0.00', 'Вт/°C', false, false],
+    [rBalStart + 2, 'Проводимость надземного цоколя U_цок = F_цок / R_цок', `ROUND(${spRefs.areaPlinthCell}/${spRefs.rPlinthCell},3)`, '0.000', 'Вт/°C', false, false],
+    [rBalStart + 3, 'Проводимость пола по грунту U_пол = Σ(F_i / R_i)', `H${rZonesTot}`, '0.000', 'Вт/°C', false, false],
+    [rBalStart + 4, 'Проводимость перекрытия над подпольем U_пер = F_пол / R_ПТП', `ROUND(${spRefs.areaFloorCell}/MAX(0.1,C16),3)`, '0.000', 'Вт/°C', false, false],
+    [
+      rBalStart + 5,
+      'Числитель уравнения теплового баланса (с учетом режима)',
+      `IF(${spRefs.modeCell}="Прил. О Шибеко",ROUND(${spRefs.tOutCell}*(${spRefs.uPlinthCell}+${spRefs.uFloorCell}+${spRefs.gVentCell})+'Ввод_и_Итоги'!$C$26*${spRefs.uCeilCell}+C24,2),ROUND(${spRefs.tOutCell}*(${spRefs.uPlinthCell}+${spRefs.uFloorCell}+${spRefs.gVentCell})+'Ввод_и_Итоги'!$C$26*${spRefs.uCeilCell}+I${rNetTot},2))`,
+      '0.00',
+      'Вт',
+      true,
+      false,
+    ],
+    [
+      rBalStart + 6,
+      'Знаменатель уравнения теплового баланса (с учетом режима)',
+      `IF(${spRefs.modeCell}="Прил. О Шибеко",ROUND(${spRefs.uPlinthCell}+${spRefs.uFloorCell}+${spRefs.gVentCell}+${spRefs.uCeilCell},3),ROUND(${spRefs.uPlinthCell}+${spRefs.uFloorCell}+${spRefs.gVentCell}+${spRefs.uCeilCell}+H${rNetTot},3))`,
+      '0.000',
+      'Вт/°C',
+      true,
+      false,
+    ],
+    [
+      rBalStart + 7,
+      'Расчетная температура воздуха в техподполье t_п = Числ / Знам',
+      `IF(${spRefs.balDenCell}>0,ROUND(${spRefs.balNumCell}/${spRefs.balDenCell},2),5)`,
+      '0.00',
+      '°C (авто)',
+      true,
+      true,
+    ],
+    [
+      rBalStart + 8,
+      'Температура внутренней поверхности надземного цоколя τ_в^НС (α_в=8,7, R_цок)',
+      `ROUND(C18-(C18-${spRefs.tOutCell})/(8.7*${spRefs.rPlinthCell}),2)`,
+      '0.00',
+      '°C (> t_р.п)',
+      true,
+      false,
+    ],
+    [
+      rBalStart + 9,
+      'Температура внутренней поверхности подземной части τ_в^НСП (α_в=8,7, R_1=2,1)',
+      `ROUND(C18-(C18-${spRefs.tOutCell})/(8.7*2.1),2)`,
+      '0.00',
+      '°C (> t_р.п)',
+      true,
+      false,
+    ],
+  ];
+
+  balRows.forEach(([rr, lbl, formula, fmt, unit, bold, accent]) => {
+    wsBasement.getRow(rr).height = 20;
+    wsBasement.mergeCells(`A${rr}:B${rr}`);
+    wsBasement.getCell(`A${rr}`).value = lbl;
+    styleLabelCell(wsBasement.getCell(`A${rr}`), bold);
+    wsBasement.getCell(`C${rr}`).value = { formula };
+    styleFormulaCell(wsBasement.getCell(`C${rr}`), fmt, bold, accent);
+    wsBasement.mergeCells(`D${rr}:E${rr}`);
+    wsBasement.getCell(`D${rr}`).value = unit;
+    styleLabelCell(wsBasement.getCell(`D${rr}`));
+    if (rr === rBalStart + 7) {
+      wsBasement.getCell(`F${rr}`).value = calc.cipher.overrides?.crawlSpacePipes?.crawlSpaceTempOverride ?? null;
+      styleInputCell(wsBasement.getCell(`F${rr}`), '0.00');
+      wsBasement.mergeCells(`G${rr}:I${rr}`);
+      wsBasement.getCell(`G${rr}`).value = '← Ручная t_п (пусто = авто из баланса)';
+      styleLabelCell(wsBasement.getCell(`G${rr}`));
+    } else {
+      wsBasement.mergeCells(`F${rr}:I${rr}`);
+      wsBasement.getCell(`F${rr}`).value = rr === rBalStart + 8 || rr === rBalStart + 9
+        ? { formula: `IF(C${rr}>C20,"Конденсат исключен ✓","Риск конденсата ✗")` }
+        : '';
+      styleLabelCell(wsBasement.getCell(`F${rr}`));
+    }
+  });
 
   // =========================================================================
   // 8. ЛИСТ 7: «Окна_Расчет» — ПОЛНАЯ МЕТОДИКА ШИБЕКО (ТАБЛ. 6.1–6.4, БЕЗ ДВЕРЕЙ!)
@@ -2487,7 +3038,7 @@ export async function buildCourseworkWorkbook(
     [12, 'Общая площадь окна F_ок = ΣF_i, м²', 'ROUND(SUM(E31:E43),5)', '0.00000', 'Плотность нар. возд. ρ_н, кг/м³', `ROUND(353/(273+'Ввод_и_Итоги'!$F$11),2)`, '0.00'],
     [13, 'Светопрозрачная часть F_св (I+II), м²', 'ROUND(SUM(E42:E43),5)', '0.00000', 'Плотность внутр. возд. ρ_в, кг/м³', `ROUND(353/(273+'Ввод_и_Итоги'!$C$26),2)`, '0.00'],
     [14, 'Приведенное R_т.ок = ΣF_i / Σ(F_i/R_i)', 'ROUND(E44/G44,2)', '0.00', 'Разность плотностей ρ_н − ρ_в', 'ROUND(F12-F13,2)', '0.00'],
-    [15, 'Нормативное R_т.норм (СН 2.04.02 табл. 7.1)', `INDEX('Справ_ТипыЗданий'!$M$2:$M$${bTypesEndRow},MATCH('Ввод_и_Итоги'!$C$5,'Справ_ТипыЗданий'!$B$2:$B$${bTypesEndRow},0))`, '0.00', 'Расчетная высота H (рис. 6.4), м', "'Ввод_и_Итоги'!$F$7", '0.0'],
+    [15, 'Нормативное R_т.норм (СН 2.04.02 табл. 7.1)', `INDEX('Справ_ТипыЗданий'!$M$2:$M$${bTypesEndRow},MATCH('Ввод_и_Итоги'!$C$5,'Справ_ТипыЗданий'!$B$2:$B$${bTypesEndRow},0))`, '0.00', 'Расчетная высота H (h_цок+N·H_эт+чердак+0,7), м', 'ROUND($E$26+\'Ввод_и_Итоги\'!$C$7*$G$26+IF($I$26="Да",2,0)+$K$26,2)', '0.00'],
     [16, 'Заключение по теплозащите окна', 'IF(C14>=C15,"СООТВЕТСТВУЕТ ✓","ТРЕБУЕТ ЗАМЕНЫ ✗")', '@', 'Тип местности (Прил. М) / G_норм', `'Ввод_и_Итоги'!$C$14&" / G_норм = 10,0 кг/(м²·ч)"`, '@'],
   ];
 
@@ -2549,6 +3100,86 @@ export async function buildCourseworkWorkbook(
     wsWindows.getCell(`F${r}`).value = cls.description;
     styleLabelCell(wsWindows.getCell(`F${r}`));
   });
+
+  // Блок 2а (строки 25..28 — не сдвигает Таблицы 6.2–6.4!): Высота здания H = h_цок + N·H_эт + чердак + 0,7 и аэродинамика c_п по H/d
+  styleSectionRow(wsWindows, 25, 11, '2а. РАСЧЕТНАЯ ВЫСОТА ЗДАНИЯ H = h_цок + N·H_эт + ЧЕРДАК (+2,0 м) + 0,7 И АЭРОДИНАМИКА (СН 2.01.05-2019)');
+
+  // Строка 26: h_цок, H_эт, Чердак, Вентшахта
+  wsWindows.getRow(26).height = 20;
+  wsWindows.mergeCells('A26:B26');
+  wsWindows.getCell('A26').value = 'Ручная h_цок (пусто = из подвала), м:';
+  styleLabelCell(wsWindows.getCell('A26'));
+  wsWindows.getCell('C26').value = calc.cipher.overrides?.windowOverride?.plinthHeightOverride ?? null;
+  styleInputCell(wsWindows.getCell('C26'), '0.00');
+  wsWindows.getCell('D26').value = 'Принят. h_цок:';
+  styleLabelCell(wsWindows.getCell('D26'), true);
+  wsWindows.getCell('E26').value = { formula: `IF(C26="",'Подполье_ПТП'!${spRefs.hPlinthAvgCell},C26)` };
+  styleFormulaCell(wsWindows.getCell('E26'), '0.00', true);
+  wsWindows.getCell('F26').value = 'Высота этажа H_эт, м:';
+  styleLabelCell(wsWindows.getCell('F26'), true);
+  wsWindows.getCell('G26').value = calc.window.floorHeight;
+  styleInputCell(wsWindows.getCell('G26'), '0.00');
+  wsWindows.getCell('H26').value = 'Чердак (+2,0):';
+  styleLabelCell(wsWindows.getCell('H26'), true);
+  wsWindows.getCell('I26').value = calc.window.hasAttic ? 'Да' : 'Нет';
+  styleInputCell(wsWindows.getCell('I26'), '@');
+  wsWindows.getCell('I26').dataValidation = {
+    type: 'list',
+    allowBlank: false,
+    formulae: ['"Да,Нет"'],
+  };
+  wsWindows.getCell('J26').value = 'Вентшахта, м:';
+  styleLabelCell(wsWindows.getCell('J26'));
+  wsWindows.getCell('K26').value = calc.window.shaftHeight;
+  styleInputCell(wsWindows.getCell('K26'), '0.0');
+
+  // Строка 27: Глубина здания d, H/d, режим c_п, c_н
+  wsWindows.getRow(27).height = 20;
+  wsWindows.mergeCells('A27:B27');
+  wsWindows.getCell('A27').value = 'Ручная глубина d (пусто = B из подвала), м:';
+  styleLabelCell(wsWindows.getCell('A27'));
+  wsWindows.getCell('C27').value = calc.cipher.overrides?.windowOverride?.buildingDepth ?? null;
+  styleInputCell(wsWindows.getCell('C27'), '0.00');
+  wsWindows.getCell('D27').value = 'Принят. d, м:';
+  styleLabelCell(wsWindows.getCell('D27'), true);
+  wsWindows.getCell('E27').value = { formula: `IF(C27="",'Подполье_ПТП'!${spRefs.shortSideCell},C27)` };
+  styleFormulaCell(wsWindows.getCell('E27'), '0.00', true);
+  wsWindows.getCell('F27').value = 'Отношение H / d:';
+  styleLabelCell(wsWindows.getCell('F27'), true);
+  wsWindows.getCell('G27').value = { formula: 'ROUND($F$15/MAX(0.1,E27),2)' };
+  styleFormulaCell(wsWindows.getCell('G27'), '0.00', true);
+  wsWindows.getCell('H27').value = 'Режим c_п:';
+  styleLabelCell(wsWindows.getCell('H27'));
+  wsWindows.getCell('I27').value = calc.window.autoAerodynamicByHd ? 'По H/d' : 'Константа -0.6';
+  styleInputCell(wsWindows.getCell('I27'), '@');
+  wsWindows.getCell('I27').dataValidation = {
+    type: 'list',
+    allowBlank: false,
+    formulae: ['"По H/d,Константа -0.6"'],
+  };
+  wsWindows.getCell('J27').value = 'c_н (наветр.):';
+  styleLabelCell(wsWindows.getCell('J27'));
+  wsWindows.getCell('K27').value = calc.window.c_n;
+  styleInputCell(wsWindows.getCell('K27'), '0.00');
+
+  // Строка 28: Подветренный c_п (СН 2.01.05-2019 по H/d), перепад Δc = c_н − c_п и итоговая H
+  wsWindows.getRow(28).height = 20;
+  wsWindows.mergeCells('A28:B28');
+  wsWindows.getCell('A28').value = 'Подветренный коэф. c_п (СН 2.01.05-2019):';
+  styleLabelCell(wsWindows.getCell('A28'), true);
+  wsWindows.getCell('C28').value = {
+    formula: 'IF(I27="Константа -0.6",-0.6,IF(G27<=0.25,-0.3,IF(G27<=1,ROUND(-0.3+(G27-0.25)/0.75*(-0.2),4),IF(G27<5,ROUND(-0.5+(G27-1)/4*(-0.2),4),-0.7))))',
+  };
+  styleFormulaCell(wsWindows.getCell('C28'), '0.0000', true);
+  wsWindows.getCell('D28').value = 'Перепад Δc:';
+  styleLabelCell(wsWindows.getCell('D28'), true);
+  wsWindows.getCell('E28').value = { formula: 'ROUND(K27-C28,4)' };
+  styleFormulaCell(wsWindows.getCell('E28'), '0.0000', true, true);
+  wsWindows.getCell('F28').value = 'Расчетная высота H, м:';
+  styleLabelCell(wsWindows.getCell('F28'), true);
+  wsWindows.mergeCells('G28:K28');
+  wsWindows.getCell('G28').value = { formula: '$F$15' };
+  styleFormulaCell(wsWindows.getCell('G28'), '0.00" м"', true, true);
 
   // ТАБЛИЦА 6.2 (строки 29..44): Поучастковый расчет приведенного сопротивления теплопередаче окна
   // Ссылки на размеры: H=C7, B=F7, b1=C8, b1'=F8, b2=C9, b3=F9, b3'=C10, b4=F10, R_непр=C11, R_св=F11, Схема=F5
@@ -2683,18 +3314,18 @@ export async function buildCourseworkWorkbook(
 
     wsWindows.getCell(`A${r}`).value = { formula: `IF(${activeCond},${fl},"")` };
     styleFormulaCell(wsWindows.getCell(`A${r}`), '0', true);
-    wsWindows.getCell(`B${r}`).value = { formula: `IF(A${r}="","",'Ввод_и_Итоги'!$F$7)` };
-    styleFormulaCell(wsWindows.getCell(`B${r}`), '0.0');
-    wsWindows.getCell(`C${r}`).value = { formula: `IF(A${r}="","",ROUND(2.5+3*(A${r}-1),1))` };
-    styleFormulaCell(wsWindows.getCell(`C${r}`), '0.0');
+    wsWindows.getCell(`B${r}`).value = { formula: `IF(A${r}="","",$F$15)` };
+    styleFormulaCell(wsWindows.getCell(`B${r}`), '0.00');
+    wsWindows.getCell(`C${r}`).value = { formula: `IF(A${r}="","",ROUND($E$26+$G$26/2+$G$26*(A${r}-1),2))` };
+    styleFormulaCell(wsWindows.getCell(`C${r}`), '0.00');
     wsWindows.getCell(`D${r}`).value = { formula: `IF(A${r}="","",$F$14)` };
     styleFormulaCell(wsWindows.getCell(`D${r}`), '0.00');
     wsWindows.getCell(`E${r}`).value = { formula: `IF(A${r}="","",$F$12)` };
     styleFormulaCell(wsWindows.getCell(`E${r}`), '0.00');
     wsWindows.getCell(`F${r}`).value = { formula: `IF(A${r}="","",'Ввод_и_Итоги'!$F$12)` };
     styleFormulaCell(wsWindows.getCell(`F${r}`), '0.0');
-    wsWindows.getCell(`G${r}`).value = { formula: `IF(A${r}="","",1.4)` };
-    styleFormulaCell(wsWindows.getCell(`G${r}`), '0.0');
+    wsWindows.getCell(`G${r}`).value = { formula: `IF(A${r}="","",$E$28)` };
+    styleFormulaCell(wsWindows.getCell(`G${r}`), '0.0000');
     wsWindows.getCell(`H${r}`).value = { formula: `IF(A${r}="","",${kInterp})` };
     styleFormulaCell(wsWindows.getCell(`H${r}`), '0.000');
     wsWindows.getCell(`I${r}`).value = {
@@ -3153,6 +3784,7 @@ export async function buildCourseworkWorkbook(
       matEndRow,
       vbEndRow,
       maxPipeSlots: MAX_EXCEL_PIPE_SLOTS,
+      spRefs,
     },
     calc
   );
@@ -3160,9 +3792,45 @@ export async function buildCourseworkWorkbook(
   // =========================================================================
   // 12. ЛИСТ 3: «Формулы_расчета» — ВСЕ ФОРМУЛЫ ОТЧЕТА И ПОДРОБНЫЕ ПОДСТАНОВКИ
   // =========================================================================
-  populateFormulasSheet(wsFormulas, calc);
+  populateFormulasSheet(wsFormulas, calc, spRefs);
 
   return wb;
+}
+
+interface BasementSpExcelRefs {
+  modeCell: string;
+  areaFloorCell: string;
+  longSideCell: string;
+  shortSideCell: string;
+  hBaseCell: string;
+  volCell: string;
+  rPlinthCell: string;
+  nAirCell: string;
+  tOutCell: string;
+  pActCell: string;
+  hPlinthAvgCell: string;
+  areaPlinthCell: string;
+  z1ModeCell: string;
+  z1WallHCell: string;
+  hBuriedCell: string;
+  w1FloorCell: string;
+  rZonesStart: number;
+  rZonesEnd: number;
+  rZonesTot: number;
+  rNetStart: number;
+  rNetEnd: number;
+  rNetTot: number;
+  rhoOutCell: string;
+  gVentCell: string;
+  uPlinthCell: string;
+  uFloorCell: string;
+  uCeilCell: string;
+  balNumCell: string;
+  balDenCell: string;
+  balTpAutoCell: string;
+  balTpManualCell: string;
+  balTauAboveCell: string;
+  balTauBelowCell: string;
 }
 
 interface ReportSheetContext {
@@ -3171,6 +3839,7 @@ interface ReportSheetContext {
   matEndRow: number;
   vbEndRow: number;
   maxPipeSlots: number;
+  spRefs: BasementSpExcelRefs;
 }
 
 /**
@@ -3737,84 +4406,222 @@ function populateReportTablesSheet(
   }
 
   // =========================================================================
-  // ТАБЛИЦА 4.1 — Тепловыделения от трубопроводов в техническом подполье
-  // ВЫВОДИМ ТОЛЬКО ДЕЙСТВУЮЩИЕ УЧАСТКИ ТРУБОПРОВОДОВ (БЕЗ ПУСТЫХ СТРОК!)
+  // РАЗДЕЛ 4 В ОТЧЕТЕ: ВЕТВЛЕНИЕ ПО ВЫБРАННОМУ МЕТОДУ ТЕПЛОВОГО БАЛАНСА
+  // (СП 2.04.01-2020 Прил. К.1 ИЛИ Приложение О Шибеко 2018)
   // =========================================================================
-  styleSectionRow(
-    ws,
-    r,
-    11,
-    'Таблица 4.1 – Тепловыделения от трубопроводов в техническом подполье (Приложение О Шибеко 2018)'
-  );
-  r++;
-  ws.getRow(r).height = 30;
-  ws.getCell(`A${r}`).value = '№';
-  styleTableHeader(ws.getCell(`A${r}`));
-  ws.mergeCells(`B${r}:C${r}`);
-  ws.getCell(`B${r}`).value = 'Назначение участка трубопровода';
-  styleTableHeader(ws.getCell(`B${r}`));
-  ws.getCell(`D${r}`).value = 't_т, °C';
-  styleTableHeader(ws.getCell(`D${r}`));
-  ws.getCell(`E${r}`).value = 'd_у, мм';
-  styleTableHeader(ws.getCell(`E${r}`));
-  ws.getCell(`F${r}`).value = 'Длина l_i, м';
-  styleTableHeader(ws.getCell(`F${r}`));
-  ws.mergeCells(`G${r}:H${r}`);
-  ws.getCell(`G${r}`).value = 'q_i^5, Вт/м (Прил. О)';
-  styleTableHeader(ws.getCell(`G${r}`));
-  ws.mergeCells(`I${r}:J${r}`);
-  ws.getCell(`I${r}`).value = 'Тепловой поток Q_i = q_i^5·l_i, Вт';
-  styleTableHeader(ws.getCell(`I${r}`));
-  ws.getCell(`K${r}`).value = 'Статус';
-  styleTableHeader(ws.getCell(`K${r}`));
-  r++;
+  const isSpK1Report = calc.basement.thermalBalance.balanceMode === 'sp_k1';
+  const sp = ctx.spRefs;
 
-  calc.basement.pipesDetails.forEach((p, idx) => {
-    const srcRow = 29 + idx;
-    ws.getRow(r).height = 20;
-    ws.getCell(`A${r}`).value = idx + 1;
-    styleFormulaCell(ws.getCell(`A${r}`), '0', 'center');
-    ws.mergeCells(`B${r}:C${r}`);
-    ws.getCell(`B${r}`).value =
-      p.temp >= 85 ? 'Отопление (подающий Т1)' : p.temp >= 65 ? 'Отопление (обратный Т2)' : 'Горячее водоснабжение (Т3)';
-    styleLabelCell(ws.getCell(`B${r}`));
-    ws.getCell(`D${r}`).value = { formula: `Подполье_ПТП!B${srcRow}` };
-    styleFormulaCell(ws.getCell(`D${r}`), '0', 'center');
-    ws.getCell(`E${r}`).value = { formula: `Подполье_ПТП!C${srcRow}` };
-    styleFormulaCell(ws.getCell(`E${r}`), '0', 'center');
-    ws.getCell(`F${r}`).value = { formula: `Подполье_ПТП!D${srcRow}` };
-    styleFormulaCell(ws.getCell(`F${r}`), '0.0', 'right');
-    ws.mergeCells(`G${r}:H${r}`);
-    ws.getCell(`G${r}`).value = { formula: `Подполье_ПТП!E${srcRow}` };
-    styleFormulaCell(ws.getCell(`G${r}`), '0.0', 'right');
-    ws.mergeCells(`I${r}:J${r}`);
-    ws.getCell(`I${r}`).value = { formula: `Подполье_ПТП!F${srcRow}` };
-    styleFormulaCell(ws.getCell(`I${r}`), '0.0', 'right', true);
-    ws.getCell(`K${r}`).value = 'Учтен в балансе ✓';
-    styleLabelCell(ws.getCell(`K${r}`));
+  if (isSpK1Report) {
+    // ТАБЛИЦА 4.1 — 4 зоны пола по грунту (СП 2.04.01-2020 Прил. К.1)
+    styleSectionRow(
+      ws,
+      r,
+      11,
+      'Таблица 4.1 – Расчет приведенного сопротивления теплопередаче пола по грунту по 4 зонам (СП 2.04.01-2020, Прил. К.1)'
+    );
     r++;
-  });
+    ws.getRow(r).height = 30;
+    [
+      'Зона',
+      'R_i, м²·°C/Вт',
+      'h_ст, м',
+      'w_i (пол), м',
+      'F_стена, м²',
+      'F_пол, м²',
+      'F_i, м²',
+      'F_i / R_i, Вт/°C',
+    ].forEach((h, idx) => {
+      const cell = ws.getRow(r).getCell(idx + 1);
+      cell.value = h;
+      styleTableHeader(cell);
+    });
+    ws.mergeCells(`I${r}:K${r}`);
+    ws.getCell(`I${r}`).value = 'Область зоны (ширина полосы 2,0 м)';
+    styleTableHeader(ws.getCell(`I${r}`));
+    r++;
 
-  ws.getRow(r).height = 24;
-  ws.mergeCells(`A${r}:F${r}`);
-  ws.getCell(`A${r}`).value = 'Итого суммарные тепловыделения от трубопроводов Σ(q_i^5 · l_i), Вт:';
-  styleResultCell(ws.getCell(`A${r}`), '@', 'right');
-  ws.mergeCells(`G${r}:H${r}`);
-  ws.getCell(`G${r}`).value = { formula: 'Подполье_ПТП!C24' };
-  styleResultCell(ws.getCell(`G${r}`), '0.0');
-  ws.mergeCells(`I${r}:K${r}`);
-  ws.getCell(`I${r}`).value = { formula: '"Qтр = 1,15·Σ = "&ROUND(1.15*Подполье_ПТП!C24,1)&" Вт"' };
-  styleResultCell(ws.getCell(`I${r}`), '@', 'center');
-  r += 2;
+    for (let srcRow = sp.rZonesStart; srcRow <= sp.rZonesEnd; srcRow++) {
+      ws.getRow(r).height = 20;
+      ws.getCell(`A${r}`).value = { formula: `Подполье_ПТП!A${srcRow}` };
+      styleFormulaCell(ws.getCell(`A${r}`), '@', 'center', true);
+      ws.getCell(`B${r}`).value = { formula: `Подполье_ПТП!B${srcRow}` };
+      styleFormulaCell(ws.getCell(`B${r}`), '0.0', 'right');
+      ws.getCell(`C${r}`).value = { formula: `Подполье_ПТП!C${srcRow}` };
+      styleFormulaCell(ws.getCell(`C${r}`), '0.00', 'right');
+      ws.getCell(`D${r}`).value = { formula: `Подполье_ПТП!D${srcRow}` };
+      styleFormulaCell(ws.getCell(`D${r}`), '0.00', 'right');
+      ws.getCell(`E${r}`).value = { formula: `Подполье_ПТП!E${srcRow}` };
+      styleFormulaCell(ws.getCell(`E${r}`), '0.00', 'right');
+      ws.getCell(`F${r}`).value = { formula: `Подполье_ПТП!F${srcRow}` };
+      styleFormulaCell(ws.getCell(`F${r}`), '0.00', 'right');
+      ws.getCell(`G${r}`).value = { formula: `Подполье_ПТП!G${srcRow}` };
+      styleFormulaCell(ws.getCell(`G${r}`), '0.00', 'right', true);
+      ws.getCell(`H${r}`).value = { formula: `Подполье_ПТП!H${srcRow}` };
+      styleFormulaCell(ws.getCell(`H${r}`), '0.000', 'right', true);
+      ws.mergeCells(`I${r}:K${r}`);
+      ws.getCell(`I${r}`).value = { formula: `Подполье_ПТП!I${srcRow}` };
+      styleLabelCell(ws.getCell(`I${r}`));
+      r++;
+    }
+
+    ws.getRow(r).height = 24;
+    ws.mergeCells(`A${r}:F${r}`);
+    ws.getCell(`A${r}`).value = 'Итого по 4 зонам пола (ΣF_i, Σ(F_i/R_i), R_пол = ΣF_i / Σ(F_i/R_i)):';
+    styleResultCell(ws.getCell(`A${r}`), '@', 'right');
+    ws.getCell(`G${r}`).value = { formula: `Подполье_ПТП!G${sp.rZonesTot}` };
+    styleResultCell(ws.getCell(`G${r}`), '0.00');
+    ws.getCell(`H${r}`).value = { formula: `Подполье_ПТП!H${sp.rZonesTot}` };
+    styleResultCell(ws.getCell(`H${r}`), '0.000');
+    ws.mergeCells(`I${r}:K${r}`);
+    ws.getCell(`I${r}`).value = { formula: `"Rпол = "&ROUND(Подполье_ПТП!I${sp.rZonesTot},2)&" м²·°C/Вт"` };
+    styleResultCell(ws.getCell(`I${r}`), '@', 'center');
+    r += 2;
+
+    // ТАБЛИЦА 4.2 — Инженерные сети СО, ГВС, ТС (СП 2.04.01-2020 Прил. К.1)
+    styleSectionRow(
+      ws,
+      r,
+      11,
+      'Таблица 4.2 – Тепловыделения от инженерных сетей в подполье СО, ГВС, ТС (СП 2.04.01-2020, Прил. К.1, внутр. диаметр d_вн)'
+    );
+    r++;
+    ws.getRow(r).height = 30;
+    [
+      'Сеть / ветвь',
+      'Вкл',
+      'l, м',
+      't_т, °C',
+      'd_вн, мм',
+      'δ_из, мм',
+      'r_нар, м',
+      'R_из',
+      'F_тр, м²',
+      'F / R_из',
+      't·(F/R_из)',
+    ].forEach((h, idx) => {
+      const cell = ws.getRow(r).getCell(idx + 1);
+      cell.value = h;
+      styleTableHeader(cell);
+    });
+    r++;
+
+    for (let srcRow = sp.rNetStart; srcRow <= sp.rNetEnd; srcRow++) {
+      ws.getRow(r).height = 20;
+      ws.getCell(`A${r}`).value = { formula: `Подполье_ПТП!A${srcRow}` };
+      styleFormulaCell(ws.getCell(`A${r}`), '@', 'left');
+      ws.getCell(`B${r}`).value = { formula: `Подполье_ПТП!B${srcRow}` };
+      styleFormulaCell(ws.getCell(`B${r}`), '0', 'center');
+      ws.getCell(`C${r}`).value = { formula: `Подполье_ПТП!C${srcRow}` };
+      styleFormulaCell(ws.getCell(`C${r}`), '0.0', 'right');
+      ws.getCell(`D${r}`).value = { formula: `Подполье_ПТП!D${srcRow}` };
+      styleFormulaCell(ws.getCell(`D${r}`), '0', 'right');
+      ws.getCell(`E${r}`).value = { formula: `Подполье_ПТП!E${srcRow}` };
+      styleFormulaCell(ws.getCell(`E${r}`), '0', 'right');
+      ws.getCell(`F${r}`).value = { formula: `Подполье_ПТП!F${srcRow}` };
+      styleFormulaCell(ws.getCell(`F${r}`), '0', 'right');
+      ws.getCell(`G${r}`).value = { formula: `Подполье_ПТП!K${srcRow}` };
+      styleFormulaCell(ws.getCell(`G${r}`), '0.0000', 'right');
+      ws.getCell(`H${r}`).value = { formula: `Подполье_ПТП!L${srcRow}` };
+      styleFormulaCell(ws.getCell(`H${r}`), '0.00', 'right');
+      ws.getCell(`I${r}`).value = { formula: `Подполье_ПТП!M${srcRow}` };
+      styleFormulaCell(ws.getCell(`I${r}`), '0.00', 'right');
+      ws.getCell(`J${r}`).value = { formula: `Подполье_ПТП!H${srcRow}` };
+      styleFormulaCell(ws.getCell(`J${r}`), '0.000', 'right', true);
+      ws.getCell(`K${r}`).value = { formula: `Подполье_ПТП!I${srcRow}` };
+      styleFormulaCell(ws.getCell(`K${r}`), '0.00', 'right', true);
+      r++;
+    }
+
+    ws.getRow(r).height = 24;
+    ws.mergeCells(`A${r}:H${r}`);
+    ws.getCell(`A${r}`).value = 'Итого по активным инженерным сетям подполья (ΣF_тр, Σ(F/R_из), Σ(t·F/R_из)):';
+    styleResultCell(ws.getCell(`A${r}`), '@', 'right');
+    ws.getCell(`I${r}`).value = { formula: `Подполье_ПТП!L${sp.rNetTot}` };
+    styleResultCell(ws.getCell(`I${r}`), '0.00');
+    ws.getCell(`J${r}`).value = { formula: `Подполье_ПТП!H${sp.rNetTot}` };
+    styleResultCell(ws.getCell(`J${r}`), '0.000');
+    ws.getCell(`K${r}`).value = { formula: `Подполье_ПТП!I${sp.rNetTot}` };
+    styleResultCell(ws.getCell(`K${r}`), '0.00');
+    r += 2;
+  } else {
+    // ТАБЛИЦА 4.1 — Тепловыделения от трубопроводов (Приложение О Шибеко)
+    styleSectionRow(
+      ws,
+      r,
+      11,
+      'Таблица 4.1 – Тепловыделения от трубопроводов в техническом подполье (Приложение О Шибеко 2018)'
+    );
+    r++;
+    ws.getRow(r).height = 30;
+    ws.getCell(`A${r}`).value = '№';
+    styleTableHeader(ws.getCell(`A${r}`));
+    ws.mergeCells(`B${r}:C${r}`);
+    ws.getCell(`B${r}`).value = 'Назначение участка трубопровода';
+    styleTableHeader(ws.getCell(`B${r}`));
+    ws.getCell(`D${r}`).value = 't_т, °C';
+    styleTableHeader(ws.getCell(`D${r}`));
+    ws.getCell(`E${r}`).value = 'd_вн, мм';
+    styleTableHeader(ws.getCell(`E${r}`));
+    ws.getCell(`F${r}`).value = 'Длина l_i, м';
+    styleTableHeader(ws.getCell(`F${r}`));
+    ws.mergeCells(`G${r}:H${r}`);
+    ws.getCell(`G${r}`).value = 'q_i^5, Вт/м (Прил. О)';
+    styleTableHeader(ws.getCell(`G${r}`));
+    ws.mergeCells(`I${r}:J${r}`);
+    ws.getCell(`I${r}`).value = 'Тепловой поток Q_i = q_i^5·l_i, Вт';
+    styleTableHeader(ws.getCell(`I${r}`));
+    ws.getCell(`K${r}`).value = 'Статус';
+    styleTableHeader(ws.getCell(`K${r}`));
+    r++;
+
+    calc.basement.pipesDetails.forEach((p, idx) => {
+      const srcRow = 29 + idx;
+      ws.getRow(r).height = 20;
+      ws.getCell(`A${r}`).value = idx + 1;
+      styleFormulaCell(ws.getCell(`A${r}`), '0', 'center');
+      ws.mergeCells(`B${r}:C${r}`);
+      ws.getCell(`B${r}`).value =
+        p.temp >= 85 ? 'Отопление (подающий Т1)' : p.temp >= 65 ? 'Отопление (обратный Т2)' : 'Горячее водоснабжение (Т3)';
+      styleLabelCell(ws.getCell(`B${r}`));
+      ws.getCell(`D${r}`).value = { formula: `Подполье_ПТП!B${srcRow}` };
+      styleFormulaCell(ws.getCell(`D${r}`), '0', 'center');
+      ws.getCell(`E${r}`).value = { formula: `Подполье_ПТП!C${srcRow}` };
+      styleFormulaCell(ws.getCell(`E${r}`), '0', 'center');
+      ws.getCell(`F${r}`).value = { formula: `Подполье_ПТП!D${srcRow}` };
+      styleFormulaCell(ws.getCell(`F${r}`), '0.0', 'right');
+      ws.mergeCells(`G${r}:H${r}`);
+      ws.getCell(`G${r}`).value = { formula: `Подполье_ПТП!E${srcRow}` };
+      styleFormulaCell(ws.getCell(`G${r}`), '0.0', 'right');
+      ws.mergeCells(`I${r}:J${r}`);
+      ws.getCell(`I${r}`).value = { formula: `Подполье_ПТП!F${srcRow}` };
+      styleFormulaCell(ws.getCell(`I${r}`), '0.0', 'right', true);
+      ws.getCell(`K${r}`).value = 'Учтен в балансе ✓';
+      styleLabelCell(ws.getCell(`K${r}`));
+      r++;
+    });
+
+    ws.getRow(r).height = 24;
+    ws.mergeCells(`A${r}:F${r}`);
+    ws.getCell(`A${r}`).value = 'Итого суммарные тепловыделения от трубопроводов Σ(q_i^5 · l_i), Вт:';
+    styleResultCell(ws.getCell(`A${r}`), '@', 'right');
+    ws.mergeCells(`G${r}:H${r}`);
+    ws.getCell(`G${r}`).value = { formula: 'Подполье_ПТП!C24' };
+    styleResultCell(ws.getCell(`G${r}`), '0.0');
+    ws.mergeCells(`I${r}:K${r}`);
+    ws.getCell(`I${r}`).value = { formula: '"ΣQтр = "&ROUND(Подполье_ПТП!C24,1)&" Вт"' };
+    styleResultCell(ws.getCell(`I${r}`), '@', 'center');
+    r += 2;
+  }
 
   // =========================================================================
-  // ТАБЛИЦА 4.2 — Слои и результаты расчета перекрытия над техподпольем (ПТП)
+  // ТАБЛИЦА 4.3 (или 4.2) — Слои и результаты расчета перекрытия над техподпольем (ПТП)
   // =========================================================================
   styleSectionRow(
     ws,
     r,
     11,
-    'Таблица 4.2 – Теплотехнические характеристики слоев перекрытия над техподпольем, R_п.ПТП и проверка конденсации'
+    `Таблица ${isSpK1Report ? '4.3' : '4.2'} – Теплотехнические характеристики слоев перекрытия над техподпольем, R_п.ПТП и проверка конденсации`
   );
   r++;
   ws.getRow(r).height = 32;
@@ -4047,7 +4854,11 @@ function populateReportTablesSheet(
  * (как в отчете/пояснительной записке, а не синтаксисом Excel) и подробными
  * пошаговыми числовыми подстановками, динамически связанными с расчетными листами.
  */
-function populateFormulasSheet(ws: ExcelJS.Worksheet, calc: FullCourseworkCalculation) {
+function populateFormulasSheet(
+  ws: ExcelJS.Worksheet,
+  calc: FullCourseworkCalculation,
+  sp: BasementSpExcelRefs
+) {
   ws.columns = [
     { width: 10 }, // A: № ф-лы
     { width: 34 }, // B: Раздел и наименование расчетной величины
@@ -4117,8 +4928,8 @@ function populateFormulasSheet(ws: ExcelJS.Worksheet, calc: FullCourseworkCalcul
   addFormulaRow(
     '(1.1)',
     'Высота здания H',
-    'H = 1,0 + 3,0 · N + 2,7 (или H = 3,7 + 3,0 · N)',
-    `"H = 3,7 + 3,0 · "&Ввод_и_Итоги!C7&" = "&ROUND(Ввод_и_Итоги!F7,1)`,
+    'H = h_цок + N · H_эт + (2,0 при наличии чердака) + 0,7',
+    `"H = "&ROUND(Окна_Расчет!E26,2)&" + "&Ввод_и_Итоги!C7&"·"&ROUND(Окна_Расчет!G26,2)&IF(Окна_Расчет!I26="Да"," + 2,0","")&" + "&ROUND(Окна_Расчет!K26,1)&" = "&ROUND(Окна_Расчет!F15,2)`,
     'м',
     'Шибеко 2018, рис. 6.4'
   );
@@ -4350,15 +5161,20 @@ function populateFormulasSheet(ws: ExcelJS.Worksheet, calc: FullCourseworkCalcul
   // =========================================================================
   // РАЗДЕЛ 4. РАСЧЕТ ТЕПЛОВОГО БАЛАНСА И ВЛАЖНОСТНОГО РЕЖИМА ТЕХПОДПОЛЬЯ (ПТП)
   // =========================================================================
-  addSection('РАЗДЕЛ 4. ТЕПЛОВОЙ БАЛАНС И ВЛАЖНОСТНЫЙ РЕЖИМ ТЕХНИЧЕСКОГО ПОДПОЛЬЯ');
+  const isSpK1Formulas = calc.basement.thermalBalance.balanceMode === 'sp_k1';
+  addSection(
+    isSpK1Formulas
+      ? 'РАЗДЕЛ 4. ТЕПЛОВОЙ БАЛАНС ПОДПОЛЬЯ ПО СП 2.04.01-2020 (ПРИЛ. К.1) И ВЛАЖНОСТНЫЙ РЕЖИМ ПТП'
+      : 'РАЗДЕЛ 4. ТЕПЛОВОЙ БАЛАНС ПОДПОЛЬЯ (ПРИЛ. О ШИБЕКО) И ВЛАЖНОСТНЫЙ РЕЖИМ ПТП'
+  );
 
   addFormulaRow(
     '(4.1)',
     'Сопротивление теплопередаче перекрытия над техподпольем R_ПТП',
-    'R_ПТП = 1/α_в.п + Σ(δ_i / λ_i) + 1/α_н.п (где α_в.п = 8,7; α_н.п = 17,0 Вт/(м²·°C))',
-    `"R_ПТП = 1/8,7 + "&ROUND(SUM(Подполье_ПТП!E7:E12),3)&" + 1/17 = "&ROUND(Подполье_ПТП!C16,2)&" ≥ R_норм = "&ROUND(Подполье_ПТП!C13,2)`,
+    'R_ПТП = 1/α_в.п + Σ(δ_i / λ_i) + 1/α_н.п (α_в.п и α_н.п задаются на листе Подполье_ПТП!F14, F16)',
+    `"R_ПТП = 1/"&ROUND(Подполье_ПТП!$F$14,1)&" + "&ROUND(SUM(Подполье_ПТП!E7:E12),3)&" + 1/"&ROUND(Подполье_ПТП!$F$16,1)&" = "&ROUND(Подполье_ПТП!C16,2)&" ≥ R_норм = "&ROUND(Подполье_ПТП!C13,2)`,
     'м²·°C/Вт',
-    'Шибеко 2018, разд. 4, ф-ла (4.2)'
+    'Шибеко 2018 / СП 2.04.01-2020'
   );
 
   addFormulaRow(
@@ -4372,20 +5188,51 @@ function populateFormulasSheet(ws: ExcelJS.Worksheet, calc: FullCourseworkCalcul
 
   addFormulaRow(
     '(4.2)',
-    'Суммарные тепловыделения от трубопроводов в техподполье Q_тр',
-    'Q_тр = 1,15 · Σ(q_i^5 · l_i), где q_i^5 — по табл. Прил. О Шибеко при t_окр = 5 °C',
-    `"Σ(q_i^5 · l_i) = "&ROUND(Подполье_ПТП!C24,1)&" Вт; Q_тр = 1,15 · "&ROUND(Подполье_ПТП!C24,1)&" = "&ROUND(1.15*Подполье_ПТП!C24,1)`,
-    'Вт',
-    'Шибеко 2018, ф-ла (4.6), Прил. О'
+    'Приведенный прямоугольник плана, цоколь и 1-я зона пола по грунту',
+    'B = F_пол / L; V_п = F_пол · H_под; F_цок = h_цок.ср · P_акт; w_1 = max(0; 2,0 − h_1.ст)',
+    `"B = "&ROUND(Подполье_ПТП!${sp.areaFloorCell},1)&"/"&ROUND(Подполье_ПТП!${sp.longSideCell},1)&" = "&ROUND(Подполье_ПТП!${sp.shortSideCell},2)&" м; V_п = "&ROUND(Подполье_ПТП!${sp.volCell},1)&" м³; h_цок.ср = "&ROUND(Подполье_ПТП!${sp.hPlinthAvgCell},2)&" м; F_цок = "&ROUND(Подполье_ПТП!${sp.areaPlinthCell},2)&" м²; h_1.ст = "&ROUND(Подполье_ПТП!${sp.z1WallHCell},2)&" м → w_1 = "&ROUND(Подполье_ПТП!${sp.w1FloorCell},2)&" м"`,
+    'м / м² / м³',
+    'СП 2.04.01-2020, Прил. К.1'
   );
 
   addFormulaRow(
+    '(4.2а)',
+    'Приведенное сопротивление пола по грунту R_пол (4 зоны) и инфильтрация G_вент',
+    'R_пол = ΣF_i / Σ(F_i / R_i);   G_вент = 0,28 · V_п · n_а · c_в · ρ_н',
+    `"R_пол = "&ROUND(Подполье_ПТП!G${sp.rZonesTot},2)&" / "&ROUND(Подполье_ПТП!H${sp.rZonesTot},3)&" = "&ROUND(Подполье_ПТП!I${sp.rZonesTot},2)&" м²·°C/Вт; G_вент = 0,28·"&ROUND(Подполье_ПТП!${sp.volCell},1)&"·"&ROUND(Подполье_ПТП!${sp.nAirCell},2)&"·1,0·"&ROUND(Подполье_ПТП!${sp.rhoOutCell},2)&" = "&ROUND(Подполье_ПТП!${sp.gVentCell},2)&" Вт/°C"`,
+    'м²·°C/Вт; Вт/°C',
+    'СП 2.04.01-2020, Прил. К.1'
+  );
+
+  if (isSpK1Formulas) {
+    addFormulaRow(
+      '(4.2б)',
+      'Теплопередача от инженерных сетей СО, ГВС, ТС (внутренний диаметр d_вн)',
+      'r_нар = d_вн/2 + δ_из; R_из = δ_из/λ_из + 1/6; F = 2π·r_нар·l; Σ(F/R_из), Σ(t·F/R_из)',
+      `"Активные сети СО/ГВС/ТС: ΣF_тр = "&ROUND(Подполье_ПТП!L${sp.rNetTot},2)&" м²; Σ(F/R_из) = "&ROUND(Подполье_ПТП!H${sp.rNetTot},3)&" Вт/°C; Σ(t·F/R_из) = "&ROUND(Подполье_ПТП!I${sp.rNetTot},2)&" Вт"`,
+      'Вт/°C; Вт',
+      'СП 2.04.01-2020, Прил. К.1'
+    );
+  } else {
+    addFormulaRow(
+      '(4.2б)',
+      'Суммарные тепловыделения от трубопроводов в техподполье ΣQ_тр (Прил. О)',
+      'ΣQ_тр = Σ(q_i^5 · l_i), где q_i^5 — по табл. Прил. О Шибеко при t_окр = 5 °C',
+      `"Σ(q_i^5 · l_i) = "&ROUND(Подполье_ПТП!C24,1)&" Вт"`,
+      'Вт',
+      'Шибеко 2018, ф-ла (4.6), Прил. О'
+    );
+  }
+
+  addFormulaRow(
     '(4.3)',
-    'Расчетная температура воздуха в техническом подполье t_п из уравнения теплового баланса',
-    't_п = (t_в·(F_п/R_ПТП) + t_н·(F_ц/R_ц + F_п/R_п.гр + 0,28·L·n_в·V_п·c·ρ_в.п) + 1,15·Σ(q_i^5·l_i)) / (F_п/R_ПТП + F_ц/R_ц + F_п/R_п.гр + 0,28·L·n_в·V_п·c·ρ_в.п)',
-    `"Из уравнения теплового баланса: t_п = "&ROUND(Подполье_ПТП!C18,2)&" °C (норма: ≥ +2 °C)"`,
+    'Полное уравнение теплового баланса и расчетная температура в подполье t_п',
+    isSpK1Formulas
+      ? 'Q_пер + Σ[(t_тр − t_п)·F/R_из] = (t_п − t_н)·(F_цок/R_цок + Σ(F_i/R_i) + G_вент) ⇒ t_п = Числ / Знам'
+      : '(t_в − t_п)·F_пер/R_ПТП + Σ(q_i^5·l_i) = (t_п − t_н)·(F_цок/R_цок + Σ(F_i/R_i) + G_вент) ⇒ t_п = Числ / Знам',
+    `"Режим: "&Подполье_ПТП!${sp.modeCell}&" → "&ROUND(Подполье_ПТП!${sp.balDenCell},2)&"·t_п = "&ROUND(Подполье_ПТП!${sp.balNumCell},2)&" ⇒ t_п = "&ROUND(Подполье_ПТП!${sp.balNumCell},2)&" / "&ROUND(Подполье_ПТП!${sp.balDenCell},2)&" = "&ROUND(Подполье_ПТП!C18,2)&" °C (t_р.п = "&ROUND(Подполье_ПТП!C20,2)&" °C)"`,
     '°C',
-    'Шибеко 2018, ф-ла (4.1)–(4.8)'
+    isSpK1Formulas ? 'СП 2.04.01-2020, Прил. К.1' : 'Шибеко 2018, ф-ла (4.1)–(4.8)'
   );
 
   addFormulaRow(
@@ -4399,17 +5246,17 @@ function populateFormulasSheet(ws: ExcelJS.Worksheet, calc: FullCourseworkCalcul
 
   addFormulaRow(
     '(4.5)',
-    'Температура внутренней поверхности цокольной стены техподполья τ_в.цок и проверка невыпадения конденсата',
-    'τ_в.цок = t_п − (t_п − t_н) / (R_0.цок · α_в.цок) > t_р.п (при t_п и φ_п)',
-    `"τ_в.цок = "&ROUND(Подполье_ПТП!C18,2)&" − ("&ROUND(Подполье_ПТП!C18,2)&" − ("&ROUND(Ввод_и_Итоги!F13,1)&")) / (1,25 · 17) = "&ROUND(Подполье_ПТП!C23,2)&" °C > t_р.п = "&ROUND(Подполье_ПТП!C20,2)&" °C"`,
+    'Проверка невыпадения конденсата на надземной (τ_в^НС) и подземной (τ_в^НСП) частях цоколя',
+    'τ_в^НС = t_п − (t_п − t_н)/(8,7·R_цок) > t_р.п;   τ_в^НСП = t_п − (t_п − t_н)/(8,7·2,1) > t_р.п',
+    `"τ_в^НС = "&ROUND(Подполье_ПТП!${sp.balTauAboveCell},2)&" °C (при R_цок="&ROUND(Подполье_ПТП!${sp.rPlinthCell},2)&"); τ_в^НСП = "&ROUND(Подполье_ПТП!${sp.balTauBelowCell},2)&" °C > t_р.п = "&ROUND(Подполье_ПТП!C20,2)&" °C"`,
     '°C',
-    'Шибеко 2018, ф-ла (4.10)'
+    'СП 2.04.01-2020, табл. 6.4'
   );
 
   // =========================================================================
   // РАЗДЕЛ 5. ТЕПЛОТЕХНИЧЕСКИЙ РАСЧЕТ И ВОЗДУХОПРОНИЦАЕМОСТЬ ОКОН
   // =========================================================================
-  addSection('РАЗДЕЛ 5. ТЕПЛОТЕХНИЧЕСКИЙ РАСЧЕТ И ВОЗДУХОПРОНИЦАЕМОСТЬ ОКОН (ШИБЕКО РАЗД. 6)');
+  addSection('РАЗДЕЛ 5. ТЕПЛОТЕХНИЧЕСКИЙ РАСЧЕТ И ВОЗДУХОПРОНИЦАЕМОСТЬ ОКОН (ШИБЕКО РАЗД. 6 / СН 2.01.05)');
 
   addFormulaRow(
     '(5.1)',
@@ -4422,18 +5269,18 @@ function populateFormulasSheet(ws: ExcelJS.Worksheet, calc: FullCourseworkCalcul
 
   addFormulaRow(
     '(5.2)',
-    'Плотность наружного и внутреннего воздуха ρ_н, ρ_в',
-    'ρ_н = 353 / (273 + t_н);   ρ_в = 353 / (273 + t_в)',
-    `"ρ_н = 353 / (273 + ("&ROUND(Ввод_и_Итоги!F11,1)&")) = "&ROUND(Окна_Расчет!F12,2)&" кг/м³; ρ_в = 353 / (273 + "&ROUND(Ввод_и_Итоги!C26,1)&") = "&ROUND(Окна_Расчет!F13,2)&" кг/м³; ρ_н − ρ_в = "&ROUND(Окна_Расчет!F14,2)&" кг/м³"`,
-    'кг/м³',
-    'Шибеко 2018, с. 48'
+    'Высота здания H, отношение H/d, аэродинамика c_п и плотности воздуха ρ_н, ρ_в',
+    'H = h_цок + N·H_эт + (2,0 чердак) + 0,7; H/d → c_п (СН 2.01.05); ρ = 353/(273+t)',
+    `"H = "&ROUND(Окна_Расчет!E26,2)&"+"&Ввод_и_Итоги!C7&"·"&ROUND(Окна_Расчет!G26,2)&IF(Окна_Расчет!I26="Да","+2,0","")&"+"&ROUND(Окна_Расчет!K26,1)&" = "&ROUND(Окна_Расчет!F15,2)&" м; H/d = "&ROUND(Окна_Расчет!G27,2)&" → Δc = "&ROUND(Окна_Расчет!E28,4)&"; ρ_н = "&ROUND(Окна_Расчет!F12,2)&"; ρ_в = "&ROUND(Окна_Расчет!F13,2)&" кг/м³"`,
+    'м / кг/м³',
+    'Шибеко 2018, с. 48; СН 2.01.05-2019'
   );
 
   addFormulaRow(
     '(5.3 / 6.2)',
     'Разность давлений воздуха на наружной и внутренней поверхностях окна i-го этажа Δp_i',
     'Δp_i = (H − h_i) · g · (ρ_н − ρ_в) + 0,5 · ρ_н · v_ср² · (c_н − c_п) · k_i',
-    `"Для 1-го этажа (h_1 = "&ROUND(Окна_Расчет!C49,1)&" м, k_1 = "&ROUND(Окна_Расчет!H49,3)&"): Δp_1 = ("&ROUND(Ввод_и_Итоги!F7,1)&" − "&ROUND(Окна_Расчет!C49,1)&")·9,81·"&ROUND(Окна_Расчет!D49,2)&" + 0,5·"&ROUND(Окна_Расчет!E49,2)&"·"&ROUND(Ввод_и_Итоги!F12,1)&"²·1,4·"&ROUND(Окна_Расчет!H49,3)&" = "&ROUND(Окна_Расчет!I49,2)&" Па"`,
+    `"Для 1-го этажа (h_1 = "&ROUND(Окна_Расчет!C49,2)&" м, k_1 = "&ROUND(Окна_Расчет!H49,3)&"): Δp_1 = ("&ROUND(Окна_Расчет!F15,2)&" − "&ROUND(Окна_Расчет!C49,2)&")·9,81·"&ROUND(Окна_Расчет!D49,2)&" + 0,5·"&ROUND(Окна_Расчет!E49,2)&"·"&ROUND(Ввод_и_Итоги!F12,1)&"²·"&ROUND(Окна_Расчет!G49,4)&"·"&ROUND(Окна_Расчет!H49,3)&" = "&ROUND(Окна_Расчет!I49,2)&" Па"`,
     'Па',
     'Шибеко 2018, ф-ла (6.2), с. 48'
   );

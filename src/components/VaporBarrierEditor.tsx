@@ -18,6 +18,7 @@ import {
 } from '../data/vaporBarriers';
 import { VaporBarrierConfig } from '../logic/decodeCipher';
 import { AppliedVaporBarrierInfo } from '../logic/calculations';
+import { NumericInput } from './NumericInput';
 
 interface VaporBarrierEditorProps<P extends string> {
   title: string;
@@ -447,14 +448,14 @@ export function VaporBarrierEditor<P extends string>({
               <label className="text-[11px] text-slate-400 block mb-1">
                 Толщина δ, мм:
               </label>
-              <input
-                type="number"
-                step="0.01"
-                min="0.01"
-                max="100"
+              <NumericInput
+                min={0.01}
+                max={100}
                 data-testid={`${testIdPrefix}-vb-thickness`}
                 value={currentThkMm}
-                onChange={(e) => handleThicknessChange(e.target.value)}
+                onChange={(v) => {
+                  if (v !== undefined) handleThicknessChange(String(v));
+                }}
                 className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs font-mono text-white focus:border-cyan-500 outline-none"
               />
             </div>
@@ -464,14 +465,14 @@ export function VaporBarrierEditor<P extends string>({
                 <label className="text-[11px] text-cyan-300 font-semibold block mb-1">
                   Rп, м²·ч·Па/мг:
                 </label>
-                <input
-                  type="number"
-                  step="0.05"
-                  min="0.01"
-                  max="500"
+                <NumericInput
+                  min={0.01}
+                  max={500}
                   data-testid={`${testIdPrefix}-vb-rp`}
                   value={currentRp}
-                  onChange={(e) => handleRpChange(e.target.value)}
+                  onChange={(v) => {
+                    if (v !== undefined) handleRpChange(String(v));
+                  }}
                   className="w-full bg-slate-900 border border-cyan-500/60 rounded-lg px-2.5 py-1.5 text-xs font-mono text-cyan-200 font-semibold focus:border-cyan-400 outline-none"
                 />
               </div>
@@ -480,14 +481,14 @@ export function VaporBarrierEditor<P extends string>({
                 <label className="text-[11px] text-cyan-300 font-semibold block mb-1">
                   μ, мг/(м·ч·Па):
                 </label>
-                <input
-                  type="number"
-                  step="0.00001"
-                  min="0.000001"
-                  max="1"
+                <NumericInput
+                  min={0.000001}
+                  max={1}
                   data-testid={`${testIdPrefix}-vb-mu`}
                   value={currentMu}
-                  onChange={(e) => handleMuChange(e.target.value)}
+                  onChange={(v) => {
+                    if (v !== undefined) handleMuChange(String(v));
+                  }}
                   className="w-full bg-slate-900 border border-cyan-500/60 rounded-lg px-2.5 py-1.5 text-xs font-mono text-cyan-200 font-semibold focus:border-cyan-400 outline-none"
                 />
               </div>
@@ -497,16 +498,13 @@ export function VaporBarrierEditor<P extends string>({
               <label className="text-[11px] text-slate-400 block mb-1">
                 λ, Вт/(м·°C):
               </label>
-              <input
-                type="number"
-                step="0.01"
-                min="0.01"
-                max="10"
+              <NumericInput
+                min={0.01}
+                max={10}
                 data-testid={`${testIdPrefix}-vb-lambda`}
                 value={currentLambda}
-                onChange={(e) => {
-                  const val = parseFloat(e.target.value);
-                  if (!isNaN(val) && val > 0) commitParamsPatch({ lambda: val });
+                onChange={(v) => {
+                  if (v !== undefined && v > 0) commitParamsPatch({ lambda: v });
                 }}
                 className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs font-mono text-white focus:border-cyan-500 outline-none"
               />
@@ -517,16 +515,13 @@ export function VaporBarrierEditor<P extends string>({
                 <label className="text-[11px] text-slate-400 block mb-1">
                   s, Вт/м²·°C:
                 </label>
-                <input
-                  type="number"
-                  step="0.1"
-                  min="0"
-                  max="50"
+                <NumericInput
+                  min={0}
+                  max={50}
                   data-testid={`${testIdPrefix}-vb-s`}
                   value={currentS}
-                  onChange={(e) => {
-                    const val = parseFloat(e.target.value);
-                    if (!isNaN(val) && val >= 0) commitParamsPatch({ s: val });
+                  onChange={(v) => {
+                    if (v !== undefined && v >= 0) commitParamsPatch({ s: v });
                   }}
                   className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-xs font-mono text-white focus:border-cyan-500 outline-none"
                 />
@@ -535,16 +530,14 @@ export function VaporBarrierEditor<P extends string>({
                 <label className="text-[11px] text-slate-400 block mb-1">
                   ρ, кг/м³:
                 </label>
-                <input
-                  type="number"
-                  step="10"
-                  min="0"
-                  max="10000"
+                <NumericInput
+                  min={0}
+                  max={10000}
+                  integer
                   data-testid={`${testIdPrefix}-vb-density`}
                   value={currentDensity}
-                  onChange={(e) => {
-                    const val = parseFloat(e.target.value);
-                    if (!isNaN(val) && val >= 0) commitParamsPatch({ density: val });
+                  onChange={(v) => {
+                    if (v !== undefined && v >= 0) commitParamsPatch({ density: v });
                   }}
                   className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-xs font-mono text-white focus:border-cyan-500 outline-none"
                 />

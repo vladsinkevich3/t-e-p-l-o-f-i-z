@@ -11,6 +11,7 @@ import { DecodedCipher } from '../logic/decodeCipher';
 import { WINDOW_AIR_PERMEABILITY_CLASSES, WindTerrainType } from '../data/normative';
 import { CheckCircle2, AlertTriangle, Wind, Table2, Shield, Compass } from 'lucide-react';
 import { NormativeWarningBanner } from './NormativeWarningBanner';
+import { NumericInput } from './NumericInput';
 
 interface WindowCalculatorProps {
   calc: FullCourseworkCalculation;
@@ -25,8 +26,27 @@ export const WindowCalculator: React.FC<WindowCalculatorProps> = ({
   onChangeCipher,
   onOpenOverridesEditor,
 }) => {
-  const { window: win } = calc;
+  const { window: win, basement, climate, internalConditions } = calc;
   const windowCheck = calc.normativeChecks.find((c) => c.id === 'window');
+  const winOverride = cipher.overrides?.windowOverride;
+  const basementPlinthH = basement.thermalBalance.h_plinth_avg;
+  const basementDepthB = basement.thermalBalance.shortSide;
+
+  const updateWindowOverride = (
+    patch: Partial<NonNullable<NonNullable<DecodedCipher['overrides']>['windowOverride']>>
+  ) => {
+    const nextWindow = {
+      ...cipher.overrides?.windowOverride,
+      ...patch,
+    };
+    onChangeCipher({
+      ...cipher,
+      overrides: {
+        ...cipher.overrides,
+        windowOverride: nextWindow,
+      },
+    });
+  };
 
   const handleTerrainChange = (terrain: WindTerrainType) => {
     onChangeCipher({
@@ -37,6 +57,14 @@ export const WindowCalculator: React.FC<WindowCalculatorProps> = ({
       },
     });
   };
+
+  const firstFloor = win.floors[0];
+  const firstGravityTerm = firstFloor
+    ? +((firstFloor.H_building - firstFloor.height) * 9.81 * win.delta_rho).toFixed(2)
+    : 0;
+  const firstWindTerm = firstFloor
+    ? +(0.5 * win.rho_n * win.v_sr * win.v_sr * win.delta_c * firstFloor.k_i).toFixed(2)
+    : 0;
 
   return (
     <div className="space-y-6">
@@ -265,29 +293,40 @@ export const WindowCalculator: React.FC<WindowCalculatorProps> = ({
         </div>
       </div>
 
-      {/* Выбор типа местности (Приложение М) и сводка аэродинамических параметров */}
+      {/* Выбор типа местности (Приложение М), учет высоты цоколя hцок и коэффициента cп по H/d */}
       <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl space-y-4">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div className="space-y-1">
             <div className="flex items-center space-x-2">
               <Compass className="w-4 h-4 text-blue-400" />
               <span className="text-xs font-semibold text-white uppercase tracking-wider">
-                Исходные параметры расчета воздухопроницаемости (Шибеко, п. 6.2 и Приложение М)
+                Исходные параметры расчета воздухопроницаемости (СН 2.01.05-2019 и Приложение М)
               </span>
             </div>
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-mono text-slate-300 pt-1">
-              <span>H = 3,7 + 3,0·{win.floors.length} = <b className="text-white">{win.H_building.toFixed(1)} м</b></span>
-              <span>ρн = <b className="text-white">{win.rho_n.toFixed(2)}</b> кг/м³</span>
-              <span>ρв = <b className="text-white">{win.rho_v.toFixed(2)}</b> кг/м³</span>
+              <span data-testid="window-building-height-formula">
+                H = {win.h_plinth.toFixed(2)} + {win.floors.length}·{win.floorHeight.toFixed(2)}
+                {win.hasAttic ? ' + 2,0' : ''} + {win.shaftHeight.toFixed(1).replace('.', ',')} ={' '}
+                <b className="text-white" data-testid="window-building-height-value">
+                  {win.H_building.toFixed(2)} м
+                </b>
+              </span>
+              <span>
+                H/d = {win.H_building.toFixed(2)}/{win.buildingDepth.toFixed(2)} = <b className="text-cyan-300">{win.H_over_d.toFixed(2)}</b>
+              </span>
+              <span>
+                cн − cп = {win.c_n} − ({win.c_p}) = <b className="text-white">{Number(win.delta_c.toFixed(4))}</b>
+              </span>
+              <span>ρн = <b className="text-white">{win.rho_n.toFixed(2)}</b></span>
+              <span>ρв = <b className="text-white">{win.rho_v.toFixed(2)}</b></span>
               <span>ρн−ρв = <b className="text-sky-300">{win.delta_rho.toFixed(2)}</b> кг/м³</span>
               <span>vср = <b className="text-white">{win.v_sr}</b> м/с</span>
-              <span>cн−cп = <b className="text-white">{win.delta_c}</b></span>
               <span>Gнорм = <b className="text-emerald-400">{win.G_norm.toFixed(1)}</b> кг/(м²·ч)</span>
             </div>
           </div>
 
           {/* Переключатель типа местности A / B / C */}
-          <div className="flex items-center gap-1.5 bg-slate-950 p-1.5 rounded-xl border border-slate-800 self-start lg:self-center">
+          <div className="flex items-center gap-1.5 bg-slate-950 p-1.5 rounded-xl border border-slate-800 self-start lg:self-center shrink-0">
             <span className="text-[11px] text-slate-400 px-2 font-medium">Тип местности (Прил. М):</span>
             {(['A', 'B', 'C'] as WindTerrainType[]).map((t) => (
               <button
@@ -303,6 +342,183 @@ export const WindowCalculator: React.FC<WindowCalculatorProps> = ({
                 Тип {t}
               </button>
             ))}
+          </div>
+        </div>
+
+        {/* Интерактивная связь с высотой цоколя подвала, высотой этажа H_эт, наличием чердака, глубиной d и режимом cп */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 pt-3 border-t border-slate-800/80 text-xs">
+          <div className="bg-slate-950/70 border border-slate-800 rounded-xl p-3 space-y-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <label className="text-[11px] text-slate-400 font-medium">
+                Высота цоколя hцок, м:
+              </label>
+              {winOverride?.plinthHeightOverride !== undefined ? (
+                <button
+                  type="button"
+                  onClick={() => updateWindowOverride({ plinthHeightOverride: undefined })}
+                  className="text-[10px] text-cyan-300 hover:text-cyan-200 underline cursor-pointer"
+                >
+                  Из подвала ({basementPlinthH.toFixed(2)})
+                </button>
+              ) : (
+                <span className="text-[10px] text-emerald-400 font-mono">из подвала</span>
+              )}
+            </div>
+            <NumericInput
+              allowEmpty
+              min={0}
+              max={5}
+              placeholder={`${basementPlinthH}`}
+              aria-label="Высота цоколя для расчета окон"
+              data-testid="window-plinth-height-input"
+              value={winOverride?.plinthHeightOverride ?? win.h_plinth}
+              onChange={(v) => {
+                updateWindowOverride({ plinthHeightOverride: v === undefined ? undefined : Math.max(0, v) });
+              }}
+              className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1 text-white font-mono text-xs outline-none focus:border-sky-500"
+            />
+            <p className="text-[10px] text-slate-500">
+              hᵢ = hцок + {(win.floorHeight / 2).toFixed(2).replace('.', ',')} + {win.floorHeight.toFixed(2).replace('.', ',')}·(i−1).
+            </p>
+          </div>
+
+          <div className="bg-slate-950/70 border border-slate-800 rounded-xl p-3 space-y-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <label className="text-[11px] text-slate-400 font-medium">
+                Высота этажа Hэт, м:
+              </label>
+              {winOverride?.floorHeight !== undefined && winOverride.floorHeight !== 3.0 ? (
+                <button
+                  type="button"
+                  onClick={() => updateWindowOverride({ floorHeight: undefined })}
+                  className="text-[10px] text-cyan-300 hover:text-cyan-200 underline cursor-pointer"
+                >
+                  Сброс (3,0 м)
+                </button>
+              ) : (
+                <span className="text-[10px] text-slate-400 font-mono">N = {win.floors.length} эт.</span>
+              )}
+            </div>
+            <NumericInput
+              allowEmpty
+              min={2}
+              max={8}
+              placeholder="3.0"
+              aria-label="Высота этажа H"
+              data-testid="window-floor-height-input"
+              value={winOverride?.floorHeight ?? win.floorHeight}
+              onChange={(v) => {
+                updateWindowOverride({
+                  floorHeight: v === undefined ? undefined : Math.max(1.5, v),
+                });
+              }}
+              className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1 text-white font-mono text-xs outline-none focus:border-sky-500"
+            />
+            <p className="text-[10px] text-slate-500">
+              N · Hэт = {win.floors.length} · {win.floorHeight.toFixed(2).replace('.', ',')} = {(win.floors.length * win.floorHeight).toFixed(2).replace('.', ',')} м.
+            </p>
+          </div>
+
+          <div className="bg-slate-950/70 border border-slate-800 rounded-xl p-3 space-y-1.5">
+            <span className="text-[11px] text-slate-400 font-medium block">
+              Наличие чердака (+2,0 м):
+            </span>
+            <div className="grid grid-cols-2 gap-1.5" data-testid="window-attic-toggle">
+              <button
+                type="button"
+                data-testid="window-attic-yes"
+                onClick={() => updateWindowOverride({ hasAttic: true, atticShaftHeight: undefined })}
+                className={`px-2 py-1.5 rounded-lg text-[11px] font-semibold border transition cursor-pointer ${
+                  win.hasAttic
+                    ? 'bg-sky-600/25 border-sky-500/60 text-sky-200'
+                    : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-white'
+                }`}
+              >
+                Есть (+2,0)
+              </button>
+              <button
+                type="button"
+                data-testid="window-attic-no"
+                onClick={() => updateWindowOverride({ hasAttic: false, atticShaftHeight: undefined })}
+                className={`px-2 py-1.5 rounded-lg text-[11px] font-semibold border transition cursor-pointer ${
+                  !win.hasAttic
+                    ? 'bg-amber-600/25 border-amber-500/60 text-amber-200'
+                    : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-white'
+                }`}
+              >
+                Нет (0 м)
+              </button>
+            </div>
+            <p className="text-[10px] text-slate-500">
+              + вентшахта {win.shaftHeight.toFixed(1).replace('.', ',')} м → итог +{win.atticShaftHeight.toFixed(1).replace('.', ',')} м.
+            </p>
+          </div>
+
+          <div className="bg-slate-950/70 border border-slate-800 rounded-xl p-3 space-y-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <label className="text-[11px] text-slate-400 font-medium">
+                Глубина здания d (B), м:
+              </label>
+              {winOverride?.buildingDepth !== undefined ? (
+                <button
+                  type="button"
+                  onClick={() => updateWindowOverride({ buildingDepth: undefined })}
+                  className="text-[10px] text-cyan-300 hover:text-cyan-200 underline cursor-pointer"
+                >
+                  Из подвала ({basementDepthB.toFixed(2)})
+                </button>
+              ) : (
+                <span className="text-[10px] text-emerald-400 font-mono">из подвала B</span>
+              )}
+            </div>
+            <NumericInput
+              allowEmpty
+              min={1}
+              max={100}
+              placeholder={`${basementDepthB}`}
+              aria-label="Глубина здания d"
+              value={winOverride?.buildingDepth ?? win.buildingDepth}
+              onChange={(v) => {
+                updateWindowOverride({ buildingDepth: v === undefined ? undefined : Math.max(1, v) });
+              }}
+              className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1 text-white font-mono text-xs outline-none focus:border-sky-500"
+            />
+            <p className="text-[10px] text-slate-500">
+              H/d = {win.H_over_d.toFixed(2)} (СН 2.01.05-2019).
+            </p>
+          </div>
+
+          <div className="bg-slate-950/70 border border-slate-800 rounded-xl p-3 space-y-1.5">
+            <span className="text-[11px] text-slate-400 font-medium block">
+              Коэффициент cп:
+            </span>
+            <div className="grid grid-cols-2 gap-1.5">
+              <button
+                type="button"
+                onClick={() => updateWindowOverride({ autoAerodynamicByHd: true, c_p: undefined })}
+                className={`px-2 py-1.5 rounded-lg text-[11px] font-semibold border transition cursor-pointer ${
+                  win.autoAerodynamicByHd
+                    ? 'bg-sky-600/25 border-sky-500/60 text-sky-200'
+                    : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-white'
+                }`}
+              >
+                По H/d ({win.c_p})
+              </button>
+              <button
+                type="button"
+                onClick={() => updateWindowOverride({ autoAerodynamicByHd: false, c_p: -0.6 })}
+                className={`px-2 py-1.5 rounded-lg text-[11px] font-semibold border transition cursor-pointer ${
+                  !win.autoAerodynamicByHd
+                    ? 'bg-amber-600/25 border-amber-500/60 text-amber-200'
+                    : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-white'
+                }`}
+              >
+                −0,6 (Δc=1,4)
+              </button>
+            </div>
+            <p className="text-[10px] text-slate-500">
+              H/d≤0,25→−0,3; 1→−0,5; ≥5→−0,7.
+            </p>
           </div>
         </div>
       </div>
@@ -340,12 +556,12 @@ export const WindowCalculator: React.FC<WindowCalculatorProps> = ({
               {win.floors.map((f) => (
                 <tr key={f.floor} className="hover:bg-slate-800/30 transition">
                   <td className="py-2 px-2.5 text-white font-bold">{f.floor}</td>
-                  <td className="py-2 px-2.5 text-right text-slate-400">{f.H_building.toFixed(1)}</td>
-                  <td className="py-2 px-2.5 text-right text-slate-300">{f.height.toFixed(1)}</td>
+                  <td className="py-2 px-2.5 text-right text-slate-400">{f.H_building.toFixed(2)}</td>
+                  <td className="py-2 px-2.5 text-right text-slate-300">{f.height.toFixed(2)}</td>
                   <td className="py-2 px-2.5 text-right text-slate-400">{win.delta_rho.toFixed(2)}</td>
                   <td className="py-2 px-2.5 text-right text-slate-400">{win.rho_n.toFixed(2)}</td>
                   <td className="py-2 px-2.5 text-right text-slate-400">{win.v_sr.toFixed(1)}</td>
-                  <td className="py-2 px-2.5 text-right text-slate-400">{win.delta_c.toFixed(1)}</td>
+                  <td className="py-2 px-2.5 text-right text-slate-400">{Number(win.delta_c.toFixed(4))}</td>
                   <td className="py-2 px-2.5 text-right text-sky-300">{f.k_i.toFixed(3)}</td>
                   <td className="py-2 px-2.5 text-right text-blue-300 font-semibold">{f.delta_p.toFixed(2)}</td>
                   <td className="py-2 px-2.5 text-right text-slate-400">{f.G_v_required.toFixed(1)}</td>
@@ -399,11 +615,11 @@ export const WindowCalculator: React.FC<WindowCalculatorProps> = ({
         </div>
       </div>
 
-      {/* Формулы расчета светопрозрачных конструкций */}
+      {/* Формулы расчета светопрозрачных конструкций с полной подстановкой чисел */}
       <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-xl space-y-4">
         <div className="border-b border-slate-800 pb-3">
           <h3 className="text-base font-bold text-white">
-            Формулы теплотехнического и аэродинамического расчета окон (Шибеко, разд. 6)
+            Формулы теплотехнического и аэродинамического расчета окон с подстановкой значений
           </h3>
         </div>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs font-mono">
@@ -411,45 +627,56 @@ export const WindowCalculator: React.FC<WindowCalculatorProps> = ({
             <span className="text-slate-400 font-sans block font-semibold">
               1. Приведенное сопротивление теплопередаче окна Rт.ок:
             </span>
-            <div className="text-blue-300">
-              Rт.ок = Fок / Σ(Fᵢ / Rᵢ) = {Number(win.area_total.toFixed(4))} / {win.sum_F_over_R.toFixed(4)} ={' '}
+            <div className="text-slate-300">
+              Fок = H·B = {(win.windowDef.dim.H / 1000).toFixed(3)}·{(win.windowDef.dim.B / 1000).toFixed(3)} = <b className="text-white">{Number(win.area_total.toFixed(4))} м²</b> (Fсв = {Number(win.area_transparent.toFixed(4))}, Fнепр = {Number(win.area_opaque.toFixed(4))})
+            </div>
+            <div className="text-blue-300 break-words">
+              Rт.ок = Fок / (Fсв/Rсв + Fнепр/Rнепр) = {Number(win.area_total.toFixed(4))} / ({Number(win.area_transparent.toFixed(4))}/{win.R_transparent.toFixed(2)} + {Number(win.area_opaque.toFixed(4))}/{win.R_opaque.toFixed(2)}) = {Number(win.area_total.toFixed(4))} / {win.sum_F_over_R.toFixed(4)} ={' '}
               <span className="font-bold text-white">{win.R_actual.toFixed(2)} м²·°С/Вт</span> ≥ {win.R_norm.toFixed(2)}
             </div>
           </div>
 
           <div className="bg-slate-950 p-4 rounded-xl border border-slate-800 space-y-1.5">
             <span className="text-slate-400 font-sans block font-semibold">
-              2. Высота здания H и плотности воздуха ρн, ρв:
+              2. Высота здания H, отношение H/d, cн−cп и плотности воздуха:
             </span>
             <div className="text-blue-300">
-              H = 1,0 + 3,0·N + 2,7 = 3,7 + 3,0·{win.floors.length} = <span className="font-bold text-white">{win.H_building.toFixed(1)} м</span>
+              H = hцок + N·Hэт{win.hasAttic ? ' + 2,0' : ''} + {win.shaftHeight.toFixed(1).replace('.', ',')} = {win.h_plinth.toFixed(2)} + {win.floors.length}·{win.floorHeight.toFixed(2)}{win.hasAttic ? ' + 2,0' : ''} + {win.shaftHeight.toFixed(1).replace('.', ',')} ={' '}
+              <span className="font-bold text-white">{win.H_building.toFixed(2)} м</span>
+            </div>
+            <div className="text-cyan-300">
+              H/d = {win.H_building.toFixed(2)} / {win.buildingDepth.toFixed(2)} = {win.H_over_d.toFixed(2)} → cн = {win.c_n}, cп = {win.c_p}, Δc = {win.c_n} − ({win.c_p}) ={' '}
+              <span className="font-bold text-white">{Number(win.delta_c.toFixed(4))}</span>
             </div>
             <div className="text-slate-300">
-              ρ = 353 / (273 + t) → ρн = <span className="text-white">{win.rho_n.toFixed(2)}</span>, ρв = <span className="text-white">{win.rho_v.toFixed(2)}</span> кг/м³
+              ρн = 353/(273 + ({climate.t_coldest_5days_092})) = <b className="text-white">{win.rho_n.toFixed(2)}</b>; ρв = 353/(273 + {internalConditions.t_v}) = <b className="text-white">{win.rho_v.toFixed(2)}</b> кг/м³ (Δρ = {win.delta_rho.toFixed(2)})
             </div>
           </div>
 
           <div className="bg-slate-950 p-4 rounded-xl border border-slate-800 space-y-1.5">
             <span className="text-slate-400 font-sans block font-semibold">
-              3. Расчетная разность давлений Δpᵢ на этаже i (ф-ла 6.2):
+              3. Расчетная разность давлений Δpᵢ (пример для 1-го этажа):
             </span>
-            <div className="text-blue-300">
-              Δpᵢ = (H − hᵢ)·g·(ρн − ρв) + 0,5·ρн·vср²·(cн − cп)·kᵢ
+            <div className="text-slate-300">
+              h₁ = hцок + Hэт/2 = {win.h_plinth.toFixed(2)} + {(win.floorHeight / 2).toFixed(2)} = <b className="text-white">{firstFloor?.height.toFixed(2)} м</b>, k₁ = <b className="text-sky-300">{firstFloor?.k_i.toFixed(3)}</b> (Тип {win.terrainType})
             </div>
-            <div className="text-slate-400">
-              1-й этаж (h₁={win.floors[0]?.height} м, k₁={win.floors[0]?.k_i}): Δp₁ = <span className="text-white font-bold">{win.floors[0]?.delta_p.toFixed(2)} Па</span>
+            <div className="text-blue-300 break-words">
+              Δp₁ = ({win.H_building.toFixed(2)} − {firstFloor?.height.toFixed(2)})·9,81·{win.delta_rho.toFixed(2)} + 0,5·{win.rho_n.toFixed(2)}·{win.v_sr}²·{Number(win.delta_c.toFixed(4))}·{firstFloor?.k_i.toFixed(3)} = {firstGravityTerm.toFixed(2)} + {firstWindTerm.toFixed(2)} ={' '}
+              <span className="text-white font-bold">{firstFloor?.delta_p.toFixed(2)} Па</span>
             </div>
           </div>
 
           <div className="bg-slate-950 p-4 rounded-xl border border-slate-800 space-y-1.5">
             <span className="text-slate-400 font-sans block font-semibold">
-              4. Требуемое сопротивление воздухопроницанию Rв.тр (ф-ла 6.1):
+              4. Требуемое сопротивление воздухопроницанию Rв.тр (1-й этаж):
             </span>
-            <div className="text-emerald-300">
-              Rв.тр = (1 / Gнорм) · (Δpᵢ / Δp₀)^(2/3), где Gнорм = {win.G_norm.toFixed(1)}, Δp₀ = 10 Па
+            <div className="text-emerald-300 break-words">
+              Rв.тр = (1 / {win.G_norm.toFixed(1)}) · ({firstFloor?.delta_p.toFixed(2)} / 10)^(2/3) ={' '}
+              <span className="text-emerald-400 font-bold">{firstFloor?.R_v_required.toFixed(3)} м²·ч/кг</span>
             </div>
-            <div className="text-slate-400">
-              1-й этаж: Rв.тр = <span className="text-emerald-400 font-bold">{win.floors[0]?.R_v_required.toFixed(3)} м²·ч/кг</span> (Класс {win.floors[0]?.windowClassRangeText})
+            <div className="text-slate-300">
+              Верхняя граница: 1,2 · Rв.тр = 1,2 · {firstFloor?.R_v_required.toFixed(3)} = <b className="text-white">{firstFloor?.R_v_max.toFixed(3)} м²·ч/кг</b> →{' '}
+              <span className="text-blue-300 font-semibold">Класс {firstFloor?.windowClassRangeText}</span>
             </div>
           </div>
         </div>

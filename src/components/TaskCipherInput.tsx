@@ -25,6 +25,7 @@ import {
   getHumidityRegimeName,
 } from '../data/buildingTypes';
 import { Sparkles, MapPin, Building, Layers, ShieldCheck, Thermometer, Sliders, Search, Droplets, Gauge, CheckCircle2, FileSpreadsheet, FileText, Download } from 'lucide-react';
+import { NumericInput } from './NumericInput';
 
 interface TaskCipherInputProps {
   cipher: DecodedCipher;
@@ -632,21 +633,23 @@ export const TaskCipherInput: React.FC<TaskCipherInputProps> = ({
           <label className="text-xs font-medium text-slate-400 block mb-1.5">
             Количество этажей (N)
           </label>
-          <input
-            type="number"
+          <NumericInput
+            integer
             min={1}
             max={35}
+            aria-label="Количество этажей N"
             value={cipher.floorsCount}
-            onChange={(e) => {
-              const fl = parseInt(e.target.value, 10) || 1;
-              const next = { ...cipher, floorsCount: fl };
-              next.rawCipher = formatCipherString(next);
-              onChangeCipher(next);
+            onChange={(v) => {
+              if (v !== undefined) {
+                const next = { ...cipher, floorsCount: Math.max(1, Math.min(35, v)) };
+                next.rawCipher = formatCipherString(next);
+                onChangeCipher(next);
+              }
             }}
             className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
           />
           <p className="text-[11px] text-slate-500 mt-2">
-            Высота здания (Шибеко): {(3.7 + 3.0 * cipher.floorsCount).toFixed(1)} м
+            Высота здания (с учетом hцок={calc.window.h_plinth} м): {calc.window.H_building.toFixed(2)} м
           </p>
         </div>
 
@@ -655,14 +658,16 @@ export const TaskCipherInput: React.FC<TaskCipherInputProps> = ({
           <label className="text-xs font-medium text-slate-400 block mb-1.5">
             Номер зачетки (последняя цифра N)
           </label>
-          <input
-            type="number"
+          <NumericInput
+            integer
             min={0}
             max={9}
+            aria-label="Последняя цифра зачетки"
             value={cipher.gradebookLastDigit}
-            onChange={(e) => {
-              const d = parseInt(e.target.value, 10) || 0;
-              onChangeCipher({ ...cipher, gradebookLastDigit: d });
+            onChange={(v) => {
+              if (v !== undefined) {
+                onChangeCipher({ ...cipher, gradebookLastDigit: Math.max(0, Math.min(9, v)) });
+              }
             }}
             className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
           />

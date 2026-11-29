@@ -16,22 +16,27 @@ import {
 export interface CustomLayerOverride {
   id?: string;
   name: string;
+  materialId?: string;
   materialName?: string;
   thickness: number; // м
   lambda: number; // Вт/(м·°C)
   s: number; // Вт/(м²·°C)
   mu: number; // мг/(м·ч·Па)
   isInsulation?: boolean;
+  isHollowSlab?: boolean;
+  isVaporBarrier?: boolean;
+  isAirGap?: boolean;
 }
 
 export interface HollowCoreSlabOverride {
   height?: number; // мм (220, 260)
-  voidDiameter?: number; // мм (140, 159)
-  concreteLambda?: number; // Вт/(м·°С), по умолчанию 2.04
+  voidDiameter?: number; // мм (140, 159, 180)
+  concreteLambda?: number; // Вт/(м·°С), по условиям эксплуатации А=1.92 / Б=2.04
   R_zvp?: number; // сопротивление замкнутой воздушной полости, по умолчанию 0.15
   R_parallel?: number; // м²·°С/Вт
   R_perpendicular?: number; // м²·°С/Вт
   R_slab_override?: number; // м²·°С/Вт
+  airGapMuMode?: 'sp_zero' | 'mu_1'; // 'sp_zero' (Rп.возд = 0 по СП 2.04.01 п.10.5) | 'mu_1' (μвозд = 1 мг/м·ч·Па)
 }
 
 export interface CustomPipeSectionOverride {
@@ -56,12 +61,72 @@ export interface CrawlSpacePipesOverride {
   crawlSpaceRHOverride?: number;
 }
 
+export type BasementNetworkId = 'heating' | 'hotWater' | 'heatNetwork';
+
+export interface BasementNetworkConfig {
+  id: BasementNetworkId;
+  name: string; // e.g. 'Система отопления (СО)'
+  shortName: string; // 'СО' | 'ГВС' | 'ТС'
+  enabled: boolean;
+  contourMode: 'split' | 'single'; // 'split' = подача + обратка (длина делится пополам, либо раздельный ввод), 'single' = одиночный контур
+  totalLength: number; // общая длина контура целиком, м
+  supplyLength?: number; // опционально: явная длина подачи, м
+  returnLength?: number; // опционально: явная длина обратки, м
+  diameterMm: number; // внутренний диаметр трубы d_вн, мм (r_нар = d_вн/2 + δ_из)
+  insulationThicknessMm: number; // толщина изоляции δ_из, мм
+  insulationLambda: number; // теплопроводность изоляции λ_из, Вт/(м·°C)
+  t_supply: number; // температура подачи t_под, °C
+  t_return: number; // температура обратки t_обр, °C
+}
+
+export interface BasementActiveWalls {
+  top: boolean; // верхняя наружная стена (длина L)
+  bottom: boolean; // нижняя наружная стена (длина L)
+  left: boolean; // левая наружная стена (длина B)
+  right: boolean; // правая наружная стена (длина B)
+}
+
+export interface BasementCornerHeights {
+  tl: number; // отметка/высота цоколя в верхнем левом углу, м
+  tr: number; // в верхнем правом углу, м
+  br: number; // в нижнем правом углу, м
+  bl: number; // в нижнем левом углу, м
+}
+
+export type Zone1WallHeightMode = 'buried' | 'plinth' | 'none' | 'custom';
+
+export interface BasementPlanOverride {
+  floorArea?: number; // Площадь пола подвала F_пол, м²
+  longSide?: number; // Длина первой (длинной) стороны здания L, м
+  shortSide?: number; // Длина второй стороны здания B, м (если задается двумя сторонами L × B, то F_пол = L · B)
+  dimensionInputMode?: 'area_long' | 'two_sides'; // Способ задания габаритов: по F_пол и L (по умолч.) либо двумя сторонами L и B
+  basementHeight?: number; // Высота подвала H_под, м (по умолч. 1.8 м)
+  activeWalls?: BasementActiveWalls; // Выбор наружных несущих стен для расчета зон пола и h_цок.ср
+  cornerHeights?: BasementCornerHeights; // Высоты цоколя по 4 углам (из задания)
+  plinthHeightOverride?: number; // Прямой ручной ввод h_цок, м (если задан — перекрывает расчет по углам)
+  zone1WallHeightMode?: Zone1WallHeightMode; // От чего считать высоту 1-й зоны по стене (по умолч. 'buried': H_под − h_цок)
+  zone1WallHeightCustom?: number; // Своя высота 1-й зоны по стене h_1.ст (0..2.0 м), если mode === 'custom'
+  R_plinth?: number; // Сопротивление цоколя R_ц: 1.5 (мало труб) | 2.5 (много труб) | свое значение
+  airExchangeRate?: number; // Кратность воздухообмена n_а, 1/ч (по умолч. 0.5)
+  balanceMode?: 'sp_k1' | 'shibeko_o'; // Режим теплового баланса: СП 2.04.01 Прил. К.1 (сети СО/ГВС/ТС) или Прил. О Шибеко
+  networks?: BasementNetworkConfig[]; // Инженерные сети (СО, ГВС, ТС)
+}
+
 export interface WindowOverride {
   R_glazing?: number;
   R_profile?: number;
   windowWidth?: number;
   windowHeight?: number;
   airPermeabilityClass?: string;
+  plinthHeightOverride?: number; // Ручная высота цоколя h_цок, м (иначе берется из подвала)
+  buildingDepth?: number; // Глубина/ширина здания d (B) для расчета H/d и c_п, м (иначе берется B из подвала)
+  floorHeight?: number; // Высота типового этажа H_эт, м (по умолч. 3.0)
+  hasAttic?: boolean; // Наличие чердака (+2.0 м, по умолч. true)
+  shaftHeight?: number; // Высота вытяжной вентшахты над кровлей, м (по умолч. 0.7)
+  atticShaftHeight?: number; // Переопределение суммы (чердак + вентшахта), м
+  c_n?: number; // Аэродинамический коэффициент с наветренной стороны (по умолч. +0.8)
+  c_p?: number; // Ручной c_п (если не задан и autoAerodynamicByHd=true — интерполяция по H/d)
+  autoAerodynamicByHd?: boolean; // true = СН 2.01.05-2019 по H/d; false = фиксированное c_п = -0.6 (Δc = 1.4)
 }
 
 export interface VaporBarrierConfig {
@@ -151,8 +216,9 @@ export interface CalculationOverrides {
     | 'custom';
   customDesignTemp?: number;
 
-  // Трубы и техподполье
+  // Трубы и техподполье (Прил. О и Прил. К.1)
   crawlSpacePipes?: CrawlSpacePipesOverride;
+  basementPlan?: BasementPlanOverride;
 
   // Окна
   windowOverride?: WindowOverride;

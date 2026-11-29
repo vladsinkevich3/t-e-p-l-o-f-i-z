@@ -50,6 +50,9 @@ export const WallCalculator: React.FC<WallCalculatorProps> = ({
   const wallSumRpLayers = +wall.layers.reduce((sum, l) => sum + l.R_p, 0).toFixed(3);
   const wallSumRLayers = +wall.layers.reduce((sum, l) => sum + l.R, 0).toFixed(3);
   const wallEout = wall.crossSectionProfile[wall.crossSectionProfile.length - 1]?.e_partial ?? 0;
+  const wallRLayersExpr = wall.layers.map((l) => l.R.toFixed(3)).join(' + ');
+  const wallDLayersExpr = wall.layers.map((l) => `${l.R.toFixed(3)}·${l.s}`).join(' + ');
+  const wallRpLayersExpr = wall.layers.map((l) => l.R_p.toFixed(3)).join(' + ');
 
   return (
     <div className="space-y-6">
@@ -397,12 +400,12 @@ export const WallCalculator: React.FC<WallCalculatorProps> = ({
             <span className="text-slate-400 font-sans block font-semibold">
               5. Сопротивление теплопередаче R₀ и тепловая инерция D:
             </span>
-            <div className="text-blue-300">
-              R₀ = 1/αв + Σ(δᵢ/λᵢ) + 1/αн = 1/{alphaV} + {wallSumRLayers} + 1/{alphaN} ={' '}
+            <div className="text-blue-300 break-words">
+              R₀ = 1/αв + Σ(δᵢ/λᵢ) + 1/αн = 1/{alphaV} + ({wallRLayersExpr}) + 1/{alphaN} = {(1 / alphaV).toFixed(3)} + {wallSumRLayers.toFixed(3)} + {(1 / alphaN).toFixed(3)} ={' '}
               <span className="font-bold text-white">{wall.R_total} м²·°С/Вт</span>
             </div>
-            <div className="text-amber-300">
-              D = Σ(Rᵢ · sᵢ) = <span className="font-bold text-white">{wall.thermalInertia_D}</span>{' '}
+            <div className="text-amber-300 break-words">
+              D = Σ(Rᵢ · sᵢ) = {wallDLayersExpr} = <span className="font-bold text-white">{wall.thermalInertia_D}</span>{' '}
               <span className="text-slate-400 font-sans">({wall.designTempRule} → tн = {wall.design_t_out}°C)</span>
             </div>
           </div>
@@ -412,8 +415,8 @@ export const WallCalculator: React.FC<WallCalculatorProps> = ({
             <span className="text-slate-400 font-sans block font-semibold">
               6. Сопротивление паропроницанию Rп и парциальное давление e(x):
             </span>
-            <div className="text-cyan-300">
-              Rп = 1/37 + Σ(δᵢ/μᵢ){wall.vaporBarrier ? ' + Rп.пи' : ''} + 1/77 = 0,027 + {wallSumRpLayers} + 0,013 ={' '}
+            <div className="text-cyan-300 break-words">
+              Rп = 1/37 + Σ(δᵢ/μᵢ){wall.vaporBarrier ? ' + Rп.пи' : ''} + 1/77 = 0,027 + ({wallRpLayersExpr}) + 0,013 = 0,027 + {wallSumRpLayers} + 0,013 ={' '}
               <span className="font-bold text-white">{wall.total_R_p.toFixed(2)} м²·ч·Па/мг</span>
             </div>
             <div className="text-slate-300">

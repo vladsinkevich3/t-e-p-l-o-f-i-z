@@ -23,6 +23,15 @@ import { WALL_CONSTRUCTIONS } from '../data/constructions';
 import { getSaturatedVaporPressure, getWindPressureHeightCoeff } from '../data/normative';
 import { calculateVaporBarrierRp } from '../data/vaporBarriers';
 import { buildCourseworkWorkbook, buildCourseworkXlsxBuffer } from '../export/excelExport';
+import { buildCourseworkDocxBuffer } from '../export/wordExport';
+import {
+  generateWallDrawingSvg,
+  generateRoofDrawingSvg,
+  generateBasementSlabDrawingSvg,
+  generateBasementPlanZonesSvg,
+  generateWindowDrawingSvg,
+  generateBuildingAirflowDrawingSvg,
+} from '../utils/shibekoDrawings';
 import {
   buildAutoCadCoordinates,
   extractSurfaceProfilePoints,
@@ -168,11 +177,20 @@ test('Методика расчета окон по А. С. Шибеко (таб
   const res = calculateCoursework(PDF_REFERENCE_CIPHER);
   const win = res.window;
 
-  // Высота здания: 3.7 + 3.0 * 9 = 30.7 м
+  // Высота здания: 1.0 + 3.0 * 9 + 2.7 = 30.7 м
   assert.equal(win.H_building, 30.7);
   assert.equal(win.terrainType, 'B');
   assert.equal(win.G_norm, 10.0);
-  assert.equal(win.delta_c, 1.4);
+  // По умолчанию c_п вычисляется по H/d (СН 2.01.05-2019), а в классическом режиме Шибеко Δc = 1.4
+  assert.ok(win.delta_c > 1.3 && win.delta_c < 1.5);
+  const winClassic = calculateCoursework({
+    ...PDF_REFERENCE_CIPHER,
+    overrides: {
+      ...PDF_REFERENCE_CIPHER.overrides,
+      windowOverride: { autoAerodynamicByHd: false, c_p: -0.6 },
+    },
+  }).window;
+  assert.equal(winClassic.delta_c, 1.4);
 
   // Таблица 6.2: сумма площадей зон совпадает с общей площадью окна О18 (2.2925 м²)
   const zoneSumArea = +win.zones.reduce((acc, z) => acc + z.area_m2, 0).toFixed(4);
@@ -808,6 +826,815 @@ test('Rп покрытия (пустота vs ребро), Rп подполья,
   const baseRpFormula = (baseWs.getCell('C17').value as { formula?: string })?.formula || '';
   assert.ok(baseRpFormula.includes('SUM(I7:I12)'), `Подполье_ПТП!C17 должна считать R_п.ПТП: ${baseRpFormula}`);
 });
+
+test('Изменение μ любого слоя не меняет фактическое Rт и не дублирует слои; плита берется с λ ж/б 1.92 (А) / 2.04 (Б)', () => {
+  // 1. Условия А (сухой/нормальный, например Ж с фи<=50%) vs Б (обычные жилые с фи=55%)
+  const baseB = calculateCoursework(DEFAULT_CIPHER);
+  const slabB = baseB.roof.layers.find((l) => l.isHollowSlab);
+  assert.ok(slabB, 'В покрытии должна быть многопустотная ж/б плита');
+  assert.equal(slabB.lambda, 2.04, 'В условиях Б λ плиты должна быть λ ж/б = 2.04, а не 1.429');
+  assert.equal(baseB.roof.hollowCore.concreteS, 19.7, 'В условиях Б s ж/б = 19.7');
+
+  const baseA = calculateCoursework({
+    ...DEFAULT_CIPHER,
+    overrides: {
+      ...DEFAULT_CIPHER.overrides,
+      operatingConditionMode: 'A',
+    },
+  });
+  const slabA = baseA.roof.layers.find((l) => l.isHollowSlab);
+  assert.ok(slabA);
+  assert.equal(slabA.lambda, 1.92, 'В условиях А λ плиты должна быть λ ж/б = 1.92');
+
+  // 2. Редактирование μ слоя (в т.ч. ж/б плиты и утеплителя) через CustomLayerOverride
+  //    НЕ должно менять Rт и НЕ должно дублировать ни плиту, ни пароизоляцию!
+  const withVb = calculateCoursework({
+    ...DEFAULT_CIPHER,
+    overrides: {
+      ...DEFAULT_CIPHER.overrides,
+      roofVaporBarrier: { materialId: 'pe_film_1', thicknessMm: 0.16 },
+    },
+  });
+  const origLayerCount = withVb.roof.layers.length;
+  const origRtotal = withVb.roof.R_total;
+  const origRslab = withVb.roof.hollowCore.R_slab;
+
+  // Эмулируем сохранение таблицы слоев с измененным μ (даже если по ошибке туда попадет флаг isVaporBarrier)
+  const editedRoofLayers = withVb.roof.layers.map((l, idx) => ({
+    id: `roof-layer-${idx + 1}`,
+    name: l.name,
+    materialName: l.materialName,
+    materialId: l.materialId,
+    thickness: l.thickness,
+    lambda: l.lambda,
+    s: l.s,
+    mu: l.isHollowSlab ? 0.05 : l.mu * 1.5,
+    isInsulation: !l.isHollowSlab && l.name.toLowerCase().includes('утепл'),
+    isHollowSlab: l.isHollowSlab,
+    isVaporBarrier: l.isVaporBarrier,
+  }));
+
+  const afterMuEdit = calculateCoursework({
+    ...DEFAULT_CIPHER,
+    overrides: {
+      ...DEFAULT_CIPHER.overrides,
+      roofVaporBarrier: { materialId: 'pe_film_1', thicknessMm: 0.16 },
+      roofCustomLayers: editedRoofLayers,
+    },
+  });
+
+  assert.equal(
+    afterMuEdit.roof.layers.length,
+    origLayerCount,
+    `Количество слоев покрытия не должно увеличиваться (${afterMuEdit.roof.layers.length} vs ${origLayerCount})`
+  );
+  assert.equal(
+    afterMuEdit.roof.layers.filter((l) => l.isHollowSlab).length,
+    1,
+    'Ж/б плита не должна дублироваться'
+  );
+  assert.equal(
+    afterMuEdit.roof.layers.filter((l) => l.isVaporBarrier).length,
+    1,
+    'Пароизоляция не должна дублироваться'
+  );
+  assert.equal(
+    afterMuEdit.roof.R_total,
+    origRtotal,
+    `Изменение μ не должно менять фактическое Rт (${afterMuEdit.roof.R_total} vs ${origRtotal})`
+  );
+  assert.equal(afterMuEdit.roof.hollowCore.R_slab, origRslab);
+
+  // 3. Проверка толщины воздушной прослойки из задания (П9: d=180 мм) и режима μ_возд = 1
+  const p9Cipher = parseTaskCipher('Ж – Г27 – 9 – С1 – П9 – ПТП1 – У1 – О1');
+  const p9Zero = calculateCoursework(p9Cipher);
+  assert.equal(p9Zero.roof.hollowCore.voidDiameter, 180);
+  const p9Mu1 = calculateCoursework({
+    ...p9Cipher,
+    overrides: {
+      roofCrossSectionMode: 'void',
+      hollowCoreSlab: { airGapMuMode: 'mu_1' },
+    },
+  });
+  const p9ZeroVoid = calculateCoursework({
+    ...p9Cipher,
+    overrides: {
+      roofCrossSectionMode: 'void',
+      hollowCoreSlab: { airGapMuMode: 'sp_zero' },
+    },
+  });
+  assert.ok(
+    Math.abs((p9Mu1.roof.total_R_p_void - p9ZeroVoid.roof.total_R_p_void) - 0.18) <= 0.02,
+    `При μ_возд=1 R_п по пустоте должно вырасти на d=0.18 (${p9Mu1.roof.total_R_p_void} vs ${p9ZeroVoid.roof.total_R_p_void})`
+  );
+});
+
+test('Тепловой баланс подвала по СП 2.04.01 Прил. К.1 (сверка с 0000.pdf: прямоугольник, углы, несущие стены, зоны пола, сети, Rцок)', () => {
+  // Данные из эталонного примера 0000.pdf:
+  // F_пол = 336.4 м², L = 25.3 м -> B = 13.3 м, H_под = 1.8 м
+  // Отметки цоколя (средняя 1.22 м на активных стенах), 3 активные наружные стены (одна торцевая не несущая)
+  // t_в = 20°C, t_н = -21°C, R_ПТП ≈ 2.60, R_цок = 2.5
+  const baseCipher = parseTaskCipher('Ж – Г27 – 9 – С1 – П3 – ПТП1 – У1 – О1');
+  const refCalc = calculateCoursework({
+    ...baseCipher,
+    overrides: {
+      t_indoor: 20,
+      t_coldest_5days_092: -21,
+      basementPlan: {
+        balanceMode: 'sp_k1',
+        floorArea: 336.4,
+        longSide: 25.3,
+        basementHeight: 1.8,
+        activeWalls: { top: true, bottom: true, left: true, right: false },
+        cornerHeights: { tl: 1.22, tr: 1.22, br: 1.22, bl: 1.22 },
+        R_plinth: 2.5,
+        airExchangeRate: 0.5,
+      },
+    },
+  });
+
+  const tb = refCalc.basement.thermalBalance;
+  assert.equal(tb.shortSide, 13.3);
+  assert.equal(tb.h_plinth_avg, 1.22);
+  assert.equal(tb.h_buried, 0.58);
+  // Активный периметр (3 стены: 25.3 + 25.3 + 13.3 = 63.9 м) -> F_цок = 1.22 * 63.9 = 77.96 м²
+  assert.ok(Math.abs(tb.area_plinth - 77.96) <= 0.1, `F_цок ожидалось ~77.96, получено ${tb.area_plinth}`);
+  // Зоны пола (1-я зона начинается на цоколе 0.58 м, по полу w1 = 2 - 0.58 = 1.42 м)
+  assert.equal(tb.zones[0].wallBandHeight, 0.58);
+  assert.equal(tb.zones[0].floorStripWidth, 1.42);
+  // Сверка площадей зон с 0000.pdf стр. 5 (F2 ≈ 108.44, F3 ≈ 92.44, F4 ≈ 48.90)
+  assert.ok(Math.abs(tb.zones[1].area_total - 108.44) <= 0.25, `F2=${tb.zones[1].area_total}`);
+  assert.ok(Math.abs(tb.zones[2].area_total - 92.44) <= 0.25, `F3=${tb.zones[2].area_total}`);
+  assert.ok(Math.abs(tb.zones[3].area_total - 48.9) <= 0.25, `F4=${tb.zones[3].area_total}`);
+  // Проверка t_п ≈ 8.7°C (от +7 до +10°C в зависимости от точного R_ПТП)
+  assert.ok(tb.t_p_calculated > 7.0 && tb.t_p_calculated < 11.0, `t_п=${tb.t_p_calculated}`);
+
+  // Проверка 1: Исключение ненесущей стены меняет и h_цок.ср (при разных углах), и зоны пола
+  const diffCorners4Walls = calculateCoursework({
+    ...baseCipher,
+    overrides: {
+      basementPlan: {
+        floorArea: 336.4,
+        longSide: 25.3,
+        basementHeight: 1.8,
+        activeWalls: { top: true, bottom: true, left: true, right: true },
+        cornerHeights: { tl: 1.0, tr: 1.6, br: 1.6, bl: 1.0 },
+      },
+    },
+  }).basement.thermalBalance;
+  const diffCornersNoRight = calculateCoursework({
+    ...baseCipher,
+    overrides: {
+      basementPlan: {
+        floorArea: 336.4,
+        longSide: 25.3,
+        basementHeight: 1.8,
+        activeWalls: { top: true, bottom: true, left: true, right: false },
+        cornerHeights: { tl: 1.0, tr: 1.6, br: 1.6, bl: 1.0 },
+      },
+    },
+  }).basement.thermalBalance;
+  assert.ok(
+    diffCornersNoRight.h_plinth_avg < diffCorners4Walls.h_plinth_avg,
+    `Снятие правой высокой стены должно снизить h_цок.ср (${diffCornersNoRight.h_plinth_avg} vs ${diffCorners4Walls.h_plinth_avg})`
+  );
+  assert.ok(diffCornersNoRight.zones[0].area_total < diffCorners4Walls.zones[0].area_total);
+
+  // Проверка 2: Смена R_цок с 2.5 на 1.5 снижает t_п и τ_в^НС
+  const lowRPlinth = calculateCoursework({
+    ...baseCipher,
+    overrides: {
+      t_indoor: 20,
+      t_coldest_5days_092: -21,
+      basementPlan: {
+        floorArea: 336.4,
+        longSide: 25.3,
+        basementHeight: 1.8,
+        R_plinth: 1.5,
+      },
+    },
+  }).basement.thermalBalance;
+  const highRPlinth = calculateCoursework({
+    ...baseCipher,
+    overrides: {
+      t_indoor: 20,
+      t_coldest_5days_092: -21,
+      basementPlan: {
+        floorArea: 336.4,
+        longSide: 25.3,
+        basementHeight: 1.8,
+        R_plinth: 2.5,
+      },
+    },
+  }).basement.thermalBalance;
+  assert.ok(lowRPlinth.t_p_calculated < highRPlinth.t_p_calculated);
+  assert.ok(lowRPlinth.tau_v_plinth_above < highRPlinth.tau_v_plinth_above);
+
+  // Проверка 3: Отключение сети ТС и переключение контура СО на одиночный меняет t_п
+  const refPlanBase = {
+    balanceMode: 'sp_k1' as const,
+    floorArea: 336.4,
+    longSide: 25.3,
+    basementHeight: 1.8,
+    activeWalls: { top: true, bottom: true, left: true, right: false },
+    cornerHeights: { tl: 1.22, tr: 1.22, br: 1.22, bl: 1.22 },
+    R_plinth: 2.5,
+    airExchangeRate: 0.5,
+  };
+  const noHeatNet = calculateCoursework({
+    ...baseCipher,
+    overrides: {
+      t_indoor: 20,
+      t_coldest_5days_092: -21,
+      basementPlan: {
+        ...refPlanBase,
+        networks: refCalc.basement.thermalBalance.networks.map((n) =>
+          n.config.id === 'heatNetwork' ? { ...n.config, enabled: false } : { ...n.config }
+        ),
+      },
+    },
+  }).basement.thermalBalance;
+  assert.ok(noHeatNet.t_p_calculated < refCalc.basement.thermalBalance.t_p_calculated);
+
+  const singleContour = calculateCoursework({
+    ...baseCipher,
+    overrides: {
+      t_indoor: 20,
+      t_coldest_5days_092: -21,
+      basementPlan: {
+        ...refPlanBase,
+        networks: refCalc.basement.thermalBalance.networks.map((n) =>
+          n.config.id === 'heating'
+            ? { ...n.config, contourMode: 'single' as const, t_supply: 95, t_return: 95 }
+            : { ...n.config }
+        ),
+      },
+    },
+  }).basement.thermalBalance;
+  assert.ok(
+    singleContour.t_p_calculated > refCalc.basement.thermalBalance.t_p_calculated,
+    'Одиночный контур СО с t=95°C на всю длину дает больше тепла, чем разделенный 95/70°C'
+  );
+});
+
+test('Окна: учет h_цок из подвала, интерполяция c_п по H/d (СН 2.01.05-2019) и сверка с 1212.pdf', () => {
+  // Данные 1212.pdf стр. 15: 9 этажей, h_цок = 1.0 м -> H = 30.7 м, d = 13.67 м -> H/d = 2.25
+  // c_н = 0.8, c_п = -0.5625, Δc = 1.3625; t_н = -21°C, t_в = 20°C, v_ср = 3.5 м/с, Тип B
+  const baseCipher = parseTaskCipher('Ж – Г27 – 9 – С1 – П3 – ПТП1 – У1 – О18');
+  const calc1212 = calculateCoursework({
+    ...baseCipher,
+    overrides: {
+      t_indoor: 20,
+      t_coldest_5days_092: -21,
+      wind_speed_winter: 3.5,
+      windowTerrainType: 'B',
+      basementPlan: {
+        floorArea: 345.85,
+        longSide: 25.3, // B = 13.67 м
+        cornerHeights: { tl: 1.0, tr: 1.0, br: 1.0, bl: 1.0 },
+      },
+    },
+  });
+
+  const win = calc1212.window;
+  assert.equal(win.h_plinth, 1.0);
+  assert.equal(win.H_building, 30.7);
+  assert.equal(win.buildingDepth, 13.67);
+  assert.ok(Math.abs(win.H_over_d - 2.25) <= 0.01, `H/d=${win.H_over_d}`);
+  assert.ok(Math.abs(win.c_p - -0.5625) <= 0.002, `c_п=${win.c_p}`);
+  assert.ok(Math.abs(win.delta_c - 1.3625) <= 0.002, `Δc=${win.delta_c}`);
+  assert.ok(Math.abs(win.floors[0].delta_p - 61.21) <= 0.6, `Δp_1=${win.floors[0].delta_p}`);
+  assert.ok(Math.abs(win.floors[0].R_v_required - 0.335) <= 0.005, `R_в.тр=${win.floors[0].R_v_required}`);
+  assert.ok(Math.abs(win.floors[0].R_v_max - 0.402) <= 0.005, `1.2·R_в.тр=${win.floors[0].R_v_max}`);
+
+  // Изменение высоты цоколя в подвале автоматически обновляет H и h_i окон!
+  const calcTallPlinth = calculateCoursework({
+    ...baseCipher,
+    overrides: {
+      basementPlan: {
+        cornerHeights: { tl: 1.8, tr: 1.8, br: 1.8, bl: 1.8 },
+      },
+    },
+  });
+  assert.equal(calcTallPlinth.window.h_plinth, 1.8);
+  assert.equal(calcTallPlinth.window.H_building, 31.5);
+  assert.equal(calcTallPlinth.window.floors[0].height, 3.3);
+});
+
+test('Выбор высоты 1-й зоны по стене (w₁ = 2,0 − h₁.ст): plinth 1.3м -> 0.7м, buried, none, custom', () => {
+  const baseCipher = parseTaskCipher('Ж – Г27 – 9 – С1 – П3 – ПТП1 – У1 – О1');
+
+  // 1. По высоте цоколя (h_цок = 1.3 м -> h1.ст = 1.30 м -> w1 = 0.70 м)
+  const plinthMode = calculateCoursework({
+    ...baseCipher,
+    overrides: {
+      basementPlan: {
+        floorArea: 336.4,
+        longSide: 25.3,
+        basementHeight: 1.8,
+        cornerHeights: { tl: 1.3, tr: 1.3, br: 1.3, bl: 1.3 },
+        zone1WallHeightMode: 'plinth',
+      },
+    },
+  }).basement.thermalBalance;
+  assert.equal(plinthMode.zone1WallHeight, 1.3);
+  assert.equal(plinthMode.zones[0].wallBandHeight, 1.3);
+  assert.equal(plinthMode.zones[0].floorStripWidth, 0.7);
+  assert.equal(plinthMode.zones[1].floorStripWidth, 2.0);
+  assert.equal(plinthMode.zones[2].floorStripWidth, 2.0);
+
+  // 2. Без начала на стене (h1.ст = 0 -> w1 = 2.0 м)
+  const noneMode = calculateCoursework({
+    ...baseCipher,
+    overrides: {
+      basementPlan: {
+        floorArea: 336.4,
+        longSide: 25.3,
+        basementHeight: 1.8,
+        cornerHeights: { tl: 1.3, tr: 1.3, br: 1.3, bl: 1.3 },
+        zone1WallHeightMode: 'none',
+      },
+    },
+  }).basement.thermalBalance;
+  assert.equal(noneMode.zone1WallHeight, 0);
+  assert.equal(noneMode.zones[0].floorStripWidth, 2.0);
+  assert.equal(noneMode.zones[0].area_wall, 0);
+
+  // 3. Вручную h1.ст = 1.3 м и h1.ст = 2.2 м (клип w1 = 0 м, зона 2 начинается с 0.2 м стены)
+  const custom13 = calculateCoursework({
+    ...baseCipher,
+    overrides: {
+      basementPlan: {
+        floorArea: 336.4,
+        longSide: 25.3,
+        basementHeight: 2.5,
+        zone1WallHeightMode: 'custom',
+        zone1WallHeightCustom: 1.3,
+      },
+    },
+  }).basement.thermalBalance;
+  assert.equal(custom13.zone1WallHeight, 1.3);
+  assert.equal(custom13.zones[0].floorStripWidth, 0.7);
+
+  const custom22 = calculateCoursework({
+    ...baseCipher,
+    overrides: {
+      basementPlan: {
+        floorArea: 336.4,
+        longSide: 25.3,
+        basementHeight: 2.5,
+        zone1WallHeightMode: 'custom',
+        zone1WallHeightCustom: 2.2,
+      },
+    },
+  }).basement.thermalBalance;
+  assert.equal(custom22.zones[0].wallBandHeight, 2.0);
+  assert.equal(custom22.zones[0].floorStripWidth, 0);
+  assert.equal(custom22.zones[1].wallBandHeight, 0.2);
+  assert.equal(custom22.zones[1].floorStripWidth, 1.8);
+});
+
+test('Внутренний диаметр сетей d_вн (r_вн = d_вн/2, r_нар = d_вн/2 + δ_из) и полное уравнение баланса для СП К.1 и Шибеко О', () => {
+  const baseCipher = parseTaskCipher('Ж – Г27 – 9 – С1 – П3 – ПТП1 – У1 – О1');
+
+  // Проверка радиусов r_вн и r_нар для эталонных сетей СО (Ø20+30), ГВС (Ø25+30), ТС (Ø80+60) по 0000.pdf
+  const calcSp = calculateCoursework({
+    ...baseCipher,
+    overrides: {
+      basementPlan: {
+        balanceMode: 'sp_k1',
+        networks: [
+          {
+            id: 'heating',
+            name: 'СО',
+            shortName: 'СО',
+            enabled: true,
+            contourMode: 'split',
+            totalLength: 89.2,
+            diameterMm: 20,
+            insulationThicknessMm: 30,
+            insulationLambda: 0.036,
+            t_supply: 95,
+            t_return: 70,
+          },
+          {
+            id: 'hotWater',
+            name: 'ГВС',
+            shortName: 'ГВС',
+            enabled: true,
+            contourMode: 'single',
+            totalLength: 57.5,
+            diameterMm: 25,
+            insulationThicknessMm: 30,
+            insulationLambda: 0.042,
+            t_supply: 55,
+            t_return: 55,
+          },
+          {
+            id: 'heatNetwork',
+            name: 'ТС',
+            shortName: 'ТС',
+            enabled: true,
+            contourMode: 'split',
+            totalLength: 91.4,
+            diameterMm: 80,
+            insulationThicknessMm: 60,
+            insulationLambda: 0.038,
+            t_supply: 105,
+            t_return: 70,
+          },
+        ],
+      },
+    },
+  });
+  const tbSp = calcSp.basement.thermalBalance;
+  const so = tbSp.networks.find((n) => n.config.id === 'heating')!;
+  const gvs = tbSp.networks.find((n) => n.config.id === 'hotWater')!;
+  const ts = tbSp.networks.find((n) => n.config.id === 'heatNetwork')!;
+  assert.equal(so.branches[0].d_inner_mm, 20);
+  assert.equal(so.branches[0].r_inner, 0.01);
+  assert.equal(so.branches[0].r_outer, 0.04);
+  assert.equal(gvs.branches[0].d_inner_mm, 25);
+  assert.equal(gvs.branches[0].r_inner, 0.0125);
+  assert.equal(gvs.branches[0].r_outer, 0.0425);
+  assert.equal(ts.branches[0].d_inner_mm, 80);
+  assert.equal(ts.branches[0].r_inner, 0.04);
+  assert.equal(ts.branches[0].r_outer, 0.1);
+
+  // Полное уравнение баланса в режиме СП 2.04.01 (Прил. К.1)
+  assert.ok(tbSp.balanceEquationSymbolic.includes('Fпол') && tbSp.balanceEquationSymbolic.includes('Rиз'));
+  assert.ok(tbSp.balanceLinearSubstituted.includes('tп') && tbSp.balanceLinearSubstituted.includes('='));
+  assert.ok(tbSp.balanceNumeratorSubstituted.length > 20);
+  assert.ok(tbSp.balanceDenominatorSubstituted.length > 20);
+  assert.ok(tbSp.balanceReducedEquation.includes('tп ='));
+
+  // Полное уравнение баланса в режиме Шибеко (Прил. О)
+  const calcSh = calculateCoursework({
+    ...baseCipher,
+    overrides: {
+      basementPlan: { balanceMode: 'shibeko_o' },
+    },
+  });
+  const tbSh = calcSh.basement.thermalBalance;
+  assert.equal(tbSh.balanceMode, 'shibeko_o');
+  assert.ok(tbSh.balanceEquationSymbolic.includes('Σ(qᵢ⁵'));
+  assert.ok(tbSh.balanceLinearSubstituted.includes('tп') && tbSh.balanceLinearSubstituted.includes('='));
+  assert.ok(tbSh.balanceReducedEquation.includes('tп ='));
+});
+
+test('Генерация 6 чертежей Шибеко (SVG) и экспорт Word (.docx) с разделением СП К.1 vs Шибеко О', async () => {
+  const baseCipher = parseTaskCipher('Ж – Г27 – 9 – С1 – П3 – ПТП1 – У1 – О1');
+  const calcSp = calculateCoursework({
+    ...baseCipher,
+    overrides: { basementPlan: { balanceMode: 'sp_k1' } },
+  });
+
+  // 1. Все 6 чертежей возвращают корректный SVG с подписями
+  const wallSvg = generateWallDrawingSvg(calcSp);
+  const roofSvg = generateRoofDrawingSvg(calcSp);
+  const slabSvg = generateBasementSlabDrawingSvg(calcSp);
+  const planSvg = generateBasementPlanZonesSvg(calcSp);
+  const winSvg = generateWindowDrawingSvg(calcSp);
+  const bldgSvg = generateBuildingAirflowDrawingSvg(calcSp);
+
+  for (const [label, svg] of [
+    ['wall', wallSvg],
+    ['roof', roofSvg],
+    ['slab', slabSvg],
+    ['plan', planSvg],
+    ['window', winSvg],
+    ['building', bldgSvg],
+  ] as const) {
+    assert.ok(svg.startsWith('<svg') && svg.endsWith('</svg>'), `${label} должен быть валидным SVG`);
+  }
+  assert.ok(wallSvg.includes(calcSp.wall.construction.id));
+  assert.ok(roofSvg.includes(calcSp.roof.construction.id) && roofSvg.includes('шаг'));
+  assert.ok(slabSvg.includes(calcSp.basement.construction.id));
+  assert.ok(planSvg.includes('h₁.ст') && planSvg.includes('w₁'));
+  assert.ok(winSvg.includes(calcSp.window.windowDef.id));
+  assert.ok(bldgSvg.includes('H ='));
+
+  // 2. Word (.docx) в режиме СП К.1 содержит таблицы СП К.1 + полное уравнение, и НЕ содержит Приложение О Шибеко
+  const docxSp = await buildCourseworkDocxBuffer(calcSp);
+  assert.ok(docxSp.byteLength > 10000);
+  const zipSp = await JSZip.loadAsync(docxSp);
+  const xmlSp = await zipSp.file('word/document.xml')!.async('string');
+  assert.ok(xmlSp.includes('СП 2.04.01-2020'), 'Word в режиме СП должен ссылаться на СП 2.04.01-2020');
+  assert.ok(xmlSp.includes('4 зонам'), 'Word в режиме СП должен содержать таблицу 4 зон пола');
+  assert.ok(xmlSp.includes('инженерных сетей'), 'Word в режиме СП должен содержать таблицу инженерных сетей');
+  assert.ok(xmlSp.includes('Полное уравнение теплового баланса'), 'Word должен содержать полное уравнение баланса');
+  assert.ok(!xmlSp.includes('Приложение О Шибеко'), 'Word в режиме СП НЕ должен содержать таблицу Приложения О Шибеко');
+
+  // 3. Word (.docx) в режиме Шибеко О содержит таблицу Приложения О Шибеко + полное уравнение
+  const calcSh = calculateCoursework({
+    ...baseCipher,
+    overrides: { basementPlan: { balanceMode: 'shibeko_o' } },
+  });
+  const docxSh = await buildCourseworkDocxBuffer(calcSh);
+  const zipSh = await JSZip.loadAsync(docxSh);
+  const xmlSh = await zipSh.file('word/document.xml')!.async('string');
+  assert.ok(xmlSh.includes('Приложение О Шибеко'), 'Word в режиме Шибеко должен содержать таблицу Приложения О');
+  assert.ok(xmlSh.includes('Полное уравнение теплового баланса'), 'Word в режиме Шибеко должен содержать полное уравнение баланса');
+});
+
+test('Высота здания H = h_цок + N·H_эт + (2,0 при наличии чердака) + 0,7 и влияние на h_i, H/d, c_п и SVG', () => {
+  const baseCipher = parseTaskCipher('Ж – Г27 – 9 – С1 – П3 – ПТП1 – У1 – О18');
+
+  // 1. С чердаком (по умолчанию): h_цок = 1.0, N = 9, H_эт = 3.0 -> 1.0 + 27.0 + 2.0 + 0.7 = 30.7 м
+  const withAttic = calculateCoursework({
+    ...baseCipher,
+    overrides: {
+      basementPlan: { cornerHeights: { tl: 1.0, tr: 1.0, br: 1.0, bl: 1.0 } },
+    },
+  });
+  assert.equal(withAttic.window.hasAttic, true);
+  assert.equal(withAttic.window.atticHeight, 2.0);
+  assert.equal(withAttic.window.shaftHeight, 0.7);
+  assert.equal(withAttic.window.H_building, 30.7);
+  assert.equal(withAttic.window.floors[0].height, 2.5);
+  assert.equal(withAttic.window.floors[1].height, 5.5);
+
+  // 2. Без чердака (hasAttic: false): H уменьшается ровно на 2.0 м -> 28.7 м
+  const withoutAttic = calculateCoursework({
+    ...baseCipher,
+    overrides: {
+      basementPlan: { cornerHeights: { tl: 1.0, tr: 1.0, br: 1.0, bl: 1.0 } },
+      windowOverride: { hasAttic: false },
+    },
+  });
+  assert.equal(withoutAttic.window.hasAttic, false);
+  assert.equal(withoutAttic.window.atticHeight, 0);
+  assert.equal(withoutAttic.window.shaftHeight, 0.7);
+  assert.equal(withoutAttic.window.H_building, 28.7);
+  assert.ok(
+    withoutAttic.window.floors[0].delta_p < withAttic.window.floors[0].delta_p,
+    'Без чердака высота H меньше -> разность давлений Δp₁ ниже'
+  );
+  const svgNoAttic = generateBuildingAirflowDrawingSvg(withoutAttic);
+  assert.ok(svgNoAttic.includes('Без чердака (0 м)'), 'Рис. 5.2 должен отражать отсутствие чердака');
+  assert.ok(!svgNoAttic.includes('Чердак 2,0 м'), 'Рис. 5.2 не должен рисовать подпись Чердак 2,0 м при hasAttic=false');
+
+  // 3. Пользовательская высота этажа H_эт = 3.3 м, h_цок = 1.2 м, без чердака: 1.2 + 9*3.3 + 0.7 = 31.6 м
+  const customFloorH = calculateCoursework({
+    ...baseCipher,
+    overrides: {
+      basementPlan: { cornerHeights: { tl: 1.2, tr: 1.2, br: 1.2, bl: 1.2 } },
+      windowOverride: { floorHeight: 3.3, hasAttic: false },
+    },
+  });
+  assert.equal(customFloorH.window.floorHeight, 3.3);
+  assert.equal(customFloorH.window.H_building, 31.6);
+  assert.equal(customFloorH.window.floors[0].height, 2.85); // 1.2 + 3.3/2
+  assert.equal(customFloorH.window.floors[1].height, 6.15); // 1.2 + 1.65 + 3.3
+});
+
+test('Обновленный Excel (.xlsx): живые формулы подвала СП 2.04.01 (Прил. К.1), высота H с чердаком и H_эт, H/d->c_п и синхронизация В_отчет/Формулы_расчета', async () => {
+  const baseCipher = parseTaskCipher('Ж – Г27 – 9 – С1 – П3 – ПТП1 – У1 – О18');
+  const calcSp = calculateCoursework({
+    ...baseCipher,
+    overrides: {
+      basementPlan: {
+        balanceMode: 'sp_k1',
+        floorArea: 336.4,
+        longSide: 25.3,
+        basementHeight: 1.8,
+        cornerHeights: { tl: 1.3, tr: 1.3, br: 1.3, bl: 1.3 },
+        zone1WallHeightMode: 'custom',
+        zone1WallHeightCustom: 1.3,
+        R_plinth: 2.5,
+      },
+      windowOverride: {
+        floorHeight: 3.2,
+        hasAttic: false,
+      },
+    },
+  });
+
+  const wbSp = await buildCourseworkWorkbook(calcSp);
+
+  // 1. Ввод_и_Итоги!F7 ссылается на Окна_Расчет!$F$15
+  const wsInput = wbSp.getWorksheet('Ввод_и_Итоги')!;
+  const f7Formula = (wsInput.getCell('F7').value as { formula?: string })?.formula ?? '';
+  assert.equal(f7Formula, "'Окна_Расчет'!$F$15");
+
+  // 2. Окна_Расчет: живая формула H = h_цок + N*H_эт + IF(чердак="Да",2,0) + 0.7 и аэродинамика c_п по H/d
+  const wsWin = wbSp.getWorksheet('Окна_Расчет')!;
+  const hFormula = (wsWin.getCell('F15').value as { formula?: string })?.formula ?? '';
+  assert.ok(hFormula.includes('$E$26') && hFormula.includes('$G$26') && hFormula.includes('IF($I$26="Да",2,0)') && hFormula.includes('$K$26'), `Неверная формула H: ${hFormula}`);
+  assert.equal(wsWin.getCell('G26').value, 3.2);
+  assert.equal(wsWin.getCell('I26').value, 'Нет');
+  assert.equal(wsWin.getCell('K26').value, 0.7);
+  const cpFormula = (wsWin.getCell('C28').value as { formula?: string })?.formula ?? '';
+  assert.ok(cpFormula.includes('G27<=0.25') && cpFormula.includes('G27<5'), `Нет интерполяции c_п по H/d: ${cpFormula}`);
+  const h1Formula = (wsWin.getCell('C49').value as { formula?: string })?.formula ?? '';
+  assert.ok(h1Formula.includes('$E$26+$G$26/2+$G$26'), `h_i должна учитывать h_цок и H_эт: ${h1Formula}`);
+  const dcFormula = (wsWin.getCell('G49').value as { formula?: string })?.formula ?? '';
+  assert.ok(dcFormula.includes('$E$28'), `c_н - c_п в Табл. 6.3 должна ссылаться на $E$28: ${dcFormula}`);
+
+  // 3. Подполье_ПТП: секция СП 2.04.01 (Прил. К.1), живой баланс в C18 и τ_в^НС в C23
+  const wsBase = wbSp.getWorksheet('Подполье_ПТП')!;
+  const tpFormula = (wsBase.getCell('C18').value as { formula?: string })?.formula ?? '';
+  assert.ok(tpFormula.startsWith('IF('), `Подполье_ПТП!C18 должна быть живой формулой из баланса: ${tpFormula}`);
+  const tauPlinthFormula = (wsBase.getCell('C23').value as { formula?: string })?.formula ?? '';
+  assert.ok(/^C\d+$/.test(tauPlinthFormula), `Подполье_ПТП!C23 должна ссылаться на τ_в^НС: ${tauPlinthFormula}`);
+
+  const baseFormulas: string[] = [];
+  const baseTexts: string[] = [];
+  wsBase.eachRow((row) => {
+    row.eachCell((cell) => {
+      const v = cell.value as { formula?: string } | string | number | null;
+      if (v && typeof v === 'object' && 'formula' in v && v.formula) baseFormulas.push(v.formula);
+      if (typeof v === 'string') baseTexts.push(v);
+    });
+  });
+  assert.ok(baseTexts.some((t) => t.includes('СП 2.04.01 (Прил. К.1)')));
+  assert.ok(baseTexts.some((t) => t.includes('d_вн, мм')));
+  assert.ok(baseFormulas.some((f) => f.includes('2*PI()') && f.includes('/2+F')), 'Должна быть формула цилиндрических труб с d_вн/2 + δ_из');
+  assert.ok(baseFormulas.some((f) => f.includes('0.28*')), 'Должна быть формула вентиляционной проводимости G_вент');
+
+  // 4. В_отчет: в режиме sp_k1 содержит таблицы 4 зон и сетей СО/ГВС/ТС, и НЕ содержит Прил. О Шибеко
+  const wsRepSp = wbSp.getWorksheet('В_отчет')!;
+  const repSpTexts: string[] = [];
+  wsRepSp.eachRow((row) => {
+    row.eachCell((cell) => {
+      if (typeof cell.value === 'string') repSpTexts.push(cell.value);
+    });
+  });
+  assert.ok(repSpTexts.some((t) => t.includes('по 4 зонам')), 'В_отчет (СП К.1) должен включать таблицу 4 зон пола');
+  assert.ok(repSpTexts.some((t) => t.includes('СО, ГВС, ТС')), 'В_отчет (СП К.1) должен включать таблицу сетей СО/ГВС/ТС');
+  assert.ok(!repSpTexts.some((t) => t.includes('Приложение О Шибеко')), 'В_отчет (СП К.1) НЕ должен включать Прил. О Шибеко');
+
+  // 5. Формулы_расчета: содержит новую формулу (1.1) и полный баланс (4.3)
+  const wsFormSp = wbSp.getWorksheet('Формулы_расчета')!;
+  const formSpTexts: string[] = [];
+  wsFormSp.eachRow((row) => {
+    row.eachCell((cell) => {
+      if (typeof cell.value === 'string') formSpTexts.push(cell.value);
+    });
+  });
+  assert.ok(formSpTexts.some((t) => t.includes('H = h_цок + N · H_эт + (2,0 при наличии чердака) + 0,7')));
+  assert.ok(formSpTexts.some((t) => t.includes('τ_в^НС') && t.includes('τ_в^НСП')));
+
+  // 6. Запрещенные функции TEXT() / XLOOKUP / ошибки формул отсутствуют на ВСЕХ 18 листах
+  wbSp.worksheets.forEach((ws) => {
+    ws.eachRow((row) => {
+      row.eachCell((cell) => {
+        const v = cell.value as { formula?: string } | null;
+        if (v && typeof v === 'object' && 'formula' in v && v.formula) {
+          assert.ok(!/\bTEXT\s*\(/i.test(v.formula), `Найдена TEXT() на листе ${ws.name}: ${v.formula}`);
+          assert.ok(!/\bXLOOKUP\s*\(/i.test(v.formula), `Найдена XLOOKUP() на листе ${ws.name}: ${v.formula}`);
+          assert.ok(!/#REF!|#VALUE!|#NAME\?/.test(v.formula), `Найдена ошибка на листе ${ws.name}: ${v.formula}`);
+        }
+      });
+    });
+  });
+
+  // 7. В_отчет в режиме shibeko_o переключается на Приложение О Шибеко
+  const calcSh = calculateCoursework({
+    ...baseCipher,
+    overrides: { basementPlan: { balanceMode: 'shibeko_o' } },
+  });
+  const wbSh = await buildCourseworkWorkbook(calcSh);
+  const wsRepSh = wbSh.getWorksheet('В_отчет')!;
+  const repShTexts: string[] = [];
+  wsRepSh.eachRow((row) => {
+    row.eachCell((cell) => {
+      if (typeof cell.value === 'string') repShTexts.push(cell.value);
+    });
+  });
+  assert.ok(repShTexts.some((t) => t.includes('Приложение О Шибеко')), 'В_отчет (Шибеко О) должен включать Прил. О');
+  assert.ok(!repShTexts.some((t) => t.includes('по 4 зонам')), 'В_отчет (Шибеко О) НЕ должен включать таблицу 4 зон');
+});
+
+test('Word (.docx): все расчетные формулы формируются через нативные Уравнения OMML (<m:oMath>)', async () => {
+  const baseCipher = parseTaskCipher('Ж – Г27 – 9 – С1 – П3 – ПТП1 – У1 – О1');
+  const calc = calculateCoursework({
+    ...baseCipher,
+    overrides: {
+      alpha_n_basement: 9.5,
+      basementPlan: {
+        balanceMode: 'sp_k1',
+        dimensionInputMode: 'two_sides',
+        longSide: 24,
+        shortSide: 14,
+        airExchangeRate: 0.75,
+      },
+    },
+  });
+
+  const buf = await buildCourseworkDocxBuffer(calc);
+  const zip = await JSZip.loadAsync(buf);
+  const docXml = await zip.file('word/document.xml')!.async('string');
+
+  const oMathMatches = docXml.match(/<m:oMath>/g) ?? [];
+  assert.ok(
+    oMathMatches.length >= 20,
+    `Ожидалось >= 20 нативных уравнений <m:oMath> в Word, получено ${oMathMatches.length}`
+  );
+  assert.ok(docXml.includes('<m:f>'), 'В уравнениях Word должны присутствовать дроби <m:f>');
+  assert.ok(docXml.includes('<m:sSub>'), 'В уравнениях Word должны присутствовать нижние индексы <m:sSub>');
+  assert.ok(docXml.includes('<m:sSup>'), 'В уравнениях Word должны присутствовать верхние индексы <m:sSup>');
+  assert.ok(docXml.includes('<m:sSubSup>'), 'В уравнениях Word должны присутствовать двойные индексы <m:sSubSup> (R_0^пуст, τ_в^НС, v_ср²)');
+  assert.ok(docXml.includes('<m:nary>'), 'В уравнениях Word должны присутствовать суммы с пределами <m:nary> (Σ_{i=1}^x)');
+  assert.ok(docXml.includes('<m:d>'), 'В уравнениях Word должны присутствовать математические скобки <m:d>');
+  assert.ok(docXml.includes('9,5'), 'Уравнения Word должны отражать пользовательское α_н.п = 9,5');
+  assert.ok(docXml.includes('336,0'), 'Уравнения Word должны отражать площадь F_пол = 24 · 14 = 336,0 м²');
+  assert.ok(!docXml.includes('<w:t xml:space="preserve">Δp_i ='), 'Формула Δp_i не должна быть обычным текстом');
+  assert.ok(!docXml.includes('<w:t>Δp_i ='), 'Формула Δp_i не должна быть обычным текстом');
+});
+
+test('Подвал: задание двумя сторонами (L × B), свой воздухообмен n_а и свой α_н.п (движок + Excel)', async () => {
+  const baseCipher = parseTaskCipher('Ж – Г27 – 9 – С1 – П3 – ПТП1 – У1 – О1');
+
+  const calcTwoSides = calculateCoursework({
+    ...baseCipher,
+    overrides: {
+      alpha_n_basement: 9.5,
+      basementPlan: {
+        balanceMode: 'sp_k1',
+        dimensionInputMode: 'two_sides',
+        longSide: 20,
+        shortSide: 15,
+        basementHeight: 2.0,
+        airExchangeRate: 1.2,
+      },
+    },
+  });
+
+  assert.equal(calcTwoSides.basement.thermalBalance.dimensionInputMode, 'two_sides');
+  assert.equal(calcTwoSides.basement.thermalBalance.longSide, 20);
+  assert.equal(calcTwoSides.basement.thermalBalance.shortSide, 15);
+  assert.equal(calcTwoSides.basement.thermalBalance.floorArea, 300);
+  assert.equal(calcTwoSides.basement.thermalBalance.volume, 600);
+  assert.equal(calcTwoSides.basement.thermalBalance.airExchangeRate, 1.2);
+  assert.equal(calcTwoSides.basement.alpha_n, 9.5);
+
+  const calcLowAir = calculateCoursework({
+    ...baseCipher,
+    overrides: {
+      alpha_n_basement: 9.5,
+      basementPlan: {
+        balanceMode: 'sp_k1',
+        dimensionInputMode: 'two_sides',
+        longSide: 20,
+        shortSide: 15,
+        basementHeight: 2.0,
+        airExchangeRate: 0.5,
+      },
+    },
+  });
+  assert.ok(
+    Math.abs(calcTwoSides.basement.thermalBalance.G_vent / calcLowAir.basement.thermalBalance.G_vent - 1.2 / 0.5) < 0.01,
+    'G_вент должен линейно зависеть от n_а'
+  );
+  assert.ok(
+    calcTwoSides.basement.crawlSpaceTemp_t_p < calcLowAir.basement.crawlSpaceTemp_t_p,
+    'Повышение воздухообмена n_а должно снижать температуру воздуха в подвале t_п'
+  );
+
+  const calcHighAlpha = calculateCoursework({
+    ...baseCipher,
+    overrides: {
+      alpha_n_basement: 17,
+      basementPlan: {
+        balanceMode: 'sp_k1',
+        dimensionInputMode: 'two_sides',
+        longSide: 20,
+        shortSide: 15,
+        basementHeight: 2.0,
+        airExchangeRate: 1.2,
+      },
+    },
+  });
+  assert.equal(calcHighAlpha.basement.alpha_n, 17);
+  assert.ok(
+    calcTwoSides.basement.R_without_insulation > calcHighAlpha.basement.R_without_insulation,
+    'Меньший α_н.п (9.5) дает большее 1/α_н.п и большее R_без_утепл, чем α_н.п = 17'
+  );
+
+  const wb = await buildCourseworkWorkbook(calcTwoSides);
+  const wsBase = wb.getWorksheet('Подполье_ПТП')!;
+  assert.equal(wsBase.getCell('F16').value, 9.5);
+  assert.equal(wsBase.getCell('F14').value, 8.7);
+  const c16Formula = (wsBase.getCell('C16').value as { formula?: string })?.formula ?? '';
+  assert.ok(c16Formula.includes('$F$16') && c16Formula.includes('$F$14'), `C16 должна ссылаться на $F$14 и $F$16: ${c16Formula}`);
+
+  let foundTwoSidesFormula = false;
+  let foundShortSideInput = false;
+  wsBase.eachRow((row) => {
+    const fVal = row.getCell(6).value as { formula?: string } | number | null;
+    const cVal = row.getCell(3).value;
+    if (fVal && typeof fVal === 'object' && 'formula' in fVal && fVal.formula?.startsWith('ROUND(I') && fVal.formula.includes('*C')) {
+      foundTwoSidesFormula = true;
+    }
+    if (cVal === 15) {
+      foundShortSideInput = true;
+    }
+  });
+  assert.ok(foundTwoSidesFormula, 'В режиме two_sides в Excel F_пол должна быть живой формулой L * B');
+  assert.ok(foundShortSideInput, 'В режиме two_sides в Excel сторона B = 15 должна быть редактируемым вводом');
+});
+
 
 
 
