@@ -19,6 +19,7 @@ import { ProjectsModal } from './components/ProjectsModal';
 import { ExcelPasswordModal, ExportPasswordTarget } from './components/ExcelPasswordModal';
 import { CalculationOverridesEditor } from './components/CalculationOverridesEditor';
 import { MaterialsCatalogModal } from './components/MaterialsCatalogModal';
+import { InstructionModal } from './components/InstructionModal';
 import { NormativeWarningBanner } from './components/NormativeWarningBanner';
 import { DecodedCipher, PDF_REFERENCE_CIPHER } from './logic/decodeCipher';
 import { calculateCoursework } from './logic/calculations';
@@ -34,6 +35,14 @@ export default function App() {
   const [passwordModalTarget, setPasswordModalTarget] = useState<ExportPasswordTarget | null>(null);
   const [isMaterialsCatalogOpen, setIsMaterialsCatalogOpen] = useState<boolean>(false);
   const [isOverridesEditorOpen, setIsOverridesEditorOpen] = useState<boolean>(false);
+  const [isInstructionModalOpen, setIsInstructionModalOpen] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('hide_instructions_on_startup') !== 'true';
+    } catch {
+      return true;
+    }
+  });
+  const [autoCadTarget, setAutoCadTarget] = useState<'wall' | 'roof_void' | 'basement'>('wall');
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   const hasOverrides = Boolean(
@@ -157,6 +166,7 @@ export default function App() {
         onExportWord={handleExportWord}
         onExportPdf={handleExportPdf}
         onPrint={handlePrint}
+        onOpenInstructions={() => setIsInstructionModalOpen(true)}
       />
 
       {/* Уведомления Toast */}
@@ -199,7 +209,10 @@ export default function App() {
           <MoistureChart
             calc={calculation}
             onOpenOverridesEditor={() => setIsOverridesEditorOpen(true)}
-            onOpenAutoCad={() => setActiveTab('autocad')}
+            onOpenAutoCad={(t) => {
+              if (t) setAutoCadTarget(t);
+              setActiveTab('autocad');
+            }}
           />
         )}
 
@@ -219,6 +232,11 @@ export default function App() {
             cipher={cipher}
             onChangeCipher={setCipher}
             onOpenOverridesEditor={() => setIsOverridesEditorOpen(true)}
+            onViewMoistureChart={() => setActiveTab('moisture')}
+            onOpenAutoCad={() => {
+              setAutoCadTarget('basement');
+              setActiveTab('autocad');
+            }}
           />
         )}
 
@@ -235,6 +253,8 @@ export default function App() {
           <AutoCadCalculator
             calc={calculation}
             onExportExcel={handleExportExcel}
+            initialTarget={autoCadTarget}
+            onTargetChange={setAutoCadTarget}
           />
         )}
 
@@ -297,6 +317,14 @@ export default function App() {
           setCipher(updated);
           showToast('Расчетные параметры и толщины обновлены!');
         }}
+      />
+
+      {/* Модальное окно руководства пользователя (открывается при запуске и из бокового меню) */}
+      <InstructionModal
+        isOpen={isInstructionModalOpen}
+        onClose={() => setIsInstructionModalOpen(false)}
+        onNavigateTab={setActiveTab}
+        onOpenOverrides={() => setIsOverridesEditorOpen(true)}
       />
     </div>
   );

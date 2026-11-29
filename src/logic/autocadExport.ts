@@ -77,17 +77,27 @@ export function formatAutoCadCoord(xMm: number, yMm: number): string {
   return `${formatAutoCadNumber(xMm, 2)},${formatAutoCadNumber(yMm, 2)}`;
 }
 
+export const DEFAULT_PTP_AUTOCAD_SETTINGS: Required<AutoCadScaleSettings> = {
+  frameHeightMm: 500,
+  tMin: 0,
+  tMax: 22,
+  eMin: 400,
+  eMax: 2500,
+  tTickStepDeg: 1,
+  eTickStepPa: 100,
+};
+
 /**
- * Извлекает точки конструкции (от внутренней поверхности τ_в до наружной поверхности τ_н,
+ * Извлекает точки конструкции (от внутренней поверхности τ_в до наружной поверхности τ_н / потолка подполья,
  * без точек внутреннего/наружного воздуха) из CrossSectionTemperaturePoint[].
  */
 export function extractSurfaceProfilePoints(
   profile: CrossSectionTemperaturePoint[]
 ): AutoCadInputPoint[] {
-  // Исключаем индекс 0 (внутренний воздух tв) и последний элемент (наружный воздух tн)
-  const inner = profile.filter((pt, idx) => {
-    if (idx === 0 && pt.planeName.toLowerCase().includes('внутренний воздух')) return false;
-    if (idx === profile.length - 1 && pt.planeName.toLowerCase().includes('наружный воздух')) return false;
+  // Исключаем индекс 0 (внутренний воздух tв) и последний элемент (наружный воздух tн или воздух подполья tп)
+  const inner = profile.filter((pt, idx, arr) => {
+    if (idx === 0 && (pt.planeName.toLowerCase().includes('внутренний') || pt.planeName.toLowerCase().includes('воздух'))) return false;
+    if (idx === arr.length - 1 && (pt.planeName.toLowerCase().includes('наружный') || pt.planeName.toLowerCase().includes('воздух') || pt.planeName.toLowerCase().includes('подпол'))) return false;
     return true;
   });
 

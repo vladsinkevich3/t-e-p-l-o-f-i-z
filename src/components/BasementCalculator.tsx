@@ -41,6 +41,8 @@ interface BasementCalculatorProps {
   cipher?: DecodedCipher;
   onChangeCipher?: (newCipher: DecodedCipher) => void;
   onOpenOverridesEditor?: () => void;
+  onViewMoistureChart?: () => void;
+  onOpenAutoCad?: () => void;
 }
 
 const STANDARD_TEMPS_C = [50, 60, 70, 80, 90, 95, 100, 105];
@@ -50,6 +52,8 @@ export const BasementCalculator: React.FC<BasementCalculatorProps> = ({
   cipher,
   onChangeCipher,
   onOpenOverridesEditor,
+  onViewMoistureChart,
+  onOpenAutoCad,
 }) => {
   const { basement, internalConditions, climate } = calc;
   const tb = basement.thermalBalance;
@@ -278,24 +282,49 @@ export const BasementCalculator: React.FC<BasementCalculatorProps> = ({
             </p>
           </div>
 
-          <div
-            className={`px-4 py-2 rounded-xl text-xs font-semibold flex items-center space-x-2 border ${
-              basement.isCompliant
-                ? 'bg-emerald-950/60 text-emerald-300 border-emerald-800/60'
-                : 'bg-rose-950/60 text-rose-300 border-rose-800/60'
-            }`}
-          >
-            {basement.isCompliant ? (
-              <>
-                <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-                <span>Условия теплового режима техподполья ВЫПОЛНЕНЫ</span>
-              </>
-            ) : (
-              <>
-                <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0" />
-                <span>Нарушены требования теплозащиты техподполья</span>
-              </>
+          <div className="flex flex-wrap items-center gap-2">
+            {onViewMoistureChart && (
+              <button
+                type="button"
+                onClick={onViewMoistureChart}
+                className="px-3 py-1.5 rounded-xl text-xs font-medium bg-blue-600/20 hover:bg-blue-600/30 text-blue-300 border border-blue-500/30 transition flex items-center space-x-1.5 cursor-pointer shadow-sm"
+                title="Посмотреть распределение t, E, e и конденсацию по методу Фокина"
+              >
+                <Droplets className="w-3.5 h-3.5" />
+                <span>График влажности (Фокин)</span>
+              </button>
             )}
+            {onOpenAutoCad && (
+              <button
+                type="button"
+                onClick={onOpenAutoCad}
+                className="px-3 py-1.5 rounded-xl text-xs font-medium bg-cyan-600/20 hover:bg-cyan-600/30 text-cyan-300 border border-cyan-500/30 transition flex items-center space-x-1.5 cursor-pointer shadow-sm"
+                title="Открыть калькулятор координат X,Y для построения перекрытия ПТП в AutoCAD"
+              >
+                <Calculator className="w-3.5 h-3.5" />
+                <span>AutoCAD (ПТП)</span>
+              </button>
+            )}
+
+            <div
+              className={`px-4 py-2 rounded-xl text-xs font-semibold flex items-center space-x-2 border ${
+                basement.isCompliant
+                  ? 'bg-emerald-950/60 text-emerald-300 border-emerald-800/60'
+                  : 'bg-rose-950/60 text-rose-300 border-rose-800/60'
+              }`}
+            >
+              {basement.isCompliant ? (
+                <>
+                  <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                  <span>Условия теплового режима техподполья ВЫПОЛНЕНЫ</span>
+                </>
+              ) : (
+                <>
+                  <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0" />
+                  <span>Нарушены требования теплозащиты техподполья</span>
+                </>
+              )}
+            </div>
           </div>
         </div>
 

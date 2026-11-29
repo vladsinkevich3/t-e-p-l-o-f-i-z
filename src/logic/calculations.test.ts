@@ -38,6 +38,7 @@ import { PRESET_PROJECTS } from '../db/projectsDb';
 import {
   buildAutoCadCoordinates,
   extractSurfaceProfilePoints,
+  DEFAULT_PTP_AUTOCAD_SETTINGS,
 } from './autocadExport';
 
 test('Парсер шифра корректно извлекает компоненты из строки', () => {
@@ -702,9 +703,9 @@ test('Динамический расчет Eв(tв) по температуре
   assert.ok(vbNames.some((n) => n.includes('ilmax tezer V')), 'В Справ_Пароизоляция должна быть ilmax tezer V');
 
   const acWs = wb.getWorksheet('AutoCAD_Графики')!;
-  assert.ok(String(acWs.getCell('A38').value).includes('ПОШАГОВАЯ ИНСТРУКЦИЯ'));
-  assert.ok(String(acWs.getCell('A39').value).includes('Шаг 1'));
-  assert.ok(String(acWs.getCell('A44').value).includes('Шаг 6'));
+  assert.ok(String(acWs.getCell('A55').value).includes('ПОШАГОВАЯ ИНСТРУКЦИЯ'));
+  assert.ok(String(acWs.getCell('A56').value).includes('Шаг 1'));
+  assert.ok(String(acWs.getCell('A61').value).includes('Шаг 6'));
 });
 
 test('Редактирование параметров любой выбранной пароизоляции (стена, покрытие, подполье) немедленно пересчитывает Rп и корректно экспортируется в Excel', async () => {
@@ -1956,6 +1957,106 @@ test('Расчет R_min.пер перекрытия над техподполь
   const docXml = await zip.file('word/document.xml')!.async('string');
   assert.ok(docXml.includes('R_min.пер'), 'В документе Word должна присутствовать формула R_min.пер');
   assert.ok(docXml.includes('2.4') || docXml.includes('2,4'), 'В документе Word должно фигурировать значение 2,4');
+});
+
+test('AutoCAD и Excel: полная интеграция ПТП (калькулятор полилиний, Блок 3 на листе AutoCAD_Графики, Раздел 4 на Подполье_ПТП, 6 графиков Шибеко)', async () => {
+  const calc = calculateCoursework(parseTaskCipher('С8-П12-ПТП4-О5-18-Д-Гродно'));
+
+  // 1. Извлечение точек сечения ПТП для AutoCAD (от поверхности пола τ_в до потолка τ_н, без воздуха)
+  const ptpPts = extractSurfaceProfilePoints(calc.basement.crossSectionProfile);
+  assert.ok(ptpPts.length >= 5, `Ожидалось >= 5 точек для ПТП, получено ${ptpPts.length}`);
+  assert.equal(ptpPts[0].xMm, 0, 'Первая точка поверхности пола должна иметь x = 0');
+  assert.ok(ptpPts[0].planeName.includes('Поверхность пола') || ptpPts[0].planeName.includes('τв'), 'Первая точка должна быть поверхностью пола');
+  assert.ok(
+    ptpPts[ptpPts.length - 1].planeName.includes('Потолок') || ptpPts[ptpPts.length - 1].planeName.includes('плита'),
+    'Последняя точка должна быть потолком подполья'
+  );
+  // Ни одна точка не должна содержать воздух
+  assert.ok(!ptpPts.some((p) => p.planeName.toLowerCase().includes('воздух')), 'В извлеченных точках не должно быть воздуха');
+
+  // 2. Расчет координат для AutoCAD с настройками ПТП
+  const autoCadData = buildAutoCadCoordinates(ptpPts, DEFAULT_PTP_AUTOCAD_SETTINGS);
+  assert.equal(autoCadData.settings.frameHeightMm, 500);
+  assert.equal(autoCadData.settings.tMin, 0);
+  assert.equal(autoCadData.settings.tMax, 22);
+  assert.equal(autoCadData.rows.length, ptpPts.length);
+  assert.ok(autoCadData.tPolylineCoords.length > 0, 'tPolylineCoords не должна быть пустой');
+  assert.ok(autoCadData.eSatPolylineCoords.length > 0, 'eSatPolylineCoords не должна быть пустой');
+  assert.ok(autoCadData.ePartPolylineCoords.length > 0, 'ePartPolylineCoords не должна быть пустой');
+  assert.ok(autoCadData.tPolylineCoords.includes(','), 'Координаты t должны содержать запятую между X и Y');
+
+  // 3. Формирование книги Excel с проверкой листов Подполье_ПТП и AutoCAD_Графики
+  const wb = await buildCourseworkWorkbook(calc);
+  const wsPtp = wb.getWorksheet('Подполье_ПТП')!;
+  const wsAutoCad = wb.getWorksheet('AutoCAD_Графики')!;
+  const wsCharts = wb.getWorksheet('Графики_Шибеко')!;
+
+  // 3.1. Лист Подполье_ПТП: наличие Раздела 4 (влажностный режим, таблица распределения)
+  let foundPtpMoistHeader = false;
+  wsPtp.eachRow((row) => {
+    const val = String(row.getCell(1).value || '');
+    if (val.includes('ВЛАЖНОСТНЫЙ РЕЖИМ ПЕРЕКРЫТИЯ ПТП')) {
+      foundPtpMoistHeader = true;
+    }
+  });
+  assert.ok(foundPtpMoistHeader, 'На листе Подполье_ПТП должен присутствовать Раздел 4 влажностного режима ПТП');
+
+  // 3.2. Лист AutoCAD_Графики: наличие Блока 3 (ПТП)
+  let foundAutoCadPtpBlock = false;
+  wsAutoCad.eachRow((row) => {
+    const val = String(row.getCell(1).value || '');
+    if (val.includes('ПЕРЕКРЫТИЕ НАД ТЕХНИЧЕСКИМ ПОДПОЛЬЕМ (ПТП)')) {
+      foundAutoCadPtpBlock = true;
+    }
+  });
+  assert.ok(foundAutoCadPtpBlock, 'На листе AutoCAD_Графики должен присутствовать Блок 3 для перекрытия ПТП');
+
+  // Проверяем формулы SUBSTITUTE(ROUND(...)) для ПТП в строках 44..53
+  const row44 = wsAutoCad.getRow(44);
+  const coordTFormula = String((row44.getCell('E').value as any)?.formula || '');
+  assert.ok(
+    coordTFormula.includes('SUBSTITUTE') && coordTFormula.includes('ROUND'),
+    'Ячейка E44 листа AutoCAD_Графики должна содержать формулу SUBSTITUTE(ROUND(...)) для координаты t'
+  );
+
+  // 3.3. Лист Графики_Шибеко: наличие данных для ПТП
+  let foundChartsPtpHeader = false;
+  wsCharts.eachRow((row) => {
+    const val = String(row.getCell(1).value || '');
+    if (val.includes('ПЕРЕКРЫТИЯ НАД ТЕХПОДПОЛЬЕМ (ПТП)')) {
+      foundChartsPtpHeader = true;
+    }
+  });
+  assert.ok(foundChartsPtpHeader, 'На листе Графики_Шибеко должна присутствовать таблица данных для ПТП');
+
+  // 4. Проверка нативных диаграмм в .xlsx: теперь 6 диаграмм (стена x2, кровля x2, ПТП x2)
+  const xlsxBuf = await buildCourseworkXlsxBuffer(calc);
+  const zip = await JSZip.loadAsync(xlsxBuf);
+  for (let i = 1; i <= 6; i++) {
+    const chartFile = zip.file(`xl/charts/chart${i}.xml`);
+    assert.ok(chartFile, `Должен присутствовать нативный график xl/charts/chart${i}.xml`);
+    const chartXml = await chartFile!.async('string');
+    assert.ok(chartXml.includes('<c:scatterChart>'), `chart${i}.xml должен быть точечной диаграммой (scatterChart)`);
+    assert.ok(chartXml.includes("'Графики_Шибеко'!"), `chart${i}.xml должен ссылаться на лист Графики_Шибеко`);
+  }
+  const chart5Xml = await zip.file('xl/charts/chart5.xml')!.async('string');
+  assert.ok(chart5Xml.includes('Перекрытие над техподпольем'), 'chart5.xml должен содержать заголовок перекрытия над техподпольем');
+  const chart6Xml = await zip.file('xl/charts/chart6.xml')!.async('string');
+  assert.ok(chart6Xml.includes('Перекрытие над техподпольем'), 'chart6.xml должен содержать заголовок перекрытия над техподпольем в масштабе Rп');
+});
+
+test('Инструкция пользователя (руководство при запуске и в боковом меню): проверка паролей, разделов и настроек', async () => {
+  // Проверяем актуальность паролей, указанных в руководстве пользователя:
+  // Excel: V123654, Word: 1111304
+  const excelAuthValid = await verifyExcelPassword('V123654');
+  const excelAuthWrong = await verifyExcelPassword('wrong-pass');
+  assert.equal(excelAuthValid, true, 'Пароль к Excel должен быть V123654');
+  assert.equal(excelAuthWrong, false, 'Неверный пароль к Excel должен быть отклонен');
+
+  const wordAuthValid = await verifyWordPassword('1111304');
+  const wordAuthWrong = await verifyWordPassword('0000000');
+  assert.equal(wordAuthValid, true, 'Пароль к Word должен быть 1111304');
+  assert.equal(wordAuthWrong, false, 'Неверный пароль к Word должен быть отклонен');
 });
 
 

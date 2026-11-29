@@ -23,17 +23,20 @@ import { FullCourseworkCalculation } from '../logic/calculations';
 import {
   AutoCadScaleSettings,
   DEFAULT_AUTOCAD_SETTINGS,
+  DEFAULT_PTP_AUTOCAD_SETTINGS,
   buildAutoCadCoordinates,
   extractSurfaceProfilePoints,
 } from '../logic/autocadExport';
 import { NumericInput } from './NumericInput';
 
+export type AutoCadTarget = 'wall' | 'roof_void' | 'basement';
+
 interface AutoCadCalculatorProps {
   calc: FullCourseworkCalculation;
   onExportExcel?: () => void;
+  initialTarget?: AutoCadTarget;
+  onTargetChange?: (t: AutoCadTarget) => void;
 }
-
-type AutoCadTarget = 'wall' | 'roof_void';
 
 const PRESETS: Array<{
   id: string;
@@ -46,6 +49,12 @@ const PRESETS: Array<{
     label: 'H = 500 мм (эталон)',
     sublabel: 't: -2..19 °C, E: 300..2200 Па',
     settings: { ...DEFAULT_AUTOCAD_SETTINGS },
+  },
+  {
+    id: 'ptp_500',
+    label: 'ПТП: H = 500 мм',
+    sublabel: 't: 0..22 °C, E: 400..2500 Па',
+    settings: { ...DEFAULT_PTP_AUTOCAD_SETTINGS },
   },
   {
     id: 'compact_210',
@@ -104,12 +113,26 @@ async function copyTextSafe(text: string): Promise<boolean> {
 export const AutoCadCalculator: React.FC<AutoCadCalculatorProps> = ({
   calc,
   onExportExcel,
+  initialTarget,
+  onTargetChange,
 }) => {
-  const [target, setTarget] = useState<AutoCadTarget>('wall');
-  const [settings, setSettings] = useState<Required<AutoCadScaleSettings>>({
-    ...DEFAULT_AUTOCAD_SETTINGS,
-  });
+  const [target, setTarget] = useState<AutoCadTarget>(initialTarget ?? 'wall');
+  const [settings, setSettings] = useState<Required<AutoCadScaleSettings>>(() =>
+    (initialTarget ?? 'wall') === 'basement'
+      ? { ...DEFAULT_PTP_AUTOCAD_SETTINGS }
+      : { ...DEFAULT_AUTOCAD_SETTINGS }
+  );
   const [copiedKey, setCopiedKey] = useState<'t' | 'E' | 'e' | null>(null);
+
+  const handleSelectTarget = (newTarget: AutoCadTarget) => {
+    setTarget(newTarget);
+    if (onTargetChange) onTargetChange(newTarget);
+    if (newTarget === 'basement' && settings.tMin < 0) {
+      setSettings({ ...DEFAULT_PTP_AUTOCAD_SETTINGS });
+    } else if (newTarget !== 'basement' && settings.tMin >= 0) {
+      setSettings({ ...DEFAULT_AUTOCAD_SETTINGS });
+    }
+  };
 
   const { targetLabel, surfacePoints } = useMemo(() => {
     if (target === 'wall') {
@@ -118,11 +141,17 @@ export const AutoCadCalculator: React.FC<AutoCadCalculatorProps> = ({
         surfacePoints: extractSurfaceProfilePoints(calc.wall.crossSectionProfile),
       };
     }
+    if (target === 'roof_void') {
+      return {
+        targetLabel: `Покрытие ${calc.roof.construction.id} (по пустоте плиты)`,
+        surfacePoints: extractSurfaceProfilePoints(
+          calc.roof.voidSection?.crossSectionProfile || calc.roof.crossSectionProfile
+        ),
+      };
+    }
     return {
-      targetLabel: `Покрытие ${calc.roof.construction.id} (по пустоте плиты)`,
-      surfacePoints: extractSurfaceProfilePoints(
-        calc.roof.voidSection?.crossSectionProfile || calc.roof.crossSectionProfile
-      ),
+      targetLabel: `Перекрытие над техподпольем ${calc.basement.construction.id} (ПТП)`,
+      surfacePoints: extractSurfaceProfilePoints(calc.basement.crossSectionProfile),
     };
   }, [target, calc]);
 
@@ -208,7 +237,7 @@ export const AutoCadCalculator: React.FC<AutoCadCalculatorProps> = ({
 
             <div className="flex flex-wrap p-1 bg-slate-950 rounded-xl border border-slate-800 gap-1">
               <button
-                onClick={() => setTarget('wall')}
+                onClick={() => handleSelectTarget('wall')}
                 className={`px-3 py-1.5 rounded-lg text-xs font-medium transition cursor-pointer ${
                   target === 'wall'
                     ? 'bg-blue-600 text-white shadow'
@@ -218,7 +247,7 @@ export const AutoCadCalculator: React.FC<AutoCadCalculatorProps> = ({
                 Стена {calc.wall.construction.id}
               </button>
               <button
-                onClick={() => setTarget('roof_void')}
+                onClick={() => handleSelectTarget('roof_void')}
                 className={`px-3 py-1.5 rounded-lg text-xs font-medium transition cursor-pointer ${
                   target === 'roof_void'
                     ? 'bg-blue-600 text-white shadow'
@@ -226,6 +255,17 @@ export const AutoCadCalculator: React.FC<AutoCadCalculatorProps> = ({
                 }`}
               >
                 Покрытие {calc.roof.construction.id} (пустота)
+              </button>
+              <button
+                data-testid="autocad-target-basement"
+                onClick={() => handleSelectTarget('basement')}
+                className={`px-3 py-1.5 rounded-lg text-xs font-medium transition cursor-pointer ${
+                  target === 'basement'
+                    ? 'bg-blue-600 text-white shadow'
+                    : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                ПТП {calc.basement.construction.id} (подполье)
               </button>
             </div>
           </div>
@@ -707,7 +747,7 @@ export const AutoCadCalculator: React.FC<AutoCadCalculatorProps> = ({
             <code className="px-1.5 py-0.5 rounded bg-slate-950 text-emerald-300 font-mono text-[11px]">
               =SUBSTITUTE(ROUND(X,2),&quot;,&quot;,&quot;.&quot;)&amp;&quot;,&quot;&amp;SUBSTITUTE(ROUND((t-t_min)/(t_max-t_min)*H,2),&quot;,&quot;,&quot;.&quot;)
             </code>{' '}
-            уже встроен в скачиваемую книгу Excel на листе <strong>«AutoCAD_Графики»</strong> — при смене шифра на листе «Ввод_и_Итоги» все координаты для стены и покрытия пересчитываются автоматически.
+            уже встроен в скачиваемую книгу Excel на листе <strong>«AutoCAD_Графики»</strong> — при смене шифра на листе «Ввод_и_Итоги» все координаты для стены, покрытия и перекрытия ПТП пересчитываются автоматически.
           </div>
         </div>
       </div>

@@ -2180,6 +2180,8 @@ export async function buildCourseworkWorkbook(
     balNumMinCell: `C${rBalStart + 11}`,
     balDenMinCell: `C${rBalStart + 12}`,
     balTpMinCell: `C${rBalStart + 13}`,
+    rPtpMoistStart: rBalStart + 19,
+    rPtpMoistEnd: rBalStart + 30,
   };
 
   const baseCalcRows: [number, string, string | number, string, string, boolean, boolean][] = [
@@ -2832,6 +2834,154 @@ export async function buildCourseworkWorkbook(
   });
 
   // =========================================================================
+  // 7.4. РАЗДЕЛ 4 НА ЛИСТЕ «Подполье_ПТП»: ВЛАЖНОСТНЫЙ РЕЖИМ ПЕРЕКРЫТИЯ (МЕТОД ФОКИНА)
+  // Распределение температур t(x), максимального давления E(t) и парциального e(x)
+  // по сечению перекрытия над техподпольем с автосжатием для графиков Шибеко и AutoCAD
+  // =========================================================================
+  const rPtpMoistSec = rBalStart + 15;
+  styleSectionRow(
+    wsBasement,
+    rPtpMoistSec,
+    12,
+    '4. ВЛАЖНОСТНЫЙ РЕЖИМ ПЕРЕКРЫТИЯ ПТП (МЕТОД ФОКИНА, ИНТЕРПОЛЯЦИЯ E(t) ПО ТАБЛ. Е.1, РАСПРЕДЕЛЕНИЕ t, E, e)'
+  );
+
+  const rPtpMoistLeg = rBalStart + 16;
+  wsBasement.mergeCells(`A${rPtpMoistLeg}:L${rPtpMoistLeg}`);
+  const ptpLegendCell = wsBasement.getCell(`A${rPtpMoistLeg}`);
+  ptpLegendCell.value =
+    'ПОЯСНЕНИЕ К СТОЛБЦАМ t_зима И t_от.пер:  • t_зима (при t_п из баланса) — берется для проверки τ_в.пол > t_р.п и перепада Δt_п;  • t_от.пер — берется для расчета E(t), e(x), проверки конденсации (метод Фокина), графиков Шибеко и AutoCAD. В столбце L рассчитывается порядковый номер активного сечения для динамических связей с листами «Графики_Шибеко» и «AutoCAD_Графики».';
+  ptpLegendCell.font = { name: 'Calibri', size: 9, bold: true, color: { argb: 'FF1E3A5F' } };
+  ptpLegendCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFEFF6FF' } };
+  ptpLegendCell.alignment = { vertical: 'middle', horizontal: 'left', wrapText: true, indent: 1 };
+  wsBasement.getRow(rPtpMoistLeg).height = 36;
+  for (let c = 1; c <= 12; c++) wsBasement.getCell(rPtpMoistLeg, c).border = THIN_BORDER;
+
+  const rPtpMoistHdr = rBalStart + 17;
+  styleTableHeader(wsBasement, rPtpMoistHdr, [
+    '№', 'Сечение / граница слоя', 'x, мм', 'R_накопл',
+    'R_п.накопл', 't_зима, °C\n(при t_п)', 't_от.пер, °C\n(для E, e)', 'E(t), Па\n(интерп. Е.1)',
+    'e_x, Па', 'Δ = E - e, Па', 'Конденсация', '№ акт.',
+  ]);
+  wsBasement.getRow(rPtpMoistHdr).height = 34;
+  wsBasement.getColumn(12).width = 8;
+
+  // Строка воздуха 1 этажа (справочная, не на графики, L = "")
+  const rPtpAirIn = rBalStart + 18;
+  wsBasement.getRow(rPtpAirIn).height = 21;
+  wsBasement.getCell(`A${rPtpAirIn}`).value = 'Воздух 1 эт.';
+  styleFormulaCell(wsBasement.getCell(`A${rPtpAirIn}`), '@', true);
+  wsBasement.getCell(`B${rPtpAirIn}`).value = {
+    formula: '"Внутренний воздух 1 этажа (t_в = "&\'Ввод_и_Итоги\'!$C$26&"°C, φ_в = "&\'Ввод_и_Итоги\'!$C$27&"%)"',
+  };
+  styleLabelCell(wsBasement.getCell(`B${rPtpAirIn}`), true);
+  wsBasement.getCell(`C${rPtpAirIn}`).value = 0;
+  styleFormulaCell(wsBasement.getCell(`C${rPtpAirIn}`), '0');
+  wsBasement.getCell(`D${rPtpAirIn}`).value = 0;
+  styleFormulaCell(wsBasement.getCell(`D${rPtpAirIn}`), '0.000');
+  wsBasement.getCell(`E${rPtpAirIn}`).value = 0;
+  styleFormulaCell(wsBasement.getCell(`E${rPtpAirIn}`), '0.000');
+  wsBasement.getCell(`F${rPtpAirIn}`).value = { formula: "'Ввод_и_Итоги'!$C$26" };
+  styleFormulaCell(wsBasement.getCell(`F${rPtpAirIn}`), excelTempFmt, true);
+  wsBasement.getCell(`G${rPtpAirIn}`).value = { formula: "'Ввод_и_Итоги'!$C$26" };
+  styleFormulaCell(wsBasement.getCell(`G${rPtpAirIn}`), excelTempFmt, true);
+  wsBasement.getCell(`H${rPtpAirIn}`).value = { formula: "'Ввод_и_Итоги'!$C$28" };
+  styleFormulaCell(wsBasement.getCell(`H${rPtpAirIn}`), '0.0', true);
+  wsBasement.getCell(`I${rPtpAirIn}`).value = { formula: "ROUND('Ввод_и_Итоги'!$C$29,2)" };
+  styleFormulaCell(wsBasement.getCell(`I${rPtpAirIn}`), '0.00', true);
+  wsBasement.getCell(`J${rPtpAirIn}`).value = { formula: `ROUND(H${rPtpAirIn}-I${rPtpAirIn},1)` };
+  styleFormulaCell(wsBasement.getCell(`J${rPtpAirIn}`), '0.0', true);
+  wsBasement.getCell(`K${rPtpAirIn}`).value = 'Воздух 1 эт.';
+  styleFormulaCell(wsBasement.getCell(`K${rPtpAirIn}`), '@', true);
+  wsBasement.getCell(`L${rPtpAirIn}`).value = '';
+  styleFormulaCell(wsBasement.getCell(`L${rPtpAirIn}`), '@');
+  for (let c = 1; c <= 11; c++) {
+    wsBasement.getCell(rPtpAirIn, c).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE0F2FE' } };
+  }
+
+  const bProf = calc.basement.crossSectionProfile;
+  const innerPtpPts = bProf.slice(1);
+  let activeRank = 0;
+
+  for (let slot = 0; slot < 12; slot++) {
+    const r = spRefs.rPtpMoistStart + slot;
+    wsBasement.getRow(r).height = 20;
+    const pt = innerPtpPts[slot];
+    if (pt) {
+      const isCrawlAir = slot === innerPtpPts.length - 1 && pt.planeName.toLowerCase().includes('воздух');
+      if (!isCrawlAir) {
+        activeRank++;
+      }
+      wsBasement.getCell(`A${r}`).value = isCrawlAir ? 'Подполье' : activeRank;
+      styleFormulaCell(wsBasement.getCell(`A${r}`), '@', 'center', Boolean(pt.isInsulationMidpoint));
+
+      wsBasement.getCell(`B${r}`).value = pt.planeName;
+      styleLabelCell(wsBasement.getCell(`B${r}`), Boolean(pt.isInsulationMidpoint));
+
+      wsBasement.getCell(`C${r}`).value = pt.coord_x_mm;
+      styleFormulaCell(wsBasement.getCell(`C${r}`), '0', true);
+
+      wsBasement.getCell(`D${r}`).value = pt.R_cumulative;
+      styleFormulaCell(wsBasement.getCell(`D${r}`), '0.000');
+
+      wsBasement.getCell(`E${r}`).value = pt.R_p_cumulative;
+      styleFormulaCell(wsBasement.getCell(`E${r}`), '0.000');
+
+      wsBasement.getCell(`F${r}`).value = {
+        formula: `ROUND('Ввод_и_Итоги'!$C$26-('Ввод_и_Итоги'!$C$26-$C$18)/$C$16*D${r},2)`,
+      };
+      styleFormulaCell(wsBasement.getCell(`F${r}`), excelTempFmt, true);
+
+      wsBasement.getCell(`G${r}`).value = {
+        formula: `ROUND('Ввод_и_Итоги'!$C$26-('Ввод_и_Итоги'!$C$26-$C$18)/$C$16*D${r},2)`,
+      };
+      styleFormulaCell(wsBasement.getCell(`G${r}`), excelTempFmt, true);
+
+      wsBasement.getCell(`H${r}`).value = {
+        formula: excelInterpE(`G${r}`, e1EndRow),
+      };
+      styleFormulaCell(wsBasement.getCell(`H${r}`), '0.0', true);
+
+      wsBasement.getCell(`I${r}`).value = {
+        formula: `ROUND('Ввод_и_Итоги'!$C$29-('Ввод_и_Итоги'!$C$29-((C19/100)*${excelInterpE('C18', e1EndRow)}))/$C$17*E${r},2)`,
+      };
+      styleFormulaCell(wsBasement.getCell(`I${r}`), '0.00', true);
+
+      wsBasement.getCell(`J${r}`).value = {
+        formula: `ROUND(H${r}-I${r},1)`,
+      };
+      styleFormulaCell(wsBasement.getCell(`J${r}`), '0.0', true);
+
+      wsBasement.getCell(`K${r}`).value = {
+        formula: `IF(J${r}>=0,"Нет ✓","Конденсат ✗")`,
+      };
+      styleFormulaCell(wsBasement.getCell(`K${r}`), '@', true);
+
+      wsBasement.getCell(`L${r}`).value = isCrawlAir ? '' : activeRank;
+      styleFormulaCell(wsBasement.getCell(`L${r}`), '@', 'center');
+
+      if (pt.isInsulationMidpoint) {
+        for (let c = 1; c <= 11; c++) {
+          wsBasement.getCell(r, c).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFFBEB' } };
+        }
+      }
+    } else {
+      wsBasement.getCell(`A${r}`).value = '';
+      wsBasement.getCell(`B${r}`).value = '';
+      wsBasement.getCell(`C${r}`).value = '';
+      wsBasement.getCell(`D${r}`).value = '';
+      wsBasement.getCell(`E${r}`).value = '';
+      wsBasement.getCell(`F${r}`).value = '';
+      wsBasement.getCell(`G${r}`).value = '';
+      wsBasement.getCell(`H${r}`).value = '';
+      wsBasement.getCell(`I${r}`).value = '';
+      wsBasement.getCell(`J${r}`).value = '';
+      wsBasement.getCell(`K${r}`).value = '';
+      wsBasement.getCell(`L${r}`).value = '';
+    }
+  }
+
+  // =========================================================================
   // 8. ЛИСТ 7: «Окна_Расчет» — ПОЛНАЯ МЕТОДИКА ШИБЕКО (ТАБЛ. 6.1–6.4, БЕЗ ДВЕРЕЙ!)
   // =========================================================================
   styleTitleBanner(
@@ -3212,16 +3362,16 @@ export async function buildCourseworkWorkbook(
     wsCharts,
     'A1:U2',
     'ГРАФИКИ ТЕПЛОВЛАЖНОСТНОГО РЕЖИМА ПО МЕТОДИКЕ А. С. ШИБЕКО (РАЗДЕЛ 7)',
-    'Все 4 диаграммы автоматически перестраиваются при изменении шифра, города, толщины утеплителя или пароизоляции на листе «Ввод_и_Итоги». Слева — масштаб толщин x (мм, две оси Y: t °C и E/e Па), справа — масштаб R_п (п. 7.1.4).'
+    'Все 6 диаграмм (стена, покрытие, перекрытие над техподпольем ПТП) автоматически перестраиваются при изменении шифра, города, толщины утеплителя или пароизоляции на листе «Ввод_и_Итоги». Слева — масштаб толщин x (мм, две оси Y: t °C и E/e Па), справа — масштаб R_п (п. 7.1.4).'
   );
   for (let c = 1; c <= 21; c++) {
     wsCharts.getColumn(c).width = c === 1 ? 7 : c === 2 ? 32 : 11;
   }
 
-  // Строки 4..46: зона размещения 4 нативных диаграмм Excel (2x2)
+  // Зона размещения нативных диаграмм Excel и таблиц данных
   wsCharts.mergeCells('A3:U3');
   wsCharts.getCell('A3').value =
-    'Диаграммы 1–2 (верхний ряд): Наружная стена • Диаграммы 3–4 (нижний ряд): Покрытие / чердачное перекрытие (сечение по пустоте). Ниже строки 48 находятся живые таблицы данных для графиков.';
+    'Диаграммы 1–2: Наружная стена • Диаграммы 3–4: Покрытие • Диаграммы 5–6: Перекрытие над техподпольем (ПТП). В строках 49–86 находятся живые безразрывные таблицы данных для графиков.';
   wsCharts.getCell('A3').font = { name: 'Calibri', size: 9, italic: true, color: { argb: 'FF475569' } };
   wsCharts.getCell('A3').alignment = { vertical: 'middle', horizontal: 'left', indent: 1 };
   wsCharts.getRow(3).height = 18;
@@ -3298,6 +3448,44 @@ export async function buildCourseworkWorkbook(
     styleFormulaCell(wsCharts.getCell(`F${r}`), '0.0');
     wsCharts.getCell(`G${r}`).value = {
       formula: `IF(${slot}>${rankMax},NA(),INDEX('Покрытие_Расчет'!$I$34:$I$46,${matchSlot}))`,
+    };
+    styleFormulaCell(wsCharts.getCell(`G${r}`), '0.00');
+  }
+
+  // Живая безразрывная таблица данных для графиков Перекрытия над техподпольем (ПТП) (строки 77..86)
+  styleSectionRow(wsCharts, 75, 7, 'ДАННЫЕ ДЛЯ ГРАФИКОВ ПЕРЕКРЫТИЯ НАД ТЕХПОДПОЛЬЕМ (ПТП) (С ЛИСТА «Подполье_ПТП»)');
+  styleTableHeader(wsCharts, 76, [
+    '№', 'Сечение / граница слоя', 'x, мм', 'R_п.накопл', 't_от.пер, °C', 'E(t), Па', 'e_x, Па',
+  ]);
+  for (let slot = 1; slot <= 10; slot++) {
+    const r = 76 + slot; // 77..86
+    wsCharts.getRow(r).height = 19;
+    const rankMax = `MAX('Подполье_ПТП'!$L$${spRefs.rPtpMoistStart}:$L$${spRefs.rPtpMoistEnd})`;
+    const matchSlot = `MATCH(${slot},'Подполье_ПТП'!$L$${spRefs.rPtpMoistStart}:$L$${spRefs.rPtpMoistEnd},0)`;
+    wsCharts.getCell(`A${r}`).value = slot;
+    styleFormulaCell(wsCharts.getCell(`A${r}`), '0');
+    wsCharts.getCell(`B${r}`).value = {
+      formula: `IF(${slot}>${rankMax},"",INDEX('Подполье_ПТП'!$B$${spRefs.rPtpMoistStart}:$B$${spRefs.rPtpMoistEnd},${matchSlot}))`,
+    };
+    styleLabelCell(wsCharts.getCell(`B${r}`));
+    wsCharts.getCell(`C${r}`).value = {
+      formula: `IF(${slot}>${rankMax},NA(),INDEX('Подполье_ПТП'!$C$${spRefs.rPtpMoistStart}:$C$${spRefs.rPtpMoistEnd},${matchSlot}))`,
+    };
+    styleFormulaCell(wsCharts.getCell(`C${r}`), '0');
+    wsCharts.getCell(`D${r}`).value = {
+      formula: `IF(${slot}>${rankMax},NA(),ROUND(INDEX('Подполье_ПТП'!$E$${spRefs.rPtpMoistStart}:$E$${spRefs.rPtpMoistEnd},${matchSlot}),3))`,
+    };
+    styleFormulaCell(wsCharts.getCell(`D${r}`), '0.000');
+    wsCharts.getCell(`E${r}`).value = {
+      formula: `IF(${slot}>${rankMax},NA(),INDEX('Подполье_ПТП'!$G$${spRefs.rPtpMoistStart}:$G$${spRefs.rPtpMoistEnd},${matchSlot}))`,
+    };
+    styleFormulaCell(wsCharts.getCell(`E${r}`), excelTempFmt);
+    wsCharts.getCell(`F${r}`).value = {
+      formula: `IF(${slot}>${rankMax},NA(),INDEX('Подполье_ПТП'!$H$${spRefs.rPtpMoistStart}:$H$${spRefs.rPtpMoistEnd},${matchSlot}))`,
+    };
+    styleFormulaCell(wsCharts.getCell(`F${r}`), '0.0');
+    wsCharts.getCell(`G${r}`).value = {
+      formula: `IF(${slot}>${rankMax},NA(),INDEX('Подполье_ПТП'!$I$${spRefs.rPtpMoistStart}:$I$${spRefs.rPtpMoistEnd},${matchSlot}))`,
     };
     styleFormulaCell(wsCharts.getCell(`G${r}`), '0.00');
   }
@@ -3521,12 +3709,111 @@ export async function buildCourseworkWorkbook(
     styleLabelCell(wsAutoCad.getCell(`H${r}`));
   }
 
-  // --- БЛОК 3: ПОЛНАЯ ПОШАГОВАЯ ИНСТРУКЦИЯ ПО ПОСТРОЕНИЮ В AUTOCAD (строки 38..44) ---
-  styleSectionRow(wsAutoCad, 38, 8, '3. ПОШАГОВАЯ ИНСТРУКЦИЯ ПО АВТОМАТИЧЕСКОМУ ПОСТРОЕНИЮ ГРАФИКА В AUTOCAD');
+  // --- БЛОК 3: ПЕРЕКРЫТИЕ НАД ТЕХНИЧЕСКИМ ПОДПОЛЬЕМ (ПТП) — КООРДИНАТЫ AUTOCAD (строки 38..53) ---
+  styleSectionRow(wsAutoCad, 38, 8, '3. ПЕРЕКРЫТИЕ НАД ТЕХНИЧЕСКИМ ПОДПОЛЬЕМ (ПТП) — КООРДИНАТЫ AUTOCAD');
+
+  wsAutoCad.getRow(39).height = 20;
+  wsAutoCad.getCell('A39').value = 'Высота рамки (H), мм';
+  styleLabelCell(wsAutoCad.getCell('A39'), true);
+  wsAutoCad.getCell('B39').value = 500;
+  styleInputCell(wsAutoCad.getCell('B39'), '0');
+  wsAutoCad.getCell('C39').value = 'мм (или 210)';
+  styleLabelCell(wsAutoCad.getCell('C39'));
+  wsAutoCad.getCell('D39').value = 'Ширина W:';
+  styleLabelCell(wsAutoCad.getCell('D39'), true);
+  wsAutoCad.getCell('E39').value = { formula: 'MAX(A44:A53)' };
+  styleFormulaCell(wsAutoCad.getCell('E39'), '0" мм"', true, true);
+  wsAutoCad.getCell('F39').value = 'Шаг оси t (1°C):';
+  styleLabelCell(wsAutoCad.getCell('F39'));
+  wsAutoCad.getCell('G39').value = { formula: 'ROUND(B39/(C40-B40),2)' };
+  styleFormulaCell(wsAutoCad.getCell('G39'), '0.00" мм"', true);
+  wsAutoCad.getCell('H39').value = { formula: '"ARRAYRECT: "&(C40-B40+1)&" строк (ось t)"' };
+  styleFormulaCell(wsAutoCad.getCell('H39'), '@');
+
+  wsAutoCad.getRow(40).height = 20;
+  wsAutoCad.getCell('A40').value = 'Шкала t (мин / макс), °C';
+  styleLabelCell(wsAutoCad.getCell('A40'), true);
+  wsAutoCad.getCell('B40').value = 0;
+  styleInputCell(wsAutoCad.getCell('B40'), '0');
+  wsAutoCad.getCell('C40').value = 22;
+  styleInputCell(wsAutoCad.getCell('C40'), '0');
+  wsAutoCad.getCell('D40').value = 'Диапазон:';
+  styleLabelCell(wsAutoCad.getCell('D40'));
+  wsAutoCad.getCell('E40').value = { formula: 'C40-B40' };
+  styleFormulaCell(wsAutoCad.getCell('E40'), '0" °C"');
+  wsAutoCad.getCell('F40').value = 'Шаг оси E,e (100 Па):';
+  styleLabelCell(wsAutoCad.getCell('F40'));
+  wsAutoCad.getCell('G40').value = { formula: 'ROUND(B39/((C41-B41)/100),2)' };
+  styleFormulaCell(wsAutoCad.getCell('G40'), '0.00" мм"', true);
+  wsAutoCad.getCell('H40').value = { formula: '"ARRAYRECT: "&ROUND((C41-B41)/100+1,0)&" строк (ось E,e)"' };
+  styleFormulaCell(wsAutoCad.getCell('H40'), '@');
+
+  wsAutoCad.getRow(41).height = 20;
+  wsAutoCad.getCell('A41').value = 'Шкала E, e (мин / макс), Па';
+  styleLabelCell(wsAutoCad.getCell('A41'), true);
+  wsAutoCad.getCell('B41').value = 400;
+  styleInputCell(wsAutoCad.getCell('B41'), '0');
+  wsAutoCad.getCell('C41').value = 2500;
+  styleInputCell(wsAutoCad.getCell('C41'), '0');
+  wsAutoCad.getCell('D41').value = 'Диапазон:';
+  styleLabelCell(wsAutoCad.getCell('D41'));
+  wsAutoCad.getCell('E41').value = { formula: 'C41-B41' };
+  styleFormulaCell(wsAutoCad.getCell('E41'), '0" Па"');
+  wsAutoCad.mergeCells('F41:H41');
+  wsAutoCad.getCell('F41').value = 'Все активные сечения перекрытия ПТП связаны с «Подполье_ПТП»';
+  styleLabelCell(wsAutoCad.getCell('F41'));
+
+  styleTableHeader(wsAutoCad, 43, [
+    'X (накопл.), мм', 't, °C', 'E, Па', 'e, Па',
+    'Коорд. для t (PLINE)', 'Коорд. для E (PLINE)', 'Коорд. для e (PLINE)', 'Плоскость сечения перекрытия ПТП',
+  ]);
+
+  for (let slot = 1; slot <= 10; slot++) {
+    const r = 43 + slot; // строки 44..53
+    wsAutoCad.getRow(r).height = 20;
+    const rankMax = `MAX('Подполье_ПТП'!$L$${spRefs.rPtpMoistStart}:$L$${spRefs.rPtpMoistEnd})`;
+    const matchSlot = `MATCH(${slot},'Подполье_ПТП'!$L$${spRefs.rPtpMoistStart}:$L$${spRefs.rPtpMoistEnd},0)`;
+
+    wsAutoCad.getCell(`A${r}`).value = {
+      formula: `IF(${slot}>${rankMax},"",INDEX('Подполье_ПТП'!$C$${spRefs.rPtpMoistStart}:$C$${spRefs.rPtpMoistEnd},${matchSlot}))`,
+    };
+    styleFormulaCell(wsAutoCad.getCell(`A${r}`), '0', true);
+    wsAutoCad.getCell(`B${r}`).value = {
+      formula: `IF(A${r}="","",INDEX('Подполье_ПТП'!$G$${spRefs.rPtpMoistStart}:$G$${spRefs.rPtpMoistEnd},${matchSlot}))`,
+    };
+    styleFormulaCell(wsAutoCad.getCell(`B${r}`), excelTempFmt);
+    wsAutoCad.getCell(`C${r}`).value = {
+      formula: `IF(A${r}="","",INDEX('Подполье_ПТП'!$H$${spRefs.rPtpMoistStart}:$H$${spRefs.rPtpMoistEnd},${matchSlot}))`,
+    };
+    styleFormulaCell(wsAutoCad.getCell(`C${r}`), '0.0');
+    wsAutoCad.getCell(`D${r}`).value = {
+      formula: `IF(A${r}="","",INDEX('Подполье_ПТП'!$I$${spRefs.rPtpMoistStart}:$I$${spRefs.rPtpMoistEnd},${matchSlot}))`,
+    };
+    styleFormulaCell(wsAutoCad.getCell(`D${r}`), '0.00');
+    wsAutoCad.getCell(`E${r}`).value = {
+      formula: `IF(A${r}="","",SUBSTITUTE(A${r},",",".")&","&SUBSTITUTE(ROUND((B${r}-$B$40)/($C$40-$B$40)*$B$39,2),",","."))`,
+    };
+    styleFormulaCell(wsAutoCad.getCell(`E${r}`), '@', true, true);
+    wsAutoCad.getCell(`F${r}`).value = {
+      formula: `IF(A${r}="","",SUBSTITUTE(A${r},",",".")&","&SUBSTITUTE(ROUND((C${r}-$B$41)/($C$41-$B$41)*$B$39,2),",","."))`,
+    };
+    styleFormulaCell(wsAutoCad.getCell(`F${r}`), '@', true, true);
+    wsAutoCad.getCell(`G${r}`).value = {
+      formula: `IF(A${r}="","",SUBSTITUTE(A${r},",",".")&","&SUBSTITUTE(ROUND((D${r}-$B$41)/($C$41-$B$41)*$B$39,2),",","."))`,
+    };
+    styleFormulaCell(wsAutoCad.getCell(`G${r}`), '@', true, true);
+    wsAutoCad.getCell(`H${r}`).value = {
+      formula: `IF(A${r}="","",INDEX('Подполье_ПТП'!$B$${spRefs.rPtpMoistStart}:$B$${spRefs.rPtpMoistEnd},${matchSlot}))`,
+    };
+    styleLabelCell(wsAutoCad.getCell(`H${r}`));
+  }
+
+  // --- БЛОК 4: ПОЛНАЯ ПОШАГОВАЯ ИНСТРУКЦИЯ ПО ПОСТРОЕНИЮ В AUTOCAD (строки 55..61) ---
+  styleSectionRow(wsAutoCad, 55, 8, '4. ПОШАГОВАЯ ИНСТРУКЦИЯ ПО АВТОМАТИЧЕСКОМУ ПОСТРОЕНИЮ ГРАФИКА В AUTOCAD');
   const autocadGuideSteps: [string, string][] = [
     [
       'Шаг 1. Подготовка чертежа, слоев и рамки (масштаб 1:1 в мм)',
-      'Создайте слои в AutoCAD: «Конструкция» (черный, 0.30 мм), «Штриховка» (серый, 0.13 мм), «Оси» (темно-серый, 0.18 мм), «График_t» (красный, 0.35 мм), «График_E» (синий, 0.35 мм), «График_e» (зеленый/оранжевый, штриховой DASHED, 0.30 мм). Начертите прямоугольную рамку: ширина W = суммарная толщина конструкции (ячейка E5 для стены или E22 для покрытия), высота H = 500 мм (или 210 мм). Проведите вертикальные линии границ всех слоев на расстояниях X из столбца A и тонкую пунктирную линию середины утеплителя.',
+      'Создайте слои в AutoCAD: «Конструкция» (черный, 0.30 мм), «Штриховка» (серый, 0.13 мм), «Оси» (темно-серый, 0.18 мм), «График_t» (красный, 0.35 мм), «График_E» (синий, 0.35 мм), «График_e» (зеленый/оранжевый, штриховой DASHED, 0.30 мм). Начертите прямоугольную рамку: ширина W = суммарная толщина конструкции (ячейка E5 для стены, E22 для покрытия или E39 для перекрытия ПТП), высота H = 500 мм (или 210 мм). Проведите вертикальные линии границ всех слоев на расстояниях X из столбца A и тонкую пунктирную линию середины утеплителя.',
     ],
     [
       'Шаг 2. Штриховка слоев конструкции (ШТРИХ / HATCH)',
@@ -3538,11 +3825,11 @@ export async function buildCourseworkWorkbook(
     ],
     [
       'Шаг 4. Автоматическое построение кривых t, E, e вставкой из Excel (ПОЛИЛИНИЯ / PLINE)',
-      '1) Сделайте текущим слой «График_t». Выделите в Excel непустые ячейки столбца E (для стены E10:E19, для покрытия E27:E36) и нажмите Ctrl+C.\n2) В AutoCAD введите команду ПОЛИЛИНИЯ (или _PLINE) → нажмите Enter → кликните мышью ВНУТРЬ командной строки внизу экрана → нажмите Ctrl+V → затем Enter/Esc! Ломаная t(x) построится мгновенно с точностью до 0.01 мм!\n3) Повторите то же самое на слое «График_E» (столбец F) и на слое «График_e» (столбец G). Для плавного вида кривой E(x) можно выполнить ПОЛРЕД (PEDIT) → выбрать кривую E → «Сгладить» (Fit) или оставить точной полилинией.',
+      '1) Сделайте текущим слой «График_t». Выделите в Excel непустые ячейки столбца E (для стены E10:E19, для покрытия E27:E36, для ПТП E44:E53) и нажмите Ctrl+C.\n2) В AutoCAD введите команду ПОЛИЛИНИЯ (или _PLINE) → нажмите Enter → кликните мышью ВНУТРЬ командной строки внизу экрана → нажмите Ctrl+V → затем Enter/Esc! Ломаная t(x) построится мгновенно с точностью до 0.01 мм!\n3) Повторите то же самое на слое «График_E» (столбец F) и на слое «График_e» (столбец G). Для плавного вида кривой E(x) можно выполнить ПОЛРЕД (PEDIT) → выбрать кривую E → «Сгладить» (Fit) или оставить точной полилинией.',
     ],
     [
       'Шаг 5. Построение двух осей Y (t °C и E, e Па) и авторазметка засечек (МАССИВПРЯМОУГ / ARRAYRECT)',
-      'Слева от рамки проведите две вертикальные оси высотой H (например, на расстоянии 25 мм от рамки для t, °C и еще на 35 мм левее для E, e, Па). Внизу каждой оси начертите горизонтальную засечку длиной 4–6 мм.\nВыделите засечку оси t → введите МАССИВПРЯМОУГ (ARRAYRECT) → задайте: Столбцы = 1, Строки = значение из H5 (или H22), Между строками = точный шаг из ячейки G5 (или G22, мм)! Повторите для оси E, e с шагом из G6 (или G23) и числом строк из H6 (или H23). При необходимости расчлените массив (РАСЧЛЕНИТЬ / EXPLODE).',
+      'Слева от рамки проведите две вертикальные оси высотой H (например, на расстоянии 25 мм от рамки для t, °C и еще на 35 мм левее для E, e, Па). Внизу каждой оси начертите горизонтальную засечку длиной 4–6 мм.\nВыделите засечку оси t → введите МАССИВПРЯМОУГ (ARRAYRECT) → задайте: Столбцы = 1, Строки = значение из H5 (или H22 / H39), Между строками = точный шаг из ячейки G5 (или G22 / G39, мм)! Повторите для оси E, e с шагом из G6 (или G23 / G40) и числом строк из H6 (или H23 / H40). При необходимости расчлените массив (РАСЧЛЕНИТЬ / EXPLODE).',
     ],
     [
       'Шаг 6. Подписи значений, знак градуса (°C) и скрытие штриховки под текстом',
@@ -3551,7 +3838,7 @@ export async function buildCourseworkWorkbook(
   ];
 
   autocadGuideSteps.forEach(([title, body], idx) => {
-    const r = 39 + idx;
+    const r = 56 + idx;
     wsAutoCad.getRow(r).height = idx === 2 || idx === 3 ? 66 : 54;
     wsAutoCad.mergeCells(`A${r}:B${r}`);
     wsAutoCad.getCell(`A${r}`).value = title;
@@ -3624,6 +3911,8 @@ interface BasementSpExcelRefs {
   balNumMinCell: string;
   balDenMinCell: string;
   balTpMinCell: string;
+  rPtpMoistStart: number;
+  rPtpMoistEnd: number;
 }
 
 interface ReportSheetContext {
@@ -5130,6 +5419,7 @@ function populateFormulasSheet(
 function buildShibekoChartSpecs(calc: FullCourseworkCalculation): ExcelChartSpec[] {
   const wallPts = extractSurfaceProfilePoints(calc.wall.crossSectionProfile);
   const roofPts = extractSurfaceProfilePoints(calc.roof.voidSection.crossSectionProfile);
+  const basementPts = extractSurfaceProfilePoints(calc.basement.crossSectionProfile);
 
   // Накопленное R_п для кэша графиков в масштабе сопротивлений паропроницанию
   const buildWallRpCache = () => {
@@ -5158,10 +5448,20 @@ function buildShibekoChartSpecs(calc: FullCourseworkCalculation): ExcelChartSpec
     return roofPts.map((pt) => +(((eV - pt.e) / denom) * totalRp).toFixed(3));
   };
 
+  const buildBasementRpCache = () => {
+    const eV = calc.internalConditions.e_v;
+    const eP = calc.basement.e_p;
+    const totalRp = calc.basement.total_R_p;
+    const denom = Math.max(0.01, eV - eP);
+    return basementPts.map((pt) => +(((eV - pt.e) / denom) * totalRp).toFixed(3));
+  };
+
   const wallRpVals = buildWallRpCache();
   const roofRpVals = buildRoofVoidRpCache();
+  const basementRpVals = buildBasementRpCache();
   const wallMaxX = wallPts.length > 0 ? Math.max(...wallPts.map((p) => p.xMm)) : 550;
   const roofMaxX = roofPts.length > 0 ? Math.max(...roofPts.map((p) => p.xMm)) : 470;
+  const basementMaxX = basementPts.length > 0 ? Math.max(...basementPts.map((p) => p.xMm)) : 300;
 
   return [
     // График 1: Стена в масштабе толщин x, мм (t на левой оси °C, E и e на правой оси Па)
@@ -5330,11 +5630,94 @@ function buildShibekoChartSpecs(calc: FullCourseworkCalculation): ExcelChartSpec
       toCol: 21,
       toRow: 46,
     },
+    // График 5: Перекрытие над техподпольем (ПТП) в масштабе толщин x, мм
+    {
+      title: `Перекрытие над техподпольем (${calc.basement.construction.id}): распределение t, E, e по толщине x`,
+      xAxisTitle: 'Толщина конструкции x, мм',
+      yAxisTitle: 'Температура t, °C',
+      y2AxisTitle: 'Парциальное давление E, e, Па',
+      xMaxHint: basementMaxX,
+      primarySeries: [
+        {
+          name: 'Температура t(x), °C',
+          xFormula: "'Графики_Шибеко'!$C$77:$C$86",
+          yFormula: "'Графики_Шибеко'!$E$77:$E$86",
+          xValues: basementPts.map((p) => p.xMm),
+          yValues: basementPts.map((p) => p.t),
+          colorHex: 'DC2626',
+          dash: 'solid',
+          smooth: false,
+          markerSymbol: 'circle',
+        },
+      ],
+      secondarySeries: [
+        {
+          name: 'Макс. давление E(x), Па',
+          xFormula: "'Графики_Шибеко'!$C$77:$C$86",
+          yFormula: "'Графики_Шибеко'!$F$77:$F$86",
+          xValues: basementPts.map((p) => p.xMm),
+          yValues: basementPts.map((p) => p.E),
+          colorHex: '2563EB',
+          dash: 'solid',
+          smooth: true,
+          markerSymbol: 'diamond',
+        },
+        {
+          name: 'Парциальное давление e(x), Па',
+          xFormula: "'Графики_Шибеко'!$C$77:$C$86",
+          yFormula: "'Графики_Шибеко'!$G$77:$G$86",
+          xValues: basementPts.map((p) => p.xMm),
+          yValues: basementPts.map((p) => p.e),
+          colorHex: 'EA580C',
+          dash: 'dash',
+          smooth: false,
+          markerSymbol: 'square',
+        },
+      ],
+      fromCol: 0,
+      fromRow: 88,
+      toCol: 10,
+      toRow: 109,
+    },
+    // График 6: Перекрытие над техподпольем (ПТП) в масштабе R_п (Шибеко п. 7.1.4)
+    {
+      title: `Перекрытие над техподпольем (${calc.basement.construction.id}): E и e в масштабе Rп (Шибеко п. 7.1.4)`,
+      xAxisTitle: 'Сопротивление паропроницанию Rп, м²·ч·Па/мг',
+      yAxisTitle: 'Парциальное давление E, e, Па',
+      primarySeries: [
+        {
+          name: 'Макс. давление E(Rп), Па',
+          xFormula: "'Графики_Шибеко'!$D$77:$D$86",
+          yFormula: "'Графики_Шибеко'!$F$77:$F$86",
+          xValues: basementRpVals,
+          yValues: basementPts.map((p) => p.E),
+          colorHex: '2563EB',
+          dash: 'solid',
+          smooth: true,
+          markerSymbol: 'diamond',
+        },
+        {
+          name: 'Факт. давление e(Rп), Па',
+          xFormula: "'Графики_Шибеко'!$D$77:$D$86",
+          yFormula: "'Графики_Шибеко'!$G$77:$G$86",
+          xValues: basementRpVals,
+          yValues: basementPts.map((p) => p.e),
+          colorHex: 'EA580C',
+          dash: 'dash',
+          smooth: false,
+          markerSymbol: 'square',
+        },
+      ],
+      fromCol: 11,
+      fromRow: 88,
+      toCol: 21,
+      toRow: 109,
+    },
   ];
 }
 
 /**
- * Генерирует готовый бинарный буфер .xlsx (16 листов + 4 нативные диаграммы Шибеко + AutoCAD).
+ * Генерирует готовый бинарный буфер .xlsx (16 листов + 6 нативных диаграмм Шибеко + AutoCAD).
  */
 export async function buildCourseworkXlsxBuffer(
   calc: FullCourseworkCalculation

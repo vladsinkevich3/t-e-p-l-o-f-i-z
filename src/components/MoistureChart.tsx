@@ -12,7 +12,7 @@ import { AlertCircle, CheckCircle, Compass, Sliders } from 'lucide-react';
 interface MoistureChartProps {
   calc: FullCourseworkCalculation;
   onOpenOverridesEditor?: () => void;
-  onOpenAutoCad?: () => void;
+  onOpenAutoCad?: (target?: MoistureConstructionType) => void;
 }
 
 interface MoisturePlotPoint {
@@ -152,7 +152,7 @@ export const MoistureChart: React.FC<MoistureChartProps> = ({
         <div className="flex flex-wrap items-center gap-2">
           {onOpenAutoCad && (
             <button
-              onClick={onOpenAutoCad}
+              onClick={() => onOpenAutoCad(selectedConstruction)}
               className="px-3 py-1.5 rounded-xl text-xs font-medium bg-cyan-600/20 hover:bg-cyan-600/30 text-cyan-300 border border-cyan-500/30 transition flex items-center space-x-1.5 cursor-pointer shadow-sm"
               title="Открыть калькулятор координат X,Y для построения графиков в AutoCAD"
             >

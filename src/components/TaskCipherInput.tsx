@@ -105,7 +105,7 @@ export const TaskCipherInput: React.FC<TaskCipherInputProps> = ({
                     Автономный калькулятор Microsoft Excel (.xlsx, 16 листов) и пояснительная записка Word (.docx)
                   </h2>
                   <p className="text-xs text-slate-300">
-                    Скачайте расчетную книгу Excel (включая листы «В_отчет» и «Формулы_расчета», 4 графика Шибеко и AutoCAD) или готовую пояснительную записку Microsoft Word (.docx) с полным сохранением структуры таблиц из листа «В_отчет».
+                    Скачайте расчетную книгу Excel (включая листы «В_отчет» и «Формулы_расчета», 6 графиков Шибеко с ПТП и AutoCAD) или готовую пояснительную записку Microsoft Word (.docx) с полным сохранением структуры таблиц из листа «В_отчет».
                   </p>
                 </div>
               </div>
@@ -114,7 +114,7 @@ export const TaskCipherInput: React.FC<TaskCipherInputProps> = ({
                 <span className="bg-slate-900/90 border border-amber-700/70 text-amber-300 rounded-md px-2 py-0.5">В_отчет (таблицы ГОСТ)</span>
                 <span className="bg-slate-900/90 border border-indigo-700/70 text-indigo-300 rounded-md px-2 py-0.5">Формулы_расчета</span>
                 <span className="bg-slate-900/90 border border-slate-700/80 rounded-md px-2 py-0.5">Стена_Расчет + Покрытие_Расчет</span>
-                <span className="bg-slate-900/90 border border-emerald-700/70 text-emerald-300 rounded-md px-2 py-0.5">Графики_Шибеко (4 графика)</span>
+                <span className="bg-slate-900/90 border border-emerald-700/70 text-emerald-300 rounded-md px-2 py-0.5">Графики_Шибеко (6 графиков)</span>
                 <span className="bg-slate-900/90 border border-cyan-700/70 text-cyan-300 rounded-md px-2 py-0.5">AutoCAD_Графики</span>
               </div>
             </div>

@@ -19,6 +19,7 @@ import {
   Menu,
   X,
   Lock,
+  HelpCircle,
 } from 'lucide-react';
 import { FullCourseworkCalculation } from '../logic/calculations';
 
@@ -35,6 +36,7 @@ interface HeaderProps {
   onExportWord?: () => void;
   onExportPdf: () => void;
   onPrint: () => void;
+  onOpenInstructions?: () => void;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -50,6 +52,7 @@ export const Header: React.FC<HeaderProps> = ({
   onExportWord,
   onExportPdf,
   onPrint,
+  onOpenInstructions,
 }) => {
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const isCompliant = calc.summary.totalCompliance;
@@ -322,6 +325,29 @@ export const Header: React.FC<HeaderProps> = ({
                   >
                     <BookOpen className="w-4 h-4 shrink-0" />
                     <span>Справочник материалов СП 2.04.01</span>
+                  </button>
+                )}
+              </div>
+
+              {/* Справка и руководство пользователя */}
+              <div className="space-y-2 pt-1 border-t border-slate-800/80">
+                <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 px-1">
+                  Справка и руководство
+                </div>
+                {onOpenInstructions && (
+                  <button
+                    type="button"
+                    onClick={() => runAndClose(onOpenInstructions)}
+                    data-testid="header-drawer-instructions"
+                    className="w-full flex items-center justify-between gap-2.5 px-3.5 py-2.5 rounded-xl text-xs font-semibold bg-blue-600/20 hover:bg-blue-600/30 text-blue-300 border border-blue-500/40 shadow-sm transition cursor-pointer"
+                  >
+                    <span className="flex items-center gap-2.5">
+                      <HelpCircle className="w-4 h-4 shrink-0 text-blue-400" />
+                      <span>Инструкция пользователя</span>
+                    </span>
+                    <span className="text-[10px] bg-blue-900/60 text-blue-200 border border-blue-700/50 px-1.5 py-0.5 rounded font-mono">
+                      СП 2.04.01
+                    </span>
                   </button>
                 )}
               </div>
