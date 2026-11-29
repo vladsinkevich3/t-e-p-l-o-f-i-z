@@ -1038,14 +1038,64 @@ export async function buildCourseworkWorkbook(
   styleFormulaCell(wsInput.getCell('E46'), '@', true);
   wsInput.getCell('E46').alignment = { vertical: 'middle', horizontal: 'left', indent: 1 };
 
-  wsInput.mergeCells('A47:G47');
-  wsInput.getRow(47).height = 28;
-  wsInput.getCell('A47').value =
+  const tempRoundDefaultExcel = calc.internalConditions.roundTemperaturesToOneDecimal ? 'Да' : 'Нет';
+  const airGapModeDefaultExcel =
+    calc.roof.hollowCore.airGapMuMode === 'sp_zero' ? 'R_п.возд = 0 (СП)' : 'μ_возд = 1 (δ/1)';
+
+  wsInput.getRow(47).height = 22;
+  wsInput.getCell('A47').value = 'Округление температур t_x до 0,1 °C (пересчёт E_x)';
+  styleLabelCell(wsInput.getCell('A47'), true);
+  wsInput.getCell('B47').value = 'Окр. t';
+  styleLabelCell(wsInput.getCell('B47'));
+  wsInput.getCell('B47').alignment = { vertical: 'middle', horizontal: 'center' };
+  wsInput.getCell('C47').value = tempRoundDefaultExcel;
+  styleInputCell(wsInput.getCell('C47'));
+  wsInput.getCell('C47').dataValidation = {
+    type: 'list',
+    allowBlank: false,
+    formulae: ['"Да,Нет"'],
+    showErrorMessage: true,
+    errorTitle: 'Недопустимое значение',
+    error: 'Выберите Да (округление до 0,1 °C с пересчетом E) или Нет (точность 0,01 °C).',
+  };
+  wsInput.mergeCells('E47:G47');
+  wsInput.getCell('E47').value = {
+    formula: 'IF(C47="Да","✓ Вкл: t_x округляется до 0,1 °C, давление насыщения E(t_x) пересчитывается от округленных t_x","Выкл: t_x вычисляется с точностью 0,01 °C")',
+  };
+  styleFormulaCell(wsInput.getCell('E47'), '@', true);
+  wsInput.getCell('E47').alignment = { vertical: 'middle', horizontal: 'left', indent: 1 };
+
+  wsInput.getRow(48).height = 22;
+  wsInput.getCell('A48').value = 'Паропроницание возд. прослойки плиты покрытия';
+  styleLabelCell(wsInput.getCell('A48'), true);
+  wsInput.getCell('B48').value = 'μ_возд';
+  styleLabelCell(wsInput.getCell('B48'));
+  wsInput.getCell('B48').alignment = { vertical: 'middle', horizontal: 'center' };
+  wsInput.getCell('C48').value = airGapModeDefaultExcel;
+  styleInputCell(wsInput.getCell('C48'));
+  wsInput.getCell('C48').dataValidation = {
+    type: 'list',
+    allowBlank: false,
+    formulae: ['"μ_возд = 1 (δ/1),R_п.возд = 0 (СП)"'],
+    showErrorMessage: true,
+    errorTitle: 'Недопустимый режим',
+    error: 'Выберите режим учета воздушной прослойки в R_п покрытия.',
+  };
+  wsInput.mergeCells('E48:G48');
+  wsInput.getCell('E48').value = {
+    formula: 'IF(C48="μ_возд = 1 (δ/1)","✓ Основной вариант: R_п.возд = d / 1 (как в примере расчета)","По СП 2.04.01-2020 п. 10.5: R_п.возд = 0")',
+  };
+  styleFormulaCell(wsInput.getCell('E48'), '@', true);
+  wsInput.getCell('E48').alignment = { vertical: 'middle', horizontal: 'left', indent: 1 };
+
+  wsInput.mergeCells('A49:G49');
+  wsInput.getRow(49).height = 28;
+  wsInput.getCell('A49').value =
     'СВОЯ ПАРОИЗОЛЯЦИЯ: Чтобы задать собственный материал, перейдите на лист «Справ_Пароизоляция» (желтые строки 18–20), введите наименование, базовую толщину δ (мм), R_п, λ, s, ρ и выберите его в выпадающем списке C17 (стена) или C19 (покрытие). При включении пароизоляции в таблицах t/E/e и на листе «В_отчет» автоматически появляется отдельный слой пароизоляции!';
-  wsInput.getCell('A47').font = { name: 'Calibri', size: 9, bold: true, color: { argb: COLORS.vbFont } };
-  wsInput.getCell('A47').fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: COLORS.vbFill } };
-  wsInput.getCell('A47').alignment = { vertical: 'middle', horizontal: 'left', wrapText: true, indent: 1 };
-  for (let c = 1; c <= 7; c++) wsInput.getCell(47, c).border = THIN_BORDER;
+  wsInput.getCell('A49').font = { name: 'Calibri', size: 9, bold: true, color: { argb: COLORS.vbFont } };
+  wsInput.getCell('A49').fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: COLORS.vbFill } };
+  wsInput.getCell('A49').alignment = { vertical: 'middle', horizontal: 'left', wrapText: true, indent: 1 };
+  for (let c = 1; c <= 7; c++) wsInput.getCell(49, c).border = THIN_BORDER;
 
   // =========================================================================
   // 3. ЛИСТ 2: «Стена_Расчет» (выбранный шифр С1–С30 + пароизоляция + интерп. Е.1)
@@ -1190,8 +1240,8 @@ export async function buildCourseworkWorkbook(
     [16, 'Фактическое сопротивление теплопередаче R_0', "ROUND(1/'Ввод_и_Итоги'!$C$34+SUM(F7:F12)+1/'Ввод_и_Итоги'!$C$35,2)", '0.00', 'м²·°C/Вт', true, true],
     [17, 'Показатель тепловой инерции стены D = Σ(R_i · s_i)', 'ROUND(SUM(H7:H12),2)', '0.00', 'безразм.', false, false],
     [18, 'Расчетная зимняя температура наружного воздуха t_н (табл. 6.3 по D)', excelDesignTempByD('C17'), '0.0', '°C', true, false],
-    [19, 'Фактический температурный перепад Δt_в = (t_в - t_н)/(R_0 · α_в)', "ROUND(('Ввод_и_Итоги'!$C$26-C18)/((1/'Ввод_и_Итоги'!$C$34+SUM(F7:F12)+1/'Ввод_и_Итоги'!$C$35)*'Ввод_и_Итоги'!$C$34),2)", '0.00', '°C', false, false],
-    [20, 'Температура внутренней поверхности τ_в = t_в − (t_в − t_н)/(R_0·α_в)', "ROUND('Ввод_и_Итоги'!$C$26-('Ввод_и_Итоги'!$C$26-C18)/((1/'Ввод_и_Итоги'!$C$34+SUM(F7:F12)+1/'Ввод_и_Итоги'!$C$35)*'Ввод_и_Итоги'!$C$34),2)", '0.00', '°C', true, false],
+    [19, 'Фактический температурный перепад Δt_в = (t_в - t_н)/(R_0 · α_в)', "ROUND(('Ввод_и_Итоги'!$C$26-C18)/($C$16*'Ввод_и_Итоги'!$C$34),2)", '0.00', '°C', false, false],
+    [20, 'Температура внутренней поверхности τ_в = t_в − (t_в − t_н)/(R_0·α_в)', "ROUND('Ввод_и_Итоги'!$C$26-('Ввод_и_Итоги'!$C$26-C18)/($C$16*'Ввод_и_Итоги'!$C$34),2)", '0.00', '°C', true, false],
     [21, 'Суммарное сопротивление паропроницанию R_п = 1/37 + ΣR_п.i + R_п.пи + 1/77', 'ROUND(1/37+SUM(J7:J12)+1/77,2)', '0.00', 'м²·ч·Па/мг', false, false],
     [22, 'Заключение по теплозащите и конденсации на поверхности', `IF(AND(C16>=C13,C20>'Ввод_и_Итоги'!$C$30,C19<='Ввод_и_Итоги'!$F$29),"СООТВЕТСТВУЕТ ✓","ТРЕБУЕТ ПРОВЕРКИ ✗")`, '@', 'СП 2.04.01-2020', true, true],
   ];
@@ -1407,6 +1457,8 @@ export async function buildCourseworkWorkbook(
     isVb: true,
   });
 
+  const excelTempFmt = calc.internalConditions.roundTemperaturesToOneDecimal ? '0.0' : '0.00';
+
   wallFokinRows.forEach((fr) => {
     const r = fr.row;
     wsWallMain.getRow(r).height = 20;
@@ -1421,20 +1473,20 @@ export async function buildCourseworkWorkbook(
     wsWallMain.getCell(`E${r}`).value = { formula: fr.rpCumF };
     styleFormulaCell(wsWallMain.getCell(`E${r}`), '0.000');
     wsWallMain.getCell(`F${r}`).value = {
-      formula: `IF(D${r}="","",'Ввод_и_Итоги'!$C$26-(('Ввод_и_Итоги'!$C$26-$C$18)/${R_wall_exact})*D${r})`,
+      formula: `IF(D${r}="","",IF('Ввод_и_Итоги'!$C$47="Да",ROUND('Ввод_и_Итоги'!$C$26-(('Ввод_и_Итоги'!$C$26-$C$18)/$C$16)*D${r},1),ROUND('Ввод_и_Итоги'!$C$26-(('Ввод_и_Итоги'!$C$26-$C$18)/$C$16)*D${r},2)))`,
     };
-    styleFormulaCell(wsWallMain.getCell(`F${r}`), '0.00');
+    styleFormulaCell(wsWallMain.getCell(`F${r}`), excelTempFmt);
     wsWallMain.getCell(`G${r}`).value = {
-      formula: `IF(D${r}="","",'Ввод_и_Итоги'!$C$26-(('Ввод_и_Итоги'!$C$26-'Ввод_и_Итоги'!$F$13)/${R_wall_exact})*D${r})`,
+      formula: `IF(D${r}="","",IF('Ввод_и_Итоги'!$C$47="Да",ROUND('Ввод_и_Итоги'!$C$26-(('Ввод_и_Итоги'!$C$26-'Ввод_и_Итоги'!$F$13)/$C$16)*D${r},1),ROUND('Ввод_и_Итоги'!$C$26-(('Ввод_и_Итоги'!$C$26-'Ввод_и_Итоги'!$F$13)/$C$16)*D${r},2)))`,
     };
-    styleFormulaCell(wsWallMain.getCell(`G${r}`), '0.00', true);
-    // ТОЧНАЯ ЛИНЕЙНАЯ ИНТЕРПОЛЯЦИЯ E(t) ПО ТАБЛИЦЕ Е.1 (по некругленному t_от.пер!)
+    styleFormulaCell(wsWallMain.getCell(`G${r}`), excelTempFmt, true);
+    // ЛИНЕЙНАЯ ИНТЕРПОЛЯЦИЯ E(t) ПО ТАБЛИЦЕ Е.1 (при C47="Да" — от округленного t_от.пер!)
     wsWallMain.getCell(`H${r}`).value = {
       formula: `IF(G${r}="","",${excelInterpE(`G${r}`, e1EndRow)})`,
     };
     styleFormulaCell(wsWallMain.getCell(`H${r}`), '0.0');
     wsWallMain.getCell(`I${r}`).value = {
-      formula: `IF(E${r}="","",ROUND('Ввод_и_Итоги'!$C$29-(('Ввод_и_Итоги'!$C$29-'Ввод_и_Итоги'!$F$17)/${Rp_wall_exact})*E${r},2))`,
+      formula: `IF(E${r}="","",ROUND('Ввод_и_Итоги'!$C$29-(('Ввод_и_Итоги'!$C$29-'Ввод_и_Итоги'!$F$17)/$C$21)*E${r},2))`,
     };
     styleFormulaCell(wsWallMain.getCell(`I${r}`), '0.00');
     wsWallMain.getCell(`J${r}`).value = { formula: `IF(H${r}="","",ROUND(H${r}-I${r},1))` };
@@ -1466,14 +1518,14 @@ export async function buildCourseworkWorkbook(
   styleLabelCell(wsWallMain.getCell('B45'), true);
   wsWallMain.getCell('C45').value = { formula: 'ROUND(SUM($D$7:$D$12)*1000,1)' };
   styleFormulaCell(wsWallMain.getCell('C45'), 'General');
-  wsWallMain.getCell('D45').value = { formula: R_wall_exact };
+  wsWallMain.getCell('D45').value = { formula: '$C$16' };
   styleFormulaCell(wsWallMain.getCell('D45'), '0.000');
-  wsWallMain.getCell('E45').value = { formula: Rp_wall_exact };
+  wsWallMain.getCell('E45').value = { formula: '$C$21' };
   styleFormulaCell(wsWallMain.getCell('E45'), '0.000');
   wsWallMain.getCell('F45').value = { formula: '$C$18' };
-  styleFormulaCell(wsWallMain.getCell('F45'), '0.00', true);
+  styleFormulaCell(wsWallMain.getCell('F45'), excelTempFmt, true);
   wsWallMain.getCell('G45').value = { formula: "'Ввод_и_Итоги'!$F$13" };
-  styleFormulaCell(wsWallMain.getCell('G45'), '0.00', true);
+  styleFormulaCell(wsWallMain.getCell('G45'), excelTempFmt, true);
   wsWallMain.getCell('H45').value = { formula: "'Ввод_и_Итоги'!$F$16" };
   styleFormulaCell(wsWallMain.getCell('H45'), '0.0', true);
   wsWallMain.getCell('I45').value = { formula: "ROUND('Ввод_и_Итоги'!$F$17,2)" };
@@ -1650,7 +1702,10 @@ export async function buildCourseworkWorkbook(
   writeRoofLookupLayerRow(7, 1, 'H', 'I', 'J', 'Внутренний слой');
   writeRoofLookupLayerRow(8, 2, 'K', 'L', 'M', 'Внутренний слой');
 
-  // Строка 9: Многопустотная ж/б плита (приведенное R_пл в F9, D_i и R_п.i по пустоте в H9/J9 с R_п.возд = 0)
+  // Формула сопротивления паропроницанию воздушной прослойки плиты (μ_возд = 1 ⇒ d/1, или 0 по СП)
+  const airGapRpExcel = `IF('Ввод_и_Итоги'!$C$48="μ_возд = 1 (δ/1)",$H$16,0)`;
+
+  // Строка 9: Многопустотная ж/б плита (фактическое R_пуст в F9, D_i и R_п.i по пустоте в H9/J9)
   wsRoofMain.getRow(9).height = 21;
   wsRoofMain.getCell('A9').value = 3;
   styleFormulaCell(wsRoofMain.getCell('A9'), '0', true);
@@ -1665,7 +1720,7 @@ export async function buildCourseworkWorkbook(
   styleFormulaCell(wsRoofMain.getCell('D9'), '0.000', true);
   wsRoofMain.getCell('E9').value = { formula: 'H18' };
   styleFormulaCell(wsRoofMain.getCell('E9'), '0.0000');
-  wsRoofMain.getCell('F9').value = { formula: 'H22' };
+  wsRoofMain.getCell('F9').value = { formula: 'ROUND(2*K15/H18+0.15,3)' };
   styleFormulaCell(wsRoofMain.getCell('F9'), '0.000', true);
   wsRoofMain.getCell('G9').value = { formula: 'K18' };
   styleFormulaCell(wsRoofMain.getCell('G9'), '0.00');
@@ -1673,9 +1728,11 @@ export async function buildCourseworkWorkbook(
   styleFormulaCell(wsRoofMain.getCell('H9'), '0.000');
   wsRoofMain.getCell('I9').value = 0.03;
   styleFormulaCell(wsRoofMain.getCell('I9'), '0.000');
-  wsRoofMain.getCell('J9').value = { formula: 'ROUND((2*K15)/I9,3)' };
+  wsRoofMain.getCell('J9').value = { formula: `ROUND((2*K15)/I9+${airGapRpExcel},3)` };
   styleFormulaCell(wsRoofMain.getCell('J9'), '0.000', true);
-  wsRoofMain.getCell('K9').value = 'ПЛИТА (R_п.возд=0)';
+  wsRoofMain.getCell('K9').value = {
+    formula: 'IF(\'Ввод_и_Итоги\'!$C$48="μ_возд = 1 (δ/1)","ПЛИТА (по пустоте, μ=1)","ПЛИТА (по пустоте, R_п=0)")',
+  };
   styleFormulaCell(wsRoofMain.getCell('K9'), '@', true);
 
   // Строка 10: Утеплитель покрытия
@@ -1741,28 +1798,26 @@ export async function buildCourseworkWorkbook(
   wsRoofMain.getCell('K13').value = { formula: `IF(J13>0,"ПАРОИЗОЛЯЦИЯ","Не установлена")` };
   styleFormulaCell(wsRoofMain.getCell('K13'), '@', true);
 
-  // Точные выражения сопротивлений теплопередаче и паропроницанию по пустоте и по ребру
+  // Точные выражения сопротивлений теплопередаче и паропроницанию по пустоте (основное фактическое сечение)
   const R_roof_void_exact = `(1/'Ввод_и_Итоги'!$C$34+$F$7+$F$8+(2*$K$15/$H$18+0.15)+$F$10+$F$11+$F$12+$F$13+1/'Ввод_и_Итоги'!$C$35)`;
-  // СП 2.04.01-2020 п. 10.5 и Шибеко п. 7.1.3: сопротивление паропроницанию замкнутой воздушной прослойки равно 0 (R_п.возд = 0)
-  const Rp_roof_void_exact = `(1/37+$J$7+$J$8+2*$K$15/0.03+$J$10+$J$11+$J$12+$J$13+1/77)`;
-  const R_roof_rib_exact = `(1/'Ввод_и_Итоги'!$C$34+$F$7+$F$8+$H$20+$F$10+$F$11+$F$12+$F$13+1/'Ввод_и_Итоги'!$C$35)`;
-  const Rp_roof_rib_exact = `(1/37+$J$7+$J$8+$H$15/0.03+$J$10+$J$11+$J$12+$J$13+1/77)`;
+  const R_roof_reduced_exact = `(1/'Ввод_и_Итоги'!$C$34+$F$7+$F$8+$H$22+$F$10+$F$11+$F$12+$F$13+1/'Ввод_и_Итоги'!$C$35)`;
+  const Rp_roof_void_exact = `(1/37+$J$7+$J$8+2*$K$15/0.03+${airGapRpExcel}+$J$10+$J$11+$J$12+$J$13+1/77)`;
 
   // Блок 2 (строки 14..26): Сводка расчета покрытия слева (A15:D26) + Геометрия плиты и параметры справа (E15:K26)
-  styleSectionRow(wsRoofMain, 14, 12, '2. ПОДБОР УТЕПЛИТЕЛЯ, РАСЧЕТ R_п ПОКРЫТИЯ И ГЕОМЕТРИЯ МНОГОПУСТОТНОЙ Ж/Б ПЛИТЫ');
+  styleSectionRow(wsRoofMain, 14, 12, '2. ПОДБОР УТЕПЛИТЕЛЯ, ФАКТИЧЕСКОЕ R_0^ф (ПО ПУСТОТЕ), R_п И ГЕОМЕТРИЯ МНОГОПУСТОТНОЙ ПЛИТЫ');
 
   const roofSummaryRows: [number, string, string, string, string, boolean, boolean][] = [
-    [15, 'Сопротивление покрытия без утеплителя R_без_ут', `ROUND(1/'Ввод_и_Итоги'!$C$34+F7+F8+F9+F11+F12+F13+1/'Ввод_и_Итоги'!$C$35,4)`, '0.000', 'м²·°C/Вт', false, false],
+    [15, 'Сопротивление покрытия без утеплителя R_без_ут (с R_пл)', `ROUND(1/'Ввод_и_Итоги'!$C$34+F7+F8+H22+F11+F12+F13+1/'Ввод_и_Итоги'!$C$35,4)`, '0.000', 'м²·°C/Вт', false, false],
     [16, 'Требуемое сопротивление теплопередаче R_пр = R_норм · n', `ROUND('Ввод_и_Итоги'!$F$27*$J$5,2)`, '0.00', 'м²·°C/Вт', true, false],
     [17, 'Расчетная толщина утеплителя δ_ут.расч = (R_пр - R_без_ут)·λ_ут', `ROUND((C16-C15)*'Ввод_и_Итоги'!$F$33,3)`, '0.000', 'м', false, false],
     [18, 'Принятая толщина утеплителя δ_ут.прин (ручн. правка в K19)', 'IF(K19="",MAX(0.05,ROUNDUP(C17,2)),K19)', '0.00', 'м', true, true],
-    [19, 'Фактическое приведенное сопротивление покрытия R_0', `ROUND(1/'Ввод_и_Итоги'!$C$34+SUM(F7:F13)+1/'Ввод_и_Итоги'!$C$35,2)`, '0.00', 'м²·°C/Вт', true, true],
-    [20, 'Фактическое сопротивление по сечению через пустоту R_0^пуст', `ROUND(${R_roof_void_exact},2)`, '0.00', 'м²·°C/Вт', false, false],
+    [19, 'Фактическое сопротивление покрытия R_0^ф (по пустоте)', `ROUND(${R_roof_void_exact},2)`, '0.00', 'м²·°C/Вт', true, true],
+    [20, 'Приведенное сопротивление R_0^прив (справочно, с R_пл)', `ROUND(${R_roof_reduced_exact},2)`, '0.00', 'м²·°C/Вт', false, false],
     [21, 'Тепловая инерция покрытия по пустоте D_покрытия (s_возд = 0)', 'ROUND(SUM(H7:H13),2)', '0.00', 'безразм.', false, false],
     [22, 'Расчетная зимняя температура t_н для покрытия (по D_покрытия)', excelDesignTempByD('C21'), '0.0', '°C', true, false],
-    [23, 'Температура внутренней поверхности потолка τ_в (по пустоте)', `ROUND('Ввод_и_Итоги'!$C$26-('Ввод_и_Итоги'!$C$26-C22)/(${R_roof_void_exact}*'Ввод_и_Итоги'!$C$34),2)`, '0.00', '°C', true, false],
-    [24, 'Суммарное сопротивление паропроницанию R_п (по пустоте, R_п.возд=0)', `ROUND(${Rp_roof_void_exact},2)`, '0.00', 'м²·ч·Па/мг', true, true],
-    [25, 'Суммарное сопротивление паропроницанию R_п (по сплошному ребру)', `ROUND(${Rp_roof_rib_exact},2)`, '0.00', 'м²·ч·Па/мг', true, false],
+    [23, 'Температура внутренней поверхности потолка τ_в (по пустоте)', `ROUND('Ввод_и_Итоги'!$C$26-('Ввод_и_Итоги'!$C$26-C22)/($C$19*'Ввод_и_Итоги'!$C$34),2)`, '0.00', '°C', true, false],
+    [24, 'Суммарное сопротивление паропроницанию R_п (по пустоте)', `ROUND(${Rp_roof_void_exact},2)`, '0.00', 'м²·ч·Па/мг', true, true],
+    [25, 'Сопротивление паропроницанию возд. прослойки R_п.возд', `ROUND(${airGapRpExcel},3)`, '0.000', 'м²·ч·Па/мг', false, false],
     [26, 'Заключение по покрытию / чердачному перекрытию', `IF(AND(C19>=C16,C23>'Ввод_и_Итоги'!$C$30),"СООТВЕТСТВУЕТ ✓","ТРЕБУЕТ ПРОВЕРКИ ✗")`, '@', 'СП 2.04.01-2020', true, true],
   ];
   roofSummaryRows.forEach(([r, lbl, formula, fmt, unit, bold, accent]) => {
@@ -1841,10 +1896,10 @@ export async function buildCourseworkWorkbook(
     ],
     [
       23,
-      'τ_в по ребру (худшее сеч.), °C',
-      `ROUND('Ввод_и_Итоги'!$C$26-('Ввод_и_Итоги'!$C$26-C22)/(${R_roof_rib_exact}*'Ввод_и_Итоги'!$C$34),2)`,
-      '0.00', true, false,
-      'R_0 по ребру, м²·°C/Вт:', `ROUND(${R_roof_rib_exact},2)`, '0.00', false, false, false,
+      'R_пуст по пустоте = 2·δ_ф/λ_б + 0,15',
+      'ROUND(2*K15/H18+0.15,3)',
+      '0.000', true, true,
+      'Перепад Δt_в (по пустоте), °C:', `ROUND(('Ввод_и_Итоги'!$C$26-C22)/($C$19*'Ввод_и_Итоги'!$C$34),2)`, '0.00', false, false, false,
     ],
   ];
 
@@ -1896,14 +1951,14 @@ export async function buildCourseworkWorkbook(
   };
   styleLabelCell(wsRoofMain.getCell('E26'));
 
-  // Таблица 3 (строки 30..47): Влажностный режим покрытия (Сечение I по пустоте — с ЯВНЫМ слоем пароизоляции, интерполяцией E(t) и R_п.возд = 0!)
-  styleSectionRow(wsRoofMain, 30, 12, '3. ВЛАЖНОСТНЫЙ РЕЖИМ ПОКРЫТИЯ (СЕЧЕНИЕ I ПО ПУСТОТЕ ПЛИТЫ, ЯВНЫЙ СЛОЙ ПАРОИЗОЛЯЦИИ, R_п.возд = 0)');
+  // Таблица 3 (строки 30..47): Влажностный режим покрытия (ТОЛЬКО сечение по пустоте — с ЯВНЫМ слоем пароизоляции, интерполяцией E(t), μ_возд из C48 и округлением t_x из C47!)
+  styleSectionRow(wsRoofMain, 30, 12, '3. ВЛАЖНОСТНЫЙ РЕЖИМ ПОКРЫТИЯ (СЕЧЕНИЕ ПО ПУСТОТЕ ПЛИТЫ, ЯВНЫЙ СЛОЙ ПАРОИЗОЛЯЦИИ, μ_возд ИЗ ВВОДА)');
 
   // Строка 31: Пояснение отличия столбцов t_зима и t_от.пер
   wsRoofMain.mergeCells('A31:L31');
   const roofLegendCell = wsRoofMain.getCell('A31');
   roofLegendCell.value =
-    'ПОЯСНЕНИЕ К СТОЛБЦАМ t_зима И t_от.пер:  • t_зима (при расчетной зимней t_н) — берется для проверки τ_в > t_р и перепада Δt_в ≤ Δt_в.норм (разд. 3.2);  • t_от.пер (при средней t_н.от за отоп. период) — берется для расчета E(t), e(x), метода Фокина (подбор пароизоляции), графиков Шибеко и AutoCAD (разд. 3.3). При выборе пароизоляции появляется отдельная строка «★ Пароизоляция» в позиции из Ввод_и_Итоги!C46.';
+    'ПОЯСНЕНИЕ К СТОЛБЦАМ t_зима И t_от.пер:  • t_зима (при расчетной зимней t_н) — берется для проверки τ_в > t_р и перепада Δt_в ≤ Δt_в.норм (разд. 3.2);  • t_от.пер (при средней t_н.от за отоп. период) — берется для расчета E(t), e(x), метода Фокина, графиков Шибеко и AutoCAD (разд. 3.3). Округление t_x до 0,1 °C (с пересчётом E_x) управляется в Ввод_и_Итоги!C47, а учёт возд. прослойки (μ_возд = 1 или R_п.возд = 0) — в Ввод_и_Итоги!C48.';
   roofLegendCell.font = { name: 'Calibri', size: 9, bold: true, color: { argb: 'FF1E3A5F' } };
   roofLegendCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFEFF6FF' } };
   roofLegendCell.alignment = { vertical: 'middle', horizontal: 'left', wrapText: true, indent: 1 };
@@ -1932,9 +1987,9 @@ export async function buildCourseworkWorkbook(
   wsRoofMain.getCell('E33').value = 0;
   styleFormulaCell(wsRoofMain.getCell('E33'), '0.000');
   wsRoofMain.getCell('F33').value = { formula: "'Ввод_и_Итоги'!$C$26" };
-  styleFormulaCell(wsRoofMain.getCell('F33'), '0.00', true);
+  styleFormulaCell(wsRoofMain.getCell('F33'), excelTempFmt, true);
   wsRoofMain.getCell('G33').value = { formula: "'Ввод_и_Итоги'!$C$26" };
-  styleFormulaCell(wsRoofMain.getCell('G33'), '0.00', true);
+  styleFormulaCell(wsRoofMain.getCell('G33'), excelTempFmt, true);
   wsRoofMain.getCell('H33').value = { formula: "'Ввод_и_Итоги'!$C$28" };
   styleFormulaCell(wsRoofMain.getCell('H33'), '0.0', true);
   wsRoofMain.getCell('I33').value = { formula: "ROUND('Ввод_и_Итоги'!$C$29,2)" };
@@ -1962,14 +2017,14 @@ export async function buildCourseworkWorkbook(
     [2, 'IF($C$7="","(нет внутр. слоя — пропуск)","Граница: "&$B$7)', `IF($C$7="","",ROUND(($D$7+$D$8)*1000+${rVbX(0)},1))`, `IF($C$7="","",1/'Ввод_и_Итоги'!$C$34+$F$7+$F$8+${rVbR(0)})`, `IF($C$7="","",1/37+$J$7+$J$8+${rVbRp(0)})`],
     ['ПИ.1', `IF(AND($J$13>0,$H$25=1),${rVbLabel},"(позиция ПИ не здесь — пропуск)")`, `IF(AND($J$13>0,$H$25=1),ROUND(($D$7+$D$8+$D$13)*1000,1),"")`, `IF(AND($J$13>0,$H$25=1),1/'Ввод_и_Итоги'!$C$34+$F$7+$F$8+$F$13,"")`, `IF(AND($J$13>0,$H$25=1),1/37+$J$7+$J$8+$J$13,"")`, false, true],
     [3, '"Граница: Нижняя полка ж/б плиты"', `ROUND(($D$7+$D$8+$K$15)*1000+${rVbX(1)},1)`, `1/'Ввод_и_Итоги'!$C$34+$F$7+$F$8+$K$15/$H$18+${rVbR(1)}`, `1/37+$J$7+$J$8+$K$15/0.03+${rVbRp(1)}`],
-    [4, '"Граница: Воздушная прослойка (пустота d, R_п=0)"', `ROUND(($D$7+$D$8+$K$15+$H$16)*1000+${rVbX(1)},1)`, `1/'Ввод_и_Итоги'!$C$34+$F$7+$F$8+$K$15/$H$18+0.15+${rVbR(1)}`, `1/37+$J$7+$J$8+$K$15/0.03+${rVbRp(1)}`],
-    [5, '"Граница: Верхняя полка ж/б плиты"', `ROUND(($D$7+$D$8+$H$15)*1000+${rVbX(1)},1)`, `1/'Ввод_и_Итоги'!$C$34+$F$7+$F$8+2*$K$15/$H$18+0.15+${rVbR(1)}`, `1/37+$J$7+$J$8+2*$K$15/0.03+${rVbRp(1)}`],
-    ['ПИ.2', `IF(AND($J$13>0,$H$25=2),${rVbLabel},"(позиция ПИ не здесь — пропуск)")`, `IF(AND($J$13>0,$H$25=2),ROUND(($D$7+$D$8+$H$15+$D$13)*1000,1),"")`, `IF(AND($J$13>0,$H$25=2),1/'Ввод_и_Итоги'!$C$34+$F$7+$F$8+2*$K$15/$H$18+0.15+$F$13,"")`, `IF(AND($J$13>0,$H$25=2),1/37+$J$7+$J$8+2*$K$15/0.03+$J$13,"")`, false, true],
-    [6, '"★ Середина утеплителя ("&ROUND($D$10*500,0)&" мм)"', `ROUND(($D$7+$D$8+$H$15+$D$10/2)*1000+${rVbX(2)},1)`, `1/'Ввод_и_Итоги'!$C$34+$F$7+$F$8+2*$K$15/$H$18+0.15+${rVbR(2)}+$F$10/2`, `1/37+$J$7+$J$8+2*$K$15/0.03+${rVbRp(2)}+$J$10/2`, true, false],
-    [7, '"Граница: Утеплитель "&\'Ввод_и_Итоги\'!$C$11', `ROUND(($D$7+$D$8+$H$15+$D$10)*1000+${rVbX(2)},1)`, `1/'Ввод_и_Итоги'!$C$34+$F$7+$F$8+2*$K$15/$H$18+0.15+${rVbR(2)}+$F$10`, `1/37+$J$7+$J$8+2*$K$15/0.03+${rVbRp(2)}+$J$10`],
-    ['ПИ.3', `IF(AND($J$13>0,$H$25=3),${rVbLabel},"(позиция ПИ не здесь — пропуск)")`, `IF(AND($J$13>0,$H$25=3),ROUND(($D$7+$D$8+$H$15+$D$10+$D$13)*1000,1),"")`, `IF(AND($J$13>0,$H$25=3),1/'Ввод_и_Итоги'!$C$34+$F$7+$F$8+2*$K$15/$H$18+0.15+$F$10+$F$13,"")`, `IF(AND($J$13>0,$H$25=3),1/37+$J$7+$J$8+2*$K$15/0.03+$J$10+$J$13,"")`, false, true],
-    [8, 'IF($C$12="","(1 нар. слой — пропуск)","Граница: "&$B$11&" (под кровлей)")', `IF($C$12="","",ROUND(($D$7+$D$8+$H$15+$D$10+$D$11)*1000+${rVbX(3)},1))`, `IF($C$12="","",1/'Ввод_и_Итоги'!$C$34+$F$7+$F$8+2*$K$15/$H$18+0.15+$F$10+$F$11+${rVbR(3)})`, `IF($C$12="","",1/37+$J$7+$J$8+2*$K$15/0.03+$J$10+$J$11+${rVbRp(3)})`],
-    [9, '"Наружная поверхность покрытия τ_н"', `ROUND(($D$7+$D$8+$H$15+$D$10+$D$11+$D$12)*1000+${rVbX(3)},1)`, `1/'Ввод_и_Итоги'!$C$34+$F$7+$F$8+2*$K$15/$H$18+0.15+$F$10+$F$11+$F$12+${rVbR(3)}`, `1/37+$J$7+$J$8+2*$K$15/0.03+$J$10+$J$11+$J$12+${rVbRp(3)}`],
+    [4, 'IF(\'Ввод_и_Итоги\'!$C$48="μ_возд = 1 (δ/1)","Граница: Воздушная прослойка (пустота d, μ_возд=1)","Граница: Воздушная прослойка (пустота d, R_п=0)")', `ROUND(($D$7+$D$8+$K$15+$H$16)*1000+${rVbX(1)},1)`, `1/'Ввод_и_Итоги'!$C$34+$F$7+$F$8+$K$15/$H$18+0.15+${rVbR(1)}`, `1/37+$J$7+$J$8+$K$15/0.03+${airGapRpExcel}+${rVbRp(1)}`],
+    [5, '"Граница: Верхняя полка ж/б плиты"', `ROUND(($D$7+$D$8+$H$15)*1000+${rVbX(1)},1)`, `1/'Ввод_и_Итоги'!$C$34+$F$7+$F$8+2*$K$15/$H$18+0.15+${rVbR(1)}`, `1/37+$J$7+$J$8+2*$K$15/0.03+${airGapRpExcel}+${rVbRp(1)}`],
+    ['ПИ.2', `IF(AND($J$13>0,$H$25=2),${rVbLabel},"(позиция ПИ не здесь — пропуск)")`, `IF(AND($J$13>0,$H$25=2),ROUND(($D$7+$D$8+$H$15+$D$13)*1000,1),"")`, `IF(AND($J$13>0,$H$25=2),1/'Ввод_и_Итоги'!$C$34+$F$7+$F$8+2*$K$15/$H$18+0.15+$F$13,"")`, `IF(AND($J$13>0,$H$25=2),1/37+$J$7+$J$8+2*$K$15/0.03+${airGapRpExcel}+$J$13,"")`, false, true],
+    [6, '"★ Середина утеплителя ("&ROUND($D$10*500,0)&" мм)"', `ROUND(($D$7+$D$8+$H$15+$D$10/2)*1000+${rVbX(2)},1)`, `1/'Ввод_и_Итоги'!$C$34+$F$7+$F$8+2*$K$15/$H$18+0.15+${rVbR(2)}+$F$10/2`, `1/37+$J$7+$J$8+2*$K$15/0.03+${airGapRpExcel}+${rVbRp(2)}+$J$10/2`, true, false],
+    [7, '"Граница: Утеплитель "&\'Ввод_и_Итоги\'!$C$11', `ROUND(($D$7+$D$8+$H$15+$D$10)*1000+${rVbX(2)},1)`, `1/'Ввод_и_Итоги'!$C$34+$F$7+$F$8+2*$K$15/$H$18+0.15+${rVbR(2)}+$F$10`, `1/37+$J$7+$J$8+2*$K$15/0.03+${airGapRpExcel}+${rVbRp(2)}+$J$10`],
+    ['ПИ.3', `IF(AND($J$13>0,$H$25=3),${rVbLabel},"(позиция ПИ не здесь — пропуск)")`, `IF(AND($J$13>0,$H$25=3),ROUND(($D$7+$D$8+$H$15+$D$10+$D$13)*1000,1),"")`, `IF(AND($J$13>0,$H$25=3),1/'Ввод_и_Итоги'!$C$34+$F$7+$F$8+2*$K$15/$H$18+0.15+$F$10+$F$13,"")`, `IF(AND($J$13>0,$H$25=3),1/37+$J$7+$J$8+2*$K$15/0.03+${airGapRpExcel}+$J$10+$J$13,"")`, false, true],
+    [8, 'IF($C$12="","(1 нар. слой — пропуск)","Граница: "&$B$11&" (под кровлей)")', `IF($C$12="","",ROUND(($D$7+$D$8+$H$15+$D$10+$D$11)*1000+${rVbX(3)},1))`, `IF($C$12="","",1/'Ввод_и_Итоги'!$C$34+$F$7+$F$8+2*$K$15/$H$18+0.15+$F$10+$F$11+${rVbR(3)})`, `IF($C$12="","",1/37+$J$7+$J$8+2*$K$15/0.03+${airGapRpExcel}+$J$10+$J$11+${rVbRp(3)})`],
+    [9, '"Наружная поверхность покрытия τ_н"', `ROUND(($D$7+$D$8+$H$15+$D$10+$D$11+$D$12)*1000+${rVbX(3)},1)`, `1/'Ввод_и_Итоги'!$C$34+$F$7+$F$8+2*$K$15/$H$18+0.15+$F$10+$F$11+$F$12+${rVbR(3)}`, `1/37+$J$7+$J$8+2*$K$15/0.03+${airGapRpExcel}+$J$10+$J$11+$J$12+${rVbRp(3)}`],
   ];
 
   roofVoidPts.forEach(([idx, nameF, xF, rF, rpF, isMid, isVb], i) => {
@@ -1985,13 +2040,19 @@ export async function buildCourseworkWorkbook(
     styleFormulaCell(wsRoofMain.getCell(`D${r}`), '0.000');
     wsRoofMain.getCell(`E${r}`).value = { formula: rpF };
     styleFormulaCell(wsRoofMain.getCell(`E${r}`), '0.000');
-    wsRoofMain.getCell(`F${r}`).value = { formula: `IF(D${r}="","",'Ввод_и_Итоги'!$C$26-(('Ввод_и_Итоги'!$C$26-$C$22)/${R_roof_void_exact})*D${r})` };
-    styleFormulaCell(wsRoofMain.getCell(`F${r}`), '0.00');
-    wsRoofMain.getCell(`G${r}`).value = { formula: `IF(D${r}="","",'Ввод_и_Итоги'!$C$26-(('Ввод_и_Итоги'!$C$26-'Ввод_и_Итоги'!$F$13)/${R_roof_void_exact})*D${r})` };
-    styleFormulaCell(wsRoofMain.getCell(`G${r}`), '0.00', true);
+    wsRoofMain.getCell(`F${r}`).value = {
+      formula: `IF(D${r}="","",IF('Ввод_и_Итоги'!$C$47="Да",ROUND('Ввод_и_Итоги'!$C$26-(('Ввод_и_Итоги'!$C$26-$C$22)/$C$19)*D${r},1),ROUND('Ввод_и_Итоги'!$C$26-(('Ввод_и_Итоги'!$C$26-$C$22)/$C$19)*D${r},2)))`,
+    };
+    styleFormulaCell(wsRoofMain.getCell(`F${r}`), excelTempFmt);
+    wsRoofMain.getCell(`G${r}`).value = {
+      formula: `IF(D${r}="","",IF('Ввод_и_Итоги'!$C$47="Да",ROUND('Ввод_и_Итоги'!$C$26-(('Ввод_и_Итоги'!$C$26-'Ввод_и_Итоги'!$F$13)/$C$19)*D${r},1),ROUND('Ввод_и_Итоги'!$C$26-(('Ввод_и_Итоги'!$C$26-'Ввод_и_Итоги'!$F$13)/$C$19)*D${r},2)))`,
+    };
+    styleFormulaCell(wsRoofMain.getCell(`G${r}`), excelTempFmt, true);
     wsRoofMain.getCell(`H${r}`).value = { formula: `IF(G${r}="","",${excelInterpE(`G${r}`, e1EndRow)})` };
     styleFormulaCell(wsRoofMain.getCell(`H${r}`), '0.0');
-    wsRoofMain.getCell(`I${r}`).value = { formula: `IF(E${r}="","",ROUND('Ввод_и_Итоги'!$C$29-(('Ввод_и_Итоги'!$C$29-'Ввод_и_Итоги'!$F$17)/${Rp_roof_void_exact})*E${r},2))` };
+    wsRoofMain.getCell(`I${r}`).value = {
+      formula: `IF(E${r}="","",ROUND('Ввод_и_Итоги'!$C$29-(('Ввод_и_Итоги'!$C$29-'Ввод_и_Итоги'!$F$17)/$C$24)*E${r},2))`,
+    };
     styleFormulaCell(wsRoofMain.getCell(`I${r}`), '0.00');
     wsRoofMain.getCell(`J${r}`).value = { formula: `IF(H${r}="","",ROUND(H${r}-I${r},1))` };
     styleFormulaCell(wsRoofMain.getCell(`J${r}`), '0.0', true);
@@ -2019,14 +2080,14 @@ export async function buildCourseworkWorkbook(
   styleLabelCell(wsRoofMain.getCell('B47'), true);
   wsRoofMain.getCell('C47').value = { formula: 'ROUND(SUM($D$7:$D$13)*1000,1)' };
   styleFormulaCell(wsRoofMain.getCell('C47'), 'General');
-  wsRoofMain.getCell('D47').value = { formula: R_roof_void_exact };
+  wsRoofMain.getCell('D47').value = { formula: '$C$19' };
   styleFormulaCell(wsRoofMain.getCell('D47'), '0.000');
-  wsRoofMain.getCell('E47').value = { formula: Rp_roof_void_exact };
+  wsRoofMain.getCell('E47').value = { formula: '$C$24' };
   styleFormulaCell(wsRoofMain.getCell('E47'), '0.000');
   wsRoofMain.getCell('F47').value = { formula: '$C$22' };
-  styleFormulaCell(wsRoofMain.getCell('F47'), '0.00', true);
+  styleFormulaCell(wsRoofMain.getCell('F47'), excelTempFmt, true);
   wsRoofMain.getCell('G47').value = { formula: "'Ввод_и_Итоги'!$F$13" };
-  styleFormulaCell(wsRoofMain.getCell('G47'), '0.00', true);
+  styleFormulaCell(wsRoofMain.getCell('G47'), excelTempFmt, true);
   wsRoofMain.getCell('H47').value = { formula: "'Ввод_и_Итоги'!$F$16" };
   styleFormulaCell(wsRoofMain.getCell('H47'), '0.0', true);
   wsRoofMain.getCell('I47').value = { formula: "ROUND('Ввод_и_Итоги'!$F$17,2)" };
@@ -2039,128 +2100,6 @@ export async function buildCourseworkWorkbook(
   styleFormulaCell(wsRoofMain.getCell('L47'), '@');
   for (let c = 1; c <= 11; c++) {
     wsRoofMain.getCell(47, c).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF1F5F9' } };
-  }
-
-  // Таблица 4 (строки 49..62): Худшее сечение (Сечение II по сплошному бетонному ребру плиты — с явной строкой ПИ и ранжированием L52:L61)
-  styleSectionRow(wsRoofMain, 49, 12, '4. ХУДШЕЕ СЕЧЕНИЕ ПОКРЫТИЯ (СЕЧЕНИЕ II ПО СПЛОШНОМУ БЕТОННОМУ РЕБРУ ПЛИТЫ)');
-  styleTableHeader(wsRoofMain, 50, [
-    '№', 'Сечение / граница слоя (по ребру)', 'x, мм', 'R_накопл',
-    'R_п.накопл', 't_зима, °C\n(при t_н — для τ_в)', 't_от.пер, °C\n(при t_н.от — для E, e)', 'E(t), Па\n(интерп. Е.1)',
-    'e_x, Па', 'Δ = E - e, Па', 'Конденсация', '№ акт.',
-  ]);
-  wsRoofMain.getRow(50).height = 34;
-
-  // Строка 51: Внутренний воздух (ребро)
-  wsRoofMain.getRow(51).height = 21;
-  wsRoofMain.getCell('A51').value = 'Воздух вн.';
-  styleFormulaCell(wsRoofMain.getCell('A51'), '@', true);
-  wsRoofMain.getCell('B51').value = {
-    formula: '"Внутренний воздух помещения (t_в = "&\'Ввод_и_Итоги\'!$C$26&"°C, φ_в = "&\'Ввод_и_Итоги\'!$C$27&"%)"',
-  };
-  styleLabelCell(wsRoofMain.getCell('B51'), true);
-  wsRoofMain.getCell('C51').value = 0;
-  styleFormulaCell(wsRoofMain.getCell('C51'), '0');
-  wsRoofMain.getCell('D51').value = 0;
-  styleFormulaCell(wsRoofMain.getCell('D51'), '0.000');
-  wsRoofMain.getCell('E51').value = 0;
-  styleFormulaCell(wsRoofMain.getCell('E51'), '0.000');
-  wsRoofMain.getCell('F51').value = { formula: "'Ввод_и_Итоги'!$C$26" };
-  styleFormulaCell(wsRoofMain.getCell('F51'), '0.00', true);
-  wsRoofMain.getCell('G51').value = { formula: "'Ввод_и_Итоги'!$C$26" };
-  styleFormulaCell(wsRoofMain.getCell('G51'), '0.00', true);
-  wsRoofMain.getCell('H51').value = { formula: "'Ввод_и_Итоги'!$C$28" };
-  styleFormulaCell(wsRoofMain.getCell('H51'), '0.0', true);
-  wsRoofMain.getCell('I51').value = { formula: "ROUND('Ввод_и_Итоги'!$C$29,2)" };
-  styleFormulaCell(wsRoofMain.getCell('I51'), '0.00', true);
-  wsRoofMain.getCell('J51').value = { formula: 'ROUND(H51-I51,1)' };
-  styleFormulaCell(wsRoofMain.getCell('J51'), '0.0', true);
-  wsRoofMain.getCell('K51').value = 'Внутр. воздух';
-  styleFormulaCell(wsRoofMain.getCell('K51'), '@', true);
-  wsRoofMain.getCell('L51').value = '';
-  styleFormulaCell(wsRoofMain.getCell('L51'), '@');
-  for (let c = 1; c <= 11; c++) {
-    wsRoofMain.getCell(51, c).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE0F2FE' } };
-  }
-
-  const roofRibPts: [string | number, string, string, string, string, boolean?, boolean?][] = [
-    [1, '"Внутренняя поверхность потолка τ_в (по ребру)"', '0', "1/'Ввод_и_Итоги'!$C$34", '1/37'],
-    ['ПИ.0', `IF(AND($J$13>0,$H$25=0),${rVbLabel},"(позиция ПИ не здесь — пропуск)")`, `IF(AND($J$13>0,$H$25=0),ROUND($D$13*1000,1),"")`, `IF(AND($J$13>0,$H$25=0),1/'Ввод_и_Итоги'!$C$34+$F$13,"")`, `IF(AND($J$13>0,$H$25=0),1/37+$J$13,"")`, false, true],
-    [2, 'IF($C$7="","(нет внутр. слоя — пропуск)","Граница: "&$B$7)', `IF($C$7="","",ROUND(($D$7+$D$8)*1000+${rVbX(0)},1))`, `IF($C$7="","",1/'Ввод_и_Итоги'!$C$34+$F$7+$F$8+${rVbR(0)})`, `IF($C$7="","",1/37+$J$7+$J$8+${rVbRp(0)})`],
-    ['ПИ.1', `IF(AND($J$13>0,$H$25=1),${rVbLabel},"(позиция ПИ не здесь — пропуск)")`, `IF(AND($J$13>0,$H$25=1),ROUND(($D$7+$D$8+$D$13)*1000,1),"")`, `IF(AND($J$13>0,$H$25=1),1/'Ввод_и_Итоги'!$C$34+$F$7+$F$8+$F$13,"")`, `IF(AND($J$13>0,$H$25=1),1/37+$J$7+$J$8+$J$13,"")`, false, true],
-    [3, '"Граница: Сплошное ж/б ребро плиты"', `ROUND(($D$7+$D$8+$H$15)*1000+${rVbX(1)},1)`, `1/'Ввод_и_Итоги'!$C$34+$F$7+$F$8+$H$20+${rVbR(1)}`, `1/37+$J$7+$J$8+$H$15/0.03+${rVbRp(1)}`],
-    ['ПИ.2', `IF(AND($J$13>0,$H$25=2),${rVbLabel},"(позиция ПИ не здесь — пропуск)")`, `IF(AND($J$13>0,$H$25=2),ROUND(($D$7+$D$8+$H$15+$D$13)*1000,1),"")`, `IF(AND($J$13>0,$H$25=2),1/'Ввод_и_Итоги'!$C$34+$F$7+$F$8+$H$20+$F$13,"")`, `IF(AND($J$13>0,$H$25=2),1/37+$J$7+$J$8+$H$15/0.03+$J$13,"")`, false, true],
-    [4, '"★ Середина утеплителя ("&ROUND($D$10*500,0)&" мм)"', `ROUND(($D$7+$D$8+$H$15+$D$10/2)*1000+${rVbX(2)},1)`, `1/'Ввод_и_Итоги'!$C$34+$F$7+$F$8+$H$20+${rVbR(2)}+$F$10/2`, `1/37+$J$7+$J$8+$H$15/0.03+${rVbRp(2)}+$J$10/2`, true, false],
-    [5, '"Граница: Утеплитель "&\'Ввод_и_Итоги\'!$C$11', `ROUND(($D$7+$D$8+$H$15+$D$10)*1000+${rVbX(2)},1)`, `1/'Ввод_и_Итоги'!$C$34+$F$7+$F$8+$H$20+${rVbR(2)}+$F$10`, `1/37+$J$7+$J$8+$H$15/0.03+${rVbRp(2)}+$J$10`],
-    ['ПИ.3', `IF(AND($J$13>0,$H$25=3),${rVbLabel},"(позиция ПИ не здесь — пропуск)")`, `IF(AND($J$13>0,$H$25=3),ROUND(($D$7+$D$8+$H$15+$D$10+$D$13)*1000,1),"")`, `IF(AND($J$13>0,$H$25=3),1/'Ввод_и_Итоги'!$C$34+$F$7+$F$8+$H$20+$F$10+$F$13,"")`, `IF(AND($J$13>0,$H$25=3),1/37+$J$7+$J$8+$H$15/0.03+$J$10+$J$13,"")`, false, true],
-    [6, '"Наружная поверхность покрытия τ_н"', `ROUND(($D$7+$D$8+$H$15+$D$10+$D$11+$D$12)*1000+${rVbX(3)},1)`, `1/'Ввод_и_Итоги'!$C$34+$F$7+$F$8+$H$20+$F$10+$F$11+$F$12+${rVbR(3)}`, `1/37+$J$7+$J$8+$H$15/0.03+$J$10+$J$11+$J$12+${rVbRp(3)}`],
-  ];
-  roofRibPts.forEach(([idx, nameF, xF, rF, rpF, isMid, isVb], i) => {
-    const r = 52 + i; // 52..61
-    wsRoofMain.getRow(r).height = 20;
-    wsRoofMain.getCell(`A${r}`).value = idx;
-    styleFormulaCell(wsRoofMain.getCell(`A${r}`), '@', Boolean(isVb));
-    wsRoofMain.getCell(`B${r}`).value = { formula: nameF };
-    styleLabelCell(wsRoofMain.getCell(`B${r}`), Boolean(isMid || isVb));
-    wsRoofMain.getCell(`C${r}`).value = { formula: xF };
-    styleFormulaCell(wsRoofMain.getCell(`C${r}`), 'General');
-    wsRoofMain.getCell(`D${r}`).value = { formula: rF };
-    styleFormulaCell(wsRoofMain.getCell(`D${r}`), '0.000');
-    wsRoofMain.getCell(`E${r}`).value = { formula: rpF };
-    styleFormulaCell(wsRoofMain.getCell(`E${r}`), '0.000');
-    wsRoofMain.getCell(`F${r}`).value = { formula: `IF(D${r}="","",'Ввод_и_Итоги'!$C$26-(('Ввод_и_Итоги'!$C$26-$C$22)/${R_roof_rib_exact})*D${r})` };
-    styleFormulaCell(wsRoofMain.getCell(`F${r}`), '0.00');
-    wsRoofMain.getCell(`G${r}`).value = { formula: `IF(D${r}="","",'Ввод_и_Итоги'!$C$26-(('Ввод_и_Итоги'!$C$26-'Ввод_и_Итоги'!$F$13)/${R_roof_rib_exact})*D${r})` };
-    styleFormulaCell(wsRoofMain.getCell(`G${r}`), '0.00', true);
-    wsRoofMain.getCell(`H${r}`).value = { formula: `IF(G${r}="","",${excelInterpE(`G${r}`, e1EndRow)})` };
-    styleFormulaCell(wsRoofMain.getCell(`H${r}`), '0.0');
-    wsRoofMain.getCell(`I${r}`).value = { formula: `IF(E${r}="","",ROUND('Ввод_и_Итоги'!$C$29-(('Ввод_и_Итоги'!$C$29-'Ввод_и_Итоги'!$F$17)/${Rp_roof_rib_exact})*E${r},2))` };
-    styleFormulaCell(wsRoofMain.getCell(`I${r}`), '0.00');
-    wsRoofMain.getCell(`J${r}`).value = { formula: `IF(H${r}="","",ROUND(H${r}-I${r},1))` };
-    styleFormulaCell(wsRoofMain.getCell(`J${r}`), '0.0', true);
-    wsRoofMain.getCell(`K${r}`).value = { formula: `IF(J${r}="","",IF(J${r}>0,"Нет конденсата ✓","НУЖНА ПАРОИЗОЛЯЦИЯ ✗"))` };
-    styleFormulaCell(wsRoofMain.getCell(`K${r}`), '@', true);
-    wsRoofMain.getCell(`L${r}`).value =
-      r === 52 ? 1 : { formula: `IF(C${r}="","",MAX($L$52:L${r - 1})+1)` };
-    styleFormulaCell(wsRoofMain.getCell(`L${r}`), '0');
-    if (isMid) {
-      wsRoofMain.getCell(`B${r}`).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: COLORS.midFill } };
-    }
-    if (isVb) {
-      wsRoofMain.getCell(`B${r}`).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: COLORS.vbFill } };
-      wsRoofMain.getCell(`B${r}`).font = { name: 'Calibri', size: 10, bold: true, color: { argb: COLORS.vbFont } };
-    }
-  });
-
-  // Строка 62: Наружный воздух (ребро)
-  wsRoofMain.getRow(62).height = 21;
-  wsRoofMain.getCell('A62').value = 'Воздух нар.';
-  styleFormulaCell(wsRoofMain.getCell('A62'), '@', true);
-  wsRoofMain.getCell('B62').value = {
-    formula: '"Наружный воздух (зима t_н = "&$C$22&"°C / от. пер. t_н.от = "&\'Ввод_и_Итоги\'!$F$13&"°C)"',
-  };
-  styleLabelCell(wsRoofMain.getCell('B62'), true);
-  wsRoofMain.getCell('C62').value = { formula: 'ROUND(SUM($D$7:$D$13)*1000,1)' };
-  styleFormulaCell(wsRoofMain.getCell('C62'), 'General');
-  wsRoofMain.getCell('D62').value = { formula: R_roof_rib_exact };
-  styleFormulaCell(wsRoofMain.getCell('D62'), '0.000');
-  wsRoofMain.getCell('E62').value = { formula: Rp_roof_rib_exact };
-  styleFormulaCell(wsRoofMain.getCell('E62'), '0.000');
-  wsRoofMain.getCell('F62').value = { formula: '$C$22' };
-  styleFormulaCell(wsRoofMain.getCell('F62'), '0.00', true);
-  wsRoofMain.getCell('G62').value = { formula: "'Ввод_и_Итоги'!$F$13" };
-  styleFormulaCell(wsRoofMain.getCell('G62'), '0.00', true);
-  wsRoofMain.getCell('H62').value = { formula: "'Ввод_и_Итоги'!$F$16" };
-  styleFormulaCell(wsRoofMain.getCell('H62'), '0.0', true);
-  wsRoofMain.getCell('I62').value = { formula: "ROUND('Ввод_и_Итоги'!$F$17,2)" };
-  styleFormulaCell(wsRoofMain.getCell('I62'), '0.00', true);
-  wsRoofMain.getCell('J62').value = { formula: 'ROUND(H62-I62,1)' };
-  styleFormulaCell(wsRoofMain.getCell('J62'), '0.0', true);
-  wsRoofMain.getCell('K62').value = 'Нар. воздух';
-  styleFormulaCell(wsRoofMain.getCell('K62'), '@', true);
-  wsRoofMain.getCell('L62').value = '';
-  styleFormulaCell(wsRoofMain.getCell('L62'), '@');
-  for (let c = 1; c <= 11; c++) {
-    wsRoofMain.getCell(62, c).fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF1F5F9' } };
   }
 
   // =========================================================================
@@ -2181,7 +2120,7 @@ export async function buildCourseworkWorkbook(
   styleTableHeader(wsRoofAll, 4, [
     'Шифр', 'Схема', 'Тип покрытия / перекрытия', 'h, мм',
     'd, мм', 'шаг, мм', 'a, м', 'R_пл',
-    'R_без_ут', 'δ_ут.расч', 'δ_ут.прин', 'R_0',
+    'R_без_ут', 'δ_ут.расч', 'δ_ут.прин', 'R_0^ф',
     'D_покр', 't_н, °C', 'Статус',
   ]);
   roofList.forEach((rf, idx) => {
@@ -2227,7 +2166,9 @@ export async function buildCourseworkWorkbook(
     styleFormulaCell(wsRoofAll.getCell(`J${r}`), '0.000');
     wsRoofAll.getCell(`K${r}`).value = { formula: `MAX(0.05,ROUNDUP(J${r},2))` };
     styleFormulaCell(wsRoofAll.getCell(`K${r}`), '0.00', true, true);
-    wsRoofAll.getCell(`L${r}`).value = { formula: `ROUND(I${r}+K${r}/'Ввод_и_Итоги'!$F$33,2)` };
+    wsRoofAll.getCell(`L${r}`).value = {
+      formula: `ROUND(I${r}-H${r}+(((D${r}-E${r})/1000)/${lamB}+0.15)+K${r}/'Ввод_и_Итоги'!$F$33,2)`,
+    };
     styleFormulaCell(wsRoofAll.getCell(`L${r}`), '0.00', true);
 
     // D покрытия по сечению через пустоту (s_возд = 0)
@@ -3417,9 +3358,9 @@ export async function buildCourseworkWorkbook(
     };
     styleFormulaCell(wsCharts.getCell(`D${r}`), '0.000');
     wsCharts.getCell(`E${r}`).value = {
-      formula: `IF(${slot}>${rankMax},NA(),ROUND(INDEX('Стена_Расчет'!$G$28:$G$44,${matchSlot}),2))`,
+      formula: `IF(${slot}>${rankMax},NA(),INDEX('Стена_Расчет'!$G$28:$G$44,${matchSlot}))`,
     };
-    styleFormulaCell(wsCharts.getCell(`E${r}`), '0.00');
+    styleFormulaCell(wsCharts.getCell(`E${r}`), excelTempFmt);
     wsCharts.getCell(`F${r}`).value = {
       formula: `IF(${slot}>${rankMax},NA(),INDEX('Стена_Расчет'!$H$28:$H$44,${matchSlot}))`,
     };
@@ -3455,9 +3396,9 @@ export async function buildCourseworkWorkbook(
     };
     styleFormulaCell(wsCharts.getCell(`D${r}`), '0.000');
     wsCharts.getCell(`E${r}`).value = {
-      formula: `IF(${slot}>${rankMax},NA(),ROUND(INDEX('Покрытие_Расчет'!$G$34:$G$46,${matchSlot}),2))`,
+      formula: `IF(${slot}>${rankMax},NA(),INDEX('Покрытие_Расчет'!$G$34:$G$46,${matchSlot}))`,
     };
-    styleFormulaCell(wsCharts.getCell(`E${r}`), '0.00');
+    styleFormulaCell(wsCharts.getCell(`E${r}`), excelTempFmt);
     wsCharts.getCell(`F${r}`).value = {
       formula: `IF(${slot}>${rankMax},NA(),INDEX('Покрытие_Расчет'!$H$34:$H$46,${matchSlot}))`,
     };
@@ -3559,9 +3500,9 @@ export async function buildCourseworkWorkbook(
     };
     styleFormulaCell(wsAutoCad.getCell(`A${r}`), '0', true);
     wsAutoCad.getCell(`B${r}`).value = {
-      formula: `IF(A${r}="","",ROUND(INDEX('Стена_Расчет'!$G$28:$G$44,${matchSlot}),2))`,
+      formula: `IF(A${r}="","",INDEX('Стена_Расчет'!$G$28:$G$44,${matchSlot}))`,
     };
-    styleFormulaCell(wsAutoCad.getCell(`B${r}`), '0.00');
+    styleFormulaCell(wsAutoCad.getCell(`B${r}`), excelTempFmt);
     wsAutoCad.getCell(`C${r}`).value = {
       formula: `IF(A${r}="","",INDEX('Стена_Расчет'!$H$28:$H$44,${matchSlot}))`,
     };
@@ -3639,7 +3580,7 @@ export async function buildCourseworkWorkbook(
   wsAutoCad.getCell('E24').value = { formula: 'C24-B24' };
   styleFormulaCell(wsAutoCad.getCell('E24'), '0" Па"');
   wsAutoCad.mergeCells('F24:H24');
-  wsAutoCad.getCell('F24').value = 'Все активные сечения покрытия (вкл. пустоту с R_п=0 и стяжку под кровлей) связаны с «Покрытие_Расчет»';
+  wsAutoCad.getCell('F24').value = 'Все активные сечения покрытия (только по пустоте, с μ_возд из Ввод_и_Итоги!C48) связаны с «Покрытие_Расчет»';
   styleLabelCell(wsAutoCad.getCell('F24'));
 
   styleTableHeader(wsAutoCad, 26, [
@@ -3658,9 +3599,9 @@ export async function buildCourseworkWorkbook(
     };
     styleFormulaCell(wsAutoCad.getCell(`A${r}`), '0', true);
     wsAutoCad.getCell(`B${r}`).value = {
-      formula: `IF(A${r}="","",ROUND(INDEX('Покрытие_Расчет'!$G$34:$G$46,${matchSlot}),2))`,
+      formula: `IF(A${r}="","",INDEX('Покрытие_Расчет'!$G$34:$G$46,${matchSlot}))`,
     };
-    styleFormulaCell(wsAutoCad.getCell(`B${r}`), '0.00');
+    styleFormulaCell(wsAutoCad.getCell(`B${r}`), excelTempFmt);
     wsAutoCad.getCell(`C${r}`).value = {
       formula: `IF(A${r}="","",INDEX('Покрытие_Расчет'!$H$34:$H$46,${matchSlot}))`,
     };
@@ -3687,53 +3628,8 @@ export async function buildCourseworkWorkbook(
     styleLabelCell(wsAutoCad.getCell(`H${r}`));
   }
 
-  // --- БЛОК 3: ПОКРЫТИЕ — ХУДШЕЕ СЕЧЕНИЕ ПО РЕБРУ (строки 38..44) ---
-  styleSectionRow(wsAutoCad, 38, 8, '3. ПОКРЫТИЕ — ХУДШЕЕ СЕЧЕНИЕ ПО БЕТОННОМУ РЕБРУ (ИСПОЛЬЗУЕТ ШКАЛУ БЛОКА 2)');
-  styleTableHeader(wsAutoCad, 39, [
-    'X (накопл.), мм', 't, °C', 'E, Па', 'e, Па',
-    'Коорд. для t (PLINE)', 'Коорд. для E (PLINE)', 'Коорд. для e (PLINE)', 'Плоскость сечения (по ребру)',
-  ]);
-  for (let slot = 1; slot <= 5; slot++) {
-    const r = 39 + slot; // строки 40..44
-    wsAutoCad.getRow(r).height = 20;
-    const rankMax = `MAX('Покрытие_Расчет'!$L$52:$L$61)`;
-    const matchSlot = `MATCH(${slot},'Покрытие_Расчет'!$L$52:$L$61,0)`;
-    wsAutoCad.getCell(`A${r}`).value = {
-      formula: `IF(${slot}>${rankMax},"",INDEX('Покрытие_Расчет'!$C$52:$C$61,${matchSlot}))`,
-    };
-    styleFormulaCell(wsAutoCad.getCell(`A${r}`), '0', true);
-    wsAutoCad.getCell(`B${r}`).value = {
-      formula: `IF(A${r}="","",ROUND(INDEX('Покрытие_Расчет'!$G$52:$G$61,${matchSlot}),2))`,
-    };
-    styleFormulaCell(wsAutoCad.getCell(`B${r}`), '0.00');
-    wsAutoCad.getCell(`C${r}`).value = {
-      formula: `IF(A${r}="","",INDEX('Покрытие_Расчет'!$H$52:$H$61,${matchSlot}))`,
-    };
-    styleFormulaCell(wsAutoCad.getCell(`C${r}`), '0.0');
-    wsAutoCad.getCell(`D${r}`).value = {
-      formula: `IF(A${r}="","",INDEX('Покрытие_Расчет'!$I$52:$I$61,${matchSlot}))`,
-    };
-    styleFormulaCell(wsAutoCad.getCell(`D${r}`), '0.00');
-    wsAutoCad.getCell(`E${r}`).value = {
-      formula: `IF(A${r}="","",SUBSTITUTE(A${r},",",".")&","&SUBSTITUTE(ROUND((B${r}-$B$23)/($C$23-$B$23)*$B$22,2),",","."))`,
-    };
-    styleFormulaCell(wsAutoCad.getCell(`E${r}`), '@', true, true);
-    wsAutoCad.getCell(`F${r}`).value = {
-      formula: `IF(A${r}="","",SUBSTITUTE(A${r},",",".")&","&SUBSTITUTE(ROUND((C${r}-$B$24)/($C$24-$B$24)*$B$22,2),",","."))`,
-    };
-    styleFormulaCell(wsAutoCad.getCell(`F${r}`), '@', true, true);
-    wsAutoCad.getCell(`G${r}`).value = {
-      formula: `IF(A${r}="","",SUBSTITUTE(A${r},",",".")&","&SUBSTITUTE(ROUND((D${r}-$B$24)/($C$24-$B$24)*$B$22,2),",","."))`,
-    };
-    styleFormulaCell(wsAutoCad.getCell(`G${r}`), '@', true, true);
-    wsAutoCad.getCell(`H${r}`).value = {
-      formula: `IF(A${r}="","",INDEX('Покрытие_Расчет'!$B$52:$B$61,${matchSlot}))`,
-    };
-    styleLabelCell(wsAutoCad.getCell(`H${r}`));
-  }
-
-  // --- БЛОК 4: ПОЛНАЯ ПОШАГОВАЯ ИНСТРУКЦИЯ ПО ПОСТРОЕНИЮ В AUTOCAD ---
-  styleSectionRow(wsAutoCad, 46, 8, '4. ПОШАГОВАЯ ИНСТРУКЦИЯ ПО АВТОМАТИЧЕСКОМУ ПОСТРОЕНИЮ ГРАФИКА В AUTOCAD');
+  // --- БЛОК 3: ПОЛНАЯ ПОШАГОВАЯ ИНСТРУКЦИЯ ПО ПОСТРОЕНИЮ В AUTOCAD (строки 38..44) ---
+  styleSectionRow(wsAutoCad, 38, 8, '3. ПОШАГОВАЯ ИНСТРУКЦИЯ ПО АВТОМАТИЧЕСКОМУ ПОСТРОЕНИЮ ГРАФИКА В AUTOCAD');
   const autocadGuideSteps: [string, string][] = [
     [
       'Шаг 1. Подготовка чертежа, слоев и рамки (масштаб 1:1 в мм)',
@@ -3757,12 +3653,12 @@ export async function buildCourseworkWorkbook(
     ],
     [
       'Шаг 6. Подписи значений, знак градуса (°C) и скрытие штриховки под текстом',
-      'Подпишите значения шкал t (°C) и E, e (Па), а также проставьте значения в характерных точках графиков. Чтобы быстро набрать символ градуса ° в AutoCAD, введите %%d (например, 17,65%%dC → отобразится 17,65°C).\nЧтобы штриховка не мешала читать подписи и легенду поверх конструкции: при редактировании текста (МТЕКСТ / MTEXT) откройте на ленте «Маскировка фона» → включите галочки «Использовать маскировку фона» и «Использовать цвет фона чертежа» (отступ 1.15). Для рамки легенды можно также применить команду МАСКИРОВКА (WIPEOUT).',
+      'Подпишите значения шкал t (°C) и E, e (Па), а также проставьте значения в характерных точках графиков. Чтобы быстро набрать символ градуса ° в AutoCAD, введите %%d (например, 17,6%%dC → отобразится 17,6°C).\nЧтобы штриховка не мешала читать подписи и легенду поверх конструкции: при редактировании текста (МТЕКСТ / MTEXT) откройте на ленте «Маскировка фона» → включите галочки «Использовать маскировку фона» и «Использовать цвет фона чертежа» (отступ 1.15). Для рамки легенды можно также применить команду МАСКИРОВКА (WIPEOUT).',
     ],
   ];
 
   autocadGuideSteps.forEach(([title, body], idx) => {
-    const r = 47 + idx;
+    const r = 39 + idx;
     wsAutoCad.getRow(r).height = idx === 2 || idx === 3 ? 66 : 54;
     wsAutoCad.mergeCells(`A${r}:B${r}`);
     wsAutoCad.getCell(`A${r}`).value = title;
@@ -4079,10 +3975,10 @@ function populateReportTablesSheet(
   styleResultCell(ws.getCell(`F${r}`), '@', 'center');
   ws.getCell(`G${r}`).value = '—';
   styleResultCell(ws.getCell(`G${r}`), '@', 'center');
-  ws.getCell(`H${r}`).value = { formula: '"R₀ = "&ROUND(Стена_Расчет!C16,3)' };
+  ws.getCell(`H${r}`).value = { formula: '"R₀ = "&ROUND(Стена_Расчет!C16,2)' };
   styleResultCell(ws.getCell(`H${r}`), '@', 'center');
   ws.mergeCells(`I${r}:K${r}`);
-  ws.getCell(`I${r}`).value = { formula: '"Rп = "&ROUND(Стена_Расчет!C21,3)' };
+  ws.getCell(`I${r}`).value = { formula: '"Rп = "&ROUND(Стена_Расчет!C21,2)' };
   styleResultCell(ws.getCell(`I${r}`), '@', 'center');
   r += 2;
 
@@ -4139,10 +4035,12 @@ function populateReportTablesSheet(
       styleFormulaCell(ws.getCell(`C${r}`), '0', 'right');
       ws.getCell(`D${r}`).value = +pt.R_cumulative.toFixed(3);
       styleFormulaCell(ws.getCell(`D${r}`), '0.000', 'right');
-      ws.getCell(`E${r}`).value = +pt.temp_winter.toFixed(2);
-      styleFormulaCell(ws.getCell(`E${r}`), '0.00', 'right');
-      ws.getCell(`F${r}`).value = +pt.temp_heating.toFixed(2);
-      styleFormulaCell(ws.getCell(`F${r}`), '0.00', 'right', true);
+      const reportTempDec = calc.internalConditions.roundTemperaturesToOneDecimal ? 1 : 2;
+      const reportTempFmt = reportTempDec === 1 ? '0.0' : '0.00';
+      ws.getCell(`E${r}`).value = +pt.temp_winter.toFixed(reportTempDec);
+      styleFormulaCell(ws.getCell(`E${r}`), reportTempFmt, 'right');
+      ws.getCell(`F${r}`).value = +pt.temp_heating.toFixed(reportTempDec);
+      styleFormulaCell(ws.getCell(`F${r}`), reportTempFmt, 'right', true);
       ws.getCell(`G${r}`).value = +pt.e_partial.toFixed(2);
       styleFormulaCell(ws.getCell(`G${r}`), '0.00', 'right', true);
       ws.getCell(`H${r}`).value = +pt.E_sat.toFixed(1);
@@ -4256,11 +4154,13 @@ function populateReportTablesSheet(
     r++;
   }
 
-  // Справочная строка воздушной прослойки многопустотной плиты (R_в.п = 0,15, R_п.возд = 0 по СП 2.04.01 п. 10.5)
+  // Справочная строка воздушной прослойки многопустотной плиты (R_в.п = 0,15, μ_возд = 1 или R_п.возд = 0)
   ws.getRow(r).height = 20;
   ws.getCell(`A${r}`).value = '3.а';
   styleFormulaCell(ws.getCell(`A${r}`), '@', 'center');
-  ws.getCell(`B${r}`).value = 'в т.ч. воздушная прослойка плиты (пустота d, R_в.п = 0,15, R_п.возд = 0)';
+  ws.getCell(`B${r}`).value = {
+    formula: 'IF(\'Ввод_и_Итоги\'!$C$48="μ_возд = 1 (δ/1)","в т.ч. воздушная прослойка плиты (пустота d, R_в.п = 0,15, μ_возд = 1)","в т.ч. воздушная прослойка плиты (пустота d, R_в.п = 0,15, R_п.возд = 0)")',
+  };
   styleFormulaCell(ws.getCell(`B${r}`), '@', 'left');
   ws.getCell(`C${r}`).value = { formula: 'Покрытие_Расчет!H16' };
   styleFormulaCell(ws.getCell(`C${r}`), '0.000', 'right');
@@ -4270,34 +4170,36 @@ function populateReportTablesSheet(
   styleFormulaCell(ws.getCell(`E${r}`), '@', 'center');
   ws.getCell(`F${r}`).value = 0;
   styleFormulaCell(ws.getCell(`F${r}`), '0.00', 'right');
-  ws.getCell(`G${r}`).value = '—';
+  ws.getCell(`G${r}`).value = {
+    formula: 'IF(\'Ввод_и_Итоги\'!$C$48="μ_возд = 1 (δ/1)",1,"—")',
+  };
   styleFormulaCell(ws.getCell(`G${r}`), '@', 'center');
   ws.getCell(`H${r}`).value = 0.15;
   styleFormulaCell(ws.getCell(`H${r}`), '0.0000', 'right');
   ws.mergeCells(`I${r}:K${r}`);
-  ws.getCell(`I${r}`).value = 0;
+  ws.getCell(`I${r}`).value = { formula: 'Покрытие_Расчет!C25' };
   styleFormulaCell(ws.getCell(`I${r}`), '0.000', 'right');
   r++;
 
-  // Итого по покрытию (с отображением R_п по пустоте и по ребру, без локалезависимого TEXT)
+  // Итого по покрытию (только сечение по пустоте: фактическое R_0^ф, D_пуст, R_п.возд и R_п)
   ws.getRow(r).height = 24;
   ws.mergeCells(`A${r}:B${r}`);
-  ws.getCell(`A${r}`).value = 'Итого по покрытию (R_0, R_0^пуст, D_пуст, R_п):';
+  ws.getCell(`A${r}`).value = 'Итого по покрытию (фактическое R_0^ф, D_пуст, R_п по пустоте):';
   styleResultCell(ws.getCell(`A${r}`), '@', 'right');
   ws.getCell(`C${r}`).value = { formula: 'SUM(Покрытие_Расчет!D7:D13)' };
   styleResultCell(ws.getCell(`C${r}`), '0.000');
   ws.getCell(`D${r}`).value = '—';
   styleResultCell(ws.getCell(`D${r}`), '@', 'center');
-  ws.getCell(`E${r}`).value = { formula: '"R₀ = "&ROUND(Покрытие_Расчет!C19,3)' };
+  ws.getCell(`E${r}`).value = { formula: '"R₀ф = "&ROUND(Покрытие_Расчет!C19,2)' };
   styleResultCell(ws.getCell(`E${r}`), '@', 'center');
-  ws.getCell(`F${r}`).value = { formula: '"R₀.пуст = "&ROUND(Покрытие_Расчет!C20,3)' };
+  ws.getCell(`F${r}`).value = { formula: '"R₀.прив = "&ROUND(Покрытие_Расчет!C20,2)' };
   styleResultCell(ws.getCell(`F${r}`), '@', 'center');
   ws.getCell(`G${r}`).value = { formula: '"Dпуст = "&ROUND(Покрытие_Расчет!C21,2)' };
   styleResultCell(ws.getCell(`G${r}`), '@', 'center');
-  ws.getCell(`H${r}`).value = { formula: '"Rп.реб = "&ROUND(Покрытие_Расчет!C25,2)' };
+  ws.getCell(`H${r}`).value = { formula: '"Rп.возд = "&ROUND(Покрытие_Расчет!C25,3)' };
   styleResultCell(ws.getCell(`H${r}`), '@', 'center');
   ws.mergeCells(`I${r}:K${r}`);
-  ws.getCell(`I${r}`).value = { formula: '"Rп.пуст = "&ROUND(Покрытие_Расчет!C24,2)' };
+  ws.getCell(`I${r}`).value = { formula: '"Rп = "&ROUND(Покрытие_Расчет!C24,2)' };
   styleResultCell(ws.getCell(`I${r}`), '@', 'center');
   r += 2;
 
@@ -4355,10 +4257,12 @@ function populateReportTablesSheet(
       styleFormulaCell(ws.getCell(`C${r}`), '0', 'right');
       ws.getCell(`D${r}`).value = +pt.R_cumulative.toFixed(3);
       styleFormulaCell(ws.getCell(`D${r}`), '0.000', 'right');
-      ws.getCell(`E${r}`).value = +pt.temp_winter.toFixed(2);
-      styleFormulaCell(ws.getCell(`E${r}`), '0.00', 'right');
-      ws.getCell(`F${r}`).value = +pt.temp_heating.toFixed(2);
-      styleFormulaCell(ws.getCell(`F${r}`), '0.00', 'right', true);
+      const reportRoofTempDec = calc.internalConditions.roundTemperaturesToOneDecimal ? 1 : 2;
+      const reportRoofTempFmt = reportRoofTempDec === 1 ? '0.0' : '0.00';
+      ws.getCell(`E${r}`).value = +pt.temp_winter.toFixed(reportRoofTempDec);
+      styleFormulaCell(ws.getCell(`E${r}`), reportRoofTempFmt, 'right');
+      ws.getCell(`F${r}`).value = +pt.temp_heating.toFixed(reportRoofTempDec);
+      styleFormulaCell(ws.getCell(`F${r}`), reportRoofTempFmt, 'right', true);
       ws.getCell(`G${r}`).value = +pt.e_partial.toFixed(2);
       styleFormulaCell(ws.getCell(`G${r}`), '0.00', 'right', true);
       ws.getCell(`H${r}`).value = +pt.E_sat.toFixed(1);
@@ -5060,7 +4964,7 @@ function populateFormulasSheet(
     '(2.10)',
     'Температура t_x в произвольной плоскости x стены (метод К.Ф. Фокина за отопительный период)',
     't_x = t_в − ((t_в − t_н.от) / R_0) · (1/α_в + Σ_{i=1}^x R_i)',
-    `"На вн. пов-ти (1/α_в = 0,115): t_1 = "&ROUND(Ввод_и_Итоги!C26,1)&" − (("&ROUND(Ввод_и_Итоги!C26,1)&" − ("&ROUND(Ввод_и_Итоги!F13,1)&")) / "&ROUND(Стена_Расчет!C16,2)&") · 0,115 = "&ROUND(Стена_Расчет!G28,2)`,
+    `"На вн. пов-ти (1/α_в = 0,115): t_1 = "&ROUND(Ввод_и_Итоги!C26,1)&" − (("&ROUND(Ввод_и_Итоги!C26,1)&" − ("&ROUND(Ввод_и_Итоги!F13,1)&")) / "&ROUND(Стена_Расчет!C16,2)&") · 0,115 = "&ROUND(Стена_Расчет!G28,IF(Ввод_и_Итоги!$C$47="Да",1,2))`,
     '°C',
     'Шибеко 2018, ф-ла (7.2)'
   );
@@ -5081,7 +4985,7 @@ function populateFormulasSheet(
       `(2.11.${rank})`,
       `Стена — плоскость ${rank} таблицы тепловлажностного режима`,
       't_x = t_в − ((t_в − t_н.от)/R_0)·ΣR_i;   e_x = e_в − ((e_в − e_н.от)/R_п)·ΣR_пi;   проверка e_x ≤ E(t_x)',
-      `IFERROR(INDEX(Стена_Расчет!$B$28:$B$44,${matchExpr})&": t_от = "&ROUND(INDEX(Стена_Расчет!$G$28:$G$44,${matchExpr}),2)&" °C; ΣR_п = "&ROUND(INDEX(Стена_Расчет!$E$28:$E$44,${matchExpr}),3)&"; e_x = "&ROUND(INDEX(Стена_Расчет!$I$28:$I$44,${matchExpr}),2)&" Па; E_x = "&ROUND(INDEX(Стена_Расчет!$H$28:$H$44,${matchExpr}),1)&" Па ("&IF(INDEX(Стена_Расчет!$J$28:$J$44,${matchExpr})>=0,"e_x ≤ E_x — без конд.","e_x > E_x — ЗОНА КОНДЕНСАЦИИ")&")","—")`,
+      `IFERROR(INDEX(Стена_Расчет!$B$28:$B$44,${matchExpr})&": t_от = "&ROUND(INDEX(Стена_Расчет!$G$28:$G$44,${matchExpr}),IF(Ввод_и_Итоги!$C$47="Да",1,2))&" °C; ΣR_п = "&ROUND(INDEX(Стена_Расчет!$E$28:$E$44,${matchExpr}),3)&"; e_x = "&ROUND(INDEX(Стена_Расчет!$I$28:$I$44,${matchExpr}),2)&" Па; E_x = "&ROUND(INDEX(Стена_Расчет!$H$28:$H$44,${matchExpr}),1)&" Па ("&IF(INDEX(Стена_Расчет!$J$28:$J$44,${matchExpr})>=0,"e_x ≤ E_x — без конд.","e_x > E_x — ЗОНА КОНДЕНСАЦИИ")&")","—")`,
       '°C / Па',
       'Табл. 2.2 (Шибеко разд. 7)'
     );
@@ -5090,7 +4994,7 @@ function populateFormulasSheet(
   // =========================================================================
   // РАЗДЕЛ 3. ТЕПЛОТЕХНИЧЕСКИЙ И ВЛАЖНОСТНЫЙ РАСЧЕТ ПОКРЫТИЯ (ПЕРЕКРЫТИЯ)
   // =========================================================================
-  addSection('РАЗДЕЛ 3. ТЕПЛОТЕХНИЧЕСКИЙ И ТЕПЛОВЛАЖНОСТНЫЙ РАСЧЕТ ПОКРЫТИЯ');
+  addSection('РАЗДЕЛ 3. ТЕПЛОТЕХНИЧЕСКИЙ И ТЕПЛОВЛАЖНОСТНЫЙ РАСЧЕТ ПОКРЫТИЯ (СЕЧЕНИЕ ПО ПУСТОТЕ)');
 
   addFormulaRow(
     '(3.1)',
@@ -5112,9 +5016,9 @@ function populateFormulasSheet(
 
   addFormulaRow(
     '(3.3)',
-    'Общее сопротивление теплопередаче покрытия (приведенное R_0, по пустоте R_0^пуст и по ребру)',
-    'R_0 = 1/α_в + ΣR_i + 1/α_н;   R_0^пуст = R_без_пл + 2·δ_ф/λ_б + 0,15 + R_ут',
-    `"R_0 (прив.) = "&ROUND(Покрытие_Расчет!C19,2)&"; R_0^пуст = "&ROUND(Покрытие_Расчет!C20,2)&"; R_0^реб = "&ROUND(Покрытие_Расчет!K23,2)&" м²·°C/Вт"`,
+    'Фактическое сопротивление теплопередаче покрытия R_0^ф (сечение по пустоте)',
+    'R_0^ф = 1/α_в + R_внутр + (2·δ_ф/λ_б + 0,15) + R_ут + R_нар + R_пи + 1/α_н',
+    `"R_0^ф (по пустоте) = "&ROUND(Покрытие_Расчет!C19,2)&" м²·°C/Вт ≥ R_пр = "&ROUND(Покрытие_Расчет!C16,2)&" (справочно R_0^прив с R_пл = "&ROUND(Покрытие_Расчет!C20,2)&")"`,
     'м²·°C/Вт',
     'Шибеко 2018, разд. 3, 7'
   );
@@ -5130,20 +5034,20 @@ function populateFormulasSheet(
 
   addFormulaRow(
     '(3.5)',
-    'Температура внутренней поверхности покрытия τ_в.пуст и τ_в.ребро',
-    'τ_в.пуст = t_в − (t_в − t_н) / (R_0^пуст · α_в);   τ_в.ребро = t_в − (t_в − t_н) / (R_0^реб · α_в)',
-    `"τ_в.пуст = "&ROUND(Покрытие_Расчет!C23,2)&" °C; τ_в.ребро = "&ROUND(Покрытие_Расчет!H23,2)&" °C > t_р = "&ROUND(Ввод_и_Итоги!C30,2)&" °C"`,
+    'Температурный перепад Δt_в и температура внутренней поверхности покрытия τ_в (по пустоте)',
+    'Δt_в = (t_в − t_н) / (R_0^ф · α_в);   τ_в = t_в − Δt_в > t_р',
+    `"Δt_в = "&ROUND(Покрытие_Расчет!K23,2)&" °C; τ_в = "&ROUND(Покрытие_Расчет!C23,2)&" °C > t_р = "&ROUND(Ввод_и_Итоги!C30,2)&" °C"`,
     '°C',
     'ТКП 45-2.04-43-2006, п. 6.2'
   );
 
   addFormulaRow(
     '(3.5а)',
-    'Общее сопротивление паропроницанию покрытия R_п (по пустоте и по ребру, R_п.возд = 0)',
-    'R_п.пуст = 1/37 + ΣR_п.вн + 2·δ_ф/0,03 + 0 + R_п.ут + R_п.нар + R_п.пи + 1/77;   R_п.реб (вместо 2·δ_ф — h/0,03)',
-    `"R_п (по пустоте, R_п.возд=0) = "&ROUND(Покрытие_Расчет!C24,2)&" м²·ч·Па/мг; R_п (по ребру) = "&ROUND(Покрытие_Расчет!C25,2)&" м²·ч·Па/мг (R_п.пи = "&ROUND(Покрытие_Расчет!J13,3)&")"`,
+    'Общее сопротивление паропроницанию покрытия R_п (сечение по пустоте)',
+    'R_п = 1/37 + ΣR_п.вн + 2·δ_ф/0,03 + R_п.возд + R_п.ут + R_п.нар + R_п.пи + 1/77',
+    `"R_п (по пустоте) = "&ROUND(Покрытие_Расчет!C24,2)&" м²·ч·Па/мг (R_п.возд = "&ROUND(Покрытие_Расчет!C25,3)&"; R_п.пи = "&ROUND(Покрытие_Расчет!J13,3)&")"`,
     'м²·ч·Па/мг',
-    'СП 2.04.01-2020, п. 10.5; Шибеко п. 7.1.3'
+    'СП 2.04.01-2020 / Шибеко п. 7.1.3'
   );
 
   for (let rank = 1; rank <= 13; rank++) {
@@ -5151,8 +5055,8 @@ function populateFormulasSheet(
     addFormulaRow(
       `(3.6.${rank})`,
       `Покрытие (по пустоте) — плоскость ${rank} таблицы тепловлажностного режима`,
-      't_x = t_в − ((t_в − t_н.от)/R_0^пуст)·ΣR_i;   e_x = e_в − ((e_в − e_н.от)/R_п.пуст)·ΣR_пi',
-      `IFERROR(INDEX(Покрытие_Расчет!$B$34:$B$46,${matchExpr})&": t_от = "&ROUND(INDEX(Покрытие_Расчет!$G$34:$G$46,${matchExpr}),2)&" °C; ΣR_п = "&ROUND(INDEX(Покрытие_Расчет!$E$34:$E$46,${matchExpr}),3)&"; e_x = "&ROUND(INDEX(Покрытие_Расчет!$I$34:$I$46,${matchExpr}),2)&" Па; E_x = "&ROUND(INDEX(Покрытие_Расчет!$H$34:$H$46,${matchExpr}),1)&" Па ("&IF(INDEX(Покрытие_Расчет!$J$34:$J$46,${matchExpr})>=0,"e_x ≤ E_x — без конд.","e_x > E_x — ЗОНА КОНДЕНСАЦИИ")&")","—")`,
+      't_x = t_в − ((t_в − t_н.от)/R_0^ф)·ΣR_i;   e_x = e_в − ((e_в − e_н.от)/R_п)·ΣR_пi',
+      `IFERROR(INDEX(Покрытие_Расчет!$B$34:$B$46,${matchExpr})&": t_от = "&ROUND(INDEX(Покрытие_Расчет!$G$34:$G$46,${matchExpr}),IF(Ввод_и_Итоги!$C$47="Да",1,2))&" °C; ΣR_п = "&ROUND(INDEX(Покрытие_Расчет!$E$34:$E$46,${matchExpr}),3)&"; e_x = "&ROUND(INDEX(Покрытие_Расчет!$I$34:$I$46,${matchExpr}),2)&" Па; E_x = "&ROUND(INDEX(Покрытие_Расчет!$H$34:$H$46,${matchExpr}),1)&" Па ("&IF(INDEX(Покрытие_Расчет!$J$34:$J$46,${matchExpr})>=0,"e_x ≤ E_x — без конд.","e_x > E_x — ЗОНА КОНДЕНСАЦИИ")&")","—")`,
       '°C / Па',
       'Табл. 3.2 (Шибеко разд. 7)'
     );

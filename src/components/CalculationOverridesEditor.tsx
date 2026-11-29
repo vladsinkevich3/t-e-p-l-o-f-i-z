@@ -402,7 +402,7 @@ export const CalculationOverridesEditor: React.FC<CalculationOverridesEditorProp
             <label className="px-3 py-1.5 rounded-lg bg-emerald-600/15 hover:bg-emerald-600/25 text-emerald-200 border border-emerald-500/40 transition font-medium flex items-center gap-2 cursor-pointer select-none">
               <input
                 type="checkbox"
-                checked={Boolean(currentOverrides.roundTemperaturesToOneDecimal)}
+                checked={currentOverrides.roundTemperaturesToOneDecimal ?? true}
                 onChange={(e) => updateOverrideField('roundTemperaturesToOneDecimal', e.target.checked)}
                 className="accent-emerald-500"
               />

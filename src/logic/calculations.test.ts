@@ -677,16 +677,20 @@ test('Динамический расчет Eв(tв) по температуре
   assert.ok(String(roofWs.getCell('A31').value).includes('t_зима') && String(roofWs.getCell('A31').value).includes('t_от.пер'));
   assert.equal(roofWs.getCell('A33').value, 'Воздух вн.');
   assert.equal(roofWs.getCell('A47').value, 'Воздух нар.');
-  assert.equal(roofWs.getCell('A51').value, 'Воздух вн.');
-  assert.equal(roofWs.getCell('A62').value, 'Воздух нар.');
+  // Таблица 4 (сечение по ребру) удалена — в покрытии осталось только сечение по пустоте
+  assert.equal(roofWs.getCell('A49').value, null);
+  assert.equal(roofWs.getCell('A51').value, null);
   const roofRpTotalFormula = (roofWs.getCell('C24').value as { formula?: string })?.formula || '';
-  assert.ok(!roofRpTotalFormula.includes('$C$7'), `R_п.возд должно быть 0 (без +$C$7): ${roofRpTotalFormula}`);
+  assert.ok(!roofRpTotalFormula.includes('$C$7'), `R_п не должно содержать ошибочный +$C$7: ${roofRpTotalFormula}`);
   assert.ok(
     roofRpTotalFormula.includes('$J$7') && roofRpTotalFormula.includes('$J$13') && roofRpTotalFormula.includes('$K$15'),
     `R_п покрытия должно учитывать полки плиты K15 и слои J7..J13: ${roofRpTotalFormula}`
   );
-  const roofRpRibFormula = (roofWs.getCell('C25').value as { formula?: string })?.formula || '';
-  assert.ok(roofRpRibFormula.includes('$H$15') && roofRpRibFormula.includes('$J$13'), `R_п по ребру должно учитывать полную толщину плиты $H$15: ${roofRpRibFormula}`);
+  const roofAirGapRpFormula = (roofWs.getCell('C25').value as { formula?: string })?.formula || '';
+  assert.ok(
+    roofAirGapRpFormula.includes('$C$48') && roofAirGapRpFormula.includes('$H$16'),
+    `C25 должно вычислять R_п.возд по выбору Ввод_и_Итоги!$C$48 и диаметру пустоты $H$16: ${roofAirGapRpFormula}`
+  );
 
   const vbWs = wb.getWorksheet('Справ_Пароизоляция')!;
   const vbNames: string[] = [];
@@ -697,9 +701,9 @@ test('Динамический расчет Eв(tв) по температуре
   assert.ok(vbNames.some((n) => n.includes('ilmax tezer V')), 'В Справ_Пароизоляция должна быть ilmax tezer V');
 
   const acWs = wb.getWorksheet('AutoCAD_Графики')!;
-  assert.ok(String(acWs.getCell('A46').value).includes('ПОШАГОВАЯ ИНСТРУКЦИЯ'));
-  assert.ok(String(acWs.getCell('A47').value).includes('Шаг 1'));
-  assert.ok(String(acWs.getCell('A52').value).includes('Шаг 6'));
+  assert.ok(String(acWs.getCell('A38').value).includes('ПОШАГОВАЯ ИНСТРУКЦИЯ'));
+  assert.ok(String(acWs.getCell('A39').value).includes('Шаг 1'));
+  assert.ok(String(acWs.getCell('A44').value).includes('Шаг 6'));
 });
 
 test('Редактирование параметров любой выбранной пароизоляции (стена, покрытие, подполье) немедленно пересчитывает Rп и корректно экспортируется в Excel', async () => {
@@ -1650,40 +1654,43 @@ test('Подвал: задание двумя сторонами (L × B), св�
   assert.ok(foundShortSideInput, 'В режиме two_sides в Excel сторона B = 15 должна быть редактируемым вводом');
 });
 
-test('Эталон 1212.pdf: округление R0ф до сотых (6,82), μвозд = 1 по умолчанию (Rп = 33,26), только пустота и пересчет E от округленных t', () => {
-  const calcExact2 = calculateCoursework(PDF_REFERENCE_CIPHER);
+test('Эталон 1212.pdf: фактическое R_total = R0ф = 6,82, μвозд = 1, округление t до 0,1 °C включено по умолчанию и пересчитывает E', () => {
+  // По умолчанию кнопка округления температур до 0,1 °C ВКЛЮЧЕНА
+  const calcDefault = calculateCoursework(PDF_REFERENCE_CIPHER);
+  assert.equal(calcDefault.internalConditions.roundTemperaturesToOneDecimal, true);
 
-  // 1. Покрытие П9 + У40: только сечение по пустоте, R0ф = 6.82 (вместо 6.818), μвозд = 1
-  assert.equal(calcExact2.roof.activeSectionType, 'void');
-  assert.equal(calcExact2.roof.hollowCore.airGapMuMode, 'mu_1');
-  assert.equal(calcExact2.roof.voidSection.R_total_section, 6.82);
-  assert.equal(calcExact2.roof.total_R_p, 33.26);
+  // 1. Покрытие П9 + У40: только сечение по пустоте, фактическое R_total = R0ф = 6.82 (НЕ 6.80!), μвозд = 1
+  assert.equal(calcDefault.roof.activeSectionType, 'void');
+  assert.equal(calcDefault.roof.hollowCore.airGapMuMode, 'mu_1');
+  assert.equal(calcDefault.roof.R_total, 6.82);
+  assert.equal(calcDefault.roof.R_total_reduced, 6.8);
+  assert.equal(calcDefault.roof.voidSection.R_total_section, 6.82);
+  assert.equal(calcDefault.roof.total_R_p, 33.26);
 
   // Точки по пустоте совпадают с 1212.pdf (стр. 11: e3 = 1008.35, e4 = 1005.42 Па)
-  const roofPts2 = calcExact2.roof.voidSection.crossSectionProfile.slice(1, -1);
-  assert.equal(roofPts2.length, 8);
-  assert.equal(roofPts2[2].e_partial, 1008.35);
-  assert.equal(roofPts2[3].e_partial, 1005.42);
-  // Проверяем, что для каждого сечения сформированы пошаговые выражения rTermExpr и rpTermExpr
-  assert.ok(roofPts2[3].rTermExpr && roofPts2[3].rTermExpr.includes('0,15'), 'В R0ф воздушная прослойка участвует как 0,15');
-  assert.ok(roofPts2[3].rpTermExpr && roofPts2[3].rpTermExpr.includes('0,18/1'), 'В Rп воздушная прослойка при μ=1 идет как 0,18/1');
+  const roofPtsDefault = calcDefault.roof.voidSection.crossSectionProfile.slice(1, -1);
+  assert.equal(roofPtsDefault.length, 8);
+  assert.equal(roofPtsDefault[2].e_partial, 1008.35);
+  assert.equal(roofPtsDefault[3].e_partial, 1005.42);
+  assert.ok(roofPtsDefault[3].rTermExpr && roofPtsDefault[3].rTermExpr.includes('0,15'), 'В R0ф воздушная прослойка участвует как 0,15');
+  assert.ok(roofPtsDefault[3].rpTermExpr && roofPtsDefault[3].rpTermExpr.includes('0,18/1'), 'В Rп воздушная прослойка при μ=1 идет как 0,18/1');
 
-  // 2. При включении округления температур до 0,1 °C пересчитывается и E_x = getSaturatedVaporPressure(t_rounded_1dec)
-  const calcRound1 = calculateCoursework({
+  // 2. Сравниваем режим по умолчанию (0,1 °C) с явным отключением округления (0,01 °C)
+  const calcExact2 = calculateCoursework({
     ...PDF_REFERENCE_CIPHER,
     overrides: {
       ...PDF_REFERENCE_CIPHER.overrides,
-      roundTemperaturesToOneDecimal: true,
+      roundTemperaturesToOneDecimal: false,
     },
   });
-  assert.equal(calcRound1.internalConditions.roundTemperaturesToOneDecimal, true);
+  assert.equal(calcExact2.internalConditions.roundTemperaturesToOneDecimal, false);
 
   let changedAnyWallE = false;
   const wallPts2 = calcExact2.wall.crossSectionProfile.slice(1, -1);
-  const wallPts1 = calcRound1.wall.crossSectionProfile.slice(1, -1);
+  const wallPts1 = calcDefault.wall.crossSectionProfile.slice(1, -1);
   wallPts1.forEach((pt1, i) => {
     const pt2 = wallPts2[i];
-    // Температура действительно округлена до 0.1 °C
+    // Температура по умолчанию действительно округлена до 0.1 °C
     assert.equal(pt1.temp_heating, +pt1.temp_heating.toFixed(1));
     // E_sat вычислена ровно от округленной температуры
     assert.equal(pt1.E_sat, getSaturatedVaporPressure(pt1.temp_heating));
@@ -1691,13 +1698,12 @@ test('Эталон 1212.pdf: округление R0ф до сотых (6,82), �
   });
   assert.ok(changedAnyWallE, 'Округление температур стены до 0,1 °C должно приводить к пересчету E_x');
 
-  const roofPts1 = calcRound1.roof.voidSection.crossSectionProfile.slice(1, -1);
-  roofPts1.forEach((pt1) => {
+  roofPtsDefault.forEach((pt1) => {
     assert.equal(pt1.temp_heating, +pt1.temp_heating.toFixed(1));
     assert.equal(pt1.E_sat, getSaturatedVaporPressure(pt1.temp_heating));
   });
 
-  const basePts1 = calcRound1.basement.crossSectionProfile.slice(1, -1);
+  const basePts1 = calcDefault.basement.crossSectionProfile.slice(1, -1);
   basePts1.forEach((pt1) => {
     assert.equal(pt1.temp_heating, +pt1.temp_heating.toFixed(1));
     assert.equal(pt1.E_sat, getSaturatedVaporPressure(pt1.temp_heating));
@@ -1733,6 +1739,55 @@ test('Отсутствие «Эталон Гродно», графики t/E/e (
   assert.ok(docXml.includes('(4.t1)') && docXml.includes('(4.e1)'), 'В Word должны быть пошаговые формулы t1/e1 для подвала');
   assert.ok(!docXml.includes('по ребрам') && !docXml.includes('τ_в.ребро'), 'В разделе покрытия Word не должно быть сечения по ребрам');
 });
+
+test('Excel (.xlsx): синхронизация фактического R0ф (6,82), округления t по умолчанию (Да), μвозд=1 и удаление ребра покрытия', async () => {
+  const calc = calculateCoursework(PDF_REFERENCE_CIPHER);
+  const wb = await buildCourseworkWorkbook(calc);
+
+  // 1. Ввод_и_Итоги: C47 = "Да" (округление до 0,1 °C по умолчанию), C48 = "μ_возд = 1 (δ/1)"
+  const wsIn = wb.getWorksheet('Ввод_и_Итоги')!;
+  assert.equal(wsIn.getCell('C47').value, 'Да');
+  assert.equal(wsIn.getCell('C48').value, 'μ_возд = 1 (δ/1)');
+
+  // 2. Покрытие_Расчет: C19 вычисляет фактическое R_0^ф по пустоте (2*K15/H18+0.15), а C15 использует R_пл (H22)
+  const wsRoof = wb.getWorksheet('Покрытие_Расчет')!;
+  const roofC15 = (wsRoof.getCell('C15').value as { formula?: string })?.formula || '';
+  const roofC19 = (wsRoof.getCell('C19').value as { formula?: string })?.formula || '';
+  const roofC20 = (wsRoof.getCell('C20').value as { formula?: string })?.formula || '';
+  const roofG34 = (wsRoof.getCell('G34').value as { formula?: string })?.formula || '';
+  const roofI34 = (wsRoof.getCell('I34').value as { formula?: string })?.formula || '';
+  assert.ok(roofC15.includes('H22'), `C15 (R_без_ут) должно использовать приведенное R_пл (H22): ${roofC15}`);
+  assert.ok(roofC19.includes('2*$K$15/$H$18+0.15'), `C19 должно считать фактическое R_0^ф по пустоте: ${roofC19}`);
+  assert.ok(roofC20.includes('$H$22'), `C20 должно хранить справочное R_0^прив с $H$22: ${roofC20}`);
+  assert.ok(roofG34.includes('$C$47') && roofG34.includes('$C$19'), `G34 должно использовать округление $C$47 и R_0^ф ($C$19): ${roofG34}`);
+  assert.ok(roofI34.includes('$C$24'), `I34 должно использовать округленное R_п ($C$24): ${roofI34}`);
+
+  // 3. Стена_Расчет: динамическое округление температур по C47 и округленные R_0 ($C$16) / R_п ($C$21)
+  const wsWall = wb.getWorksheet('Стена_Расчет')!;
+  const wallG28 = (wsWall.getCell('G28').value as { formula?: string })?.formula || '';
+  const wallI28 = (wsWall.getCell('I28').value as { formula?: string })?.formula || '';
+  assert.ok(wallG28.includes('$C$47') && wallG28.includes('$C$16'), `Стена G28 должна учитывать $C$47 и $C$16: ${wallG28}`);
+  assert.ok(wallI28.includes('$C$21'), `Стена I28 должна учитывать $C$21: ${wallI28}`);
+
+  // 4. В_отчет и Формулы_расчета не содержат упоминаний сечения по ребру
+  const wsReport = wb.getWorksheet('В_отчет')!;
+  const wsFormulas = wb.getWorksheet('Формулы_расчета')!;
+  let hasRibRef = false;
+  [wsReport, wsFormulas].forEach((ws) => {
+    ws.eachRow((row) => {
+      row.eachCell((cell) => {
+        const s = typeof cell.value === 'object' && cell.value && 'formula' in cell.value
+          ? String((cell.value as { formula: string }).formula)
+          : String(cell.value ?? '');
+        if (s.includes('Rп.реб') || s.includes('τ_в.ребро') || s.includes('R_0^реб')) {
+          hasRibRef = true;
+        }
+      });
+    });
+  });
+  assert.equal(hasRibRef, false, 'В листах В_отчет и Формулы_расчета не должно быть ссылок на сечение по ребру');
+});
+
 
 
 

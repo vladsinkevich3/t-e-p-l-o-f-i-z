@@ -66,7 +66,15 @@ export const RoofCalculator: React.FC<RoofCalculatorProps> = ({
   const slabD_m = +(roof.hollowCore.voidDiameter / 1000).toFixed(3);
   const slabS_m = +(roof.hollowCore.spacing / 1000).toFixed(3);
   const rLayersSumExpr = roof.layers.map((l) => l.R.toFixed(3)).join(' + ');
-  const dLayersSumExpr = roof.layers.map((l) => `${l.R.toFixed(3)}·${l.s}`).join(' + ');
+  const dLayersSumExpr = roof.layers
+    .map((l) => {
+      if (l.name.toLowerCase().includes('многопустот') && l.lambda > 0) {
+        const rFlanges = Math.max(0, slabH_m - slabD_m) / l.lambda;
+        return `${rFlanges.toFixed(3)}·${l.s}`;
+      }
+      return `${l.R.toFixed(3)}·${l.s}`;
+    })
+    .join(' + ');
   const rpLayersSumExpr = roof.layers.map((l) => l.R_p.toFixed(3)).join(' + ');
 
   const handleToggleAirGapMuMode = (mode: 'sp_zero' | 'mu_1') => {
@@ -155,13 +163,14 @@ export const RoofCalculator: React.FC<RoofCalculatorProps> = ({
                 : 'bg-rose-950/40 border-rose-500/50'
             }`}
           >
-            <span className="text-xs text-slate-400 block">Фактическое Rт</span>
+            <span className="text-xs text-slate-400 block">Фактическое R₀ф</span>
             <div
+              data-testid="roof-summary-r-total"
               className={`text-xl font-bold font-mono mt-1 ${
                 roof.isRCompliant ? 'text-emerald-400' : 'text-rose-400'
               }`}
             >
-              {roof.R_total} <span className="text-xs font-sans text-slate-400">м²·°С/Вт</span>
+              {roof.R_total.toFixed(2)} <span className="text-xs font-sans text-slate-400">м²·°С/Вт</span>
             </div>
             <span
               className={`text-[11px] block mt-1 ${
@@ -169,18 +178,18 @@ export const RoofCalculator: React.FC<RoofCalculatorProps> = ({
               }`}
             >
               {roof.isRCompliant
-                ? `Запас: +${(((roof.R_total - roof.R_required) / roof.R_required) * 100).toFixed(1)}%`
+                ? `Запас: +${(((roof.R_total - roof.R_required) / roof.R_required) * 100).toFixed(1)}% (по пустоте)`
                 : `Дефицит: −${(roof.R_required - roof.R_total).toFixed(2)} м²·°С/Вт`}
             </span>
           </div>
 
           <div className="bg-slate-950/60 p-4 rounded-xl border border-slate-800/80">
-            <span className="text-xs text-slate-400 block">Многопустотная плита Rпл</span>
+            <span className="text-xs text-slate-400 block">Плита по пустоте Rпуст</span>
             <div className="text-xl font-bold font-mono text-indigo-400 mt-1">
-              {roof.hollowCore.R_slab} <span className="text-xs font-sans text-slate-400">м²·°С/Вт</span>
+              {roof.hollowCore.R_void_section} <span className="text-xs font-sans text-slate-400">м²·°С/Вт</span>
             </div>
             <span className="text-[11px] text-slate-500 block mt-1">
-              h={roof.hollowCore.height} мм, d={roof.hollowCore.voidDiameter} мм
+              Rпл.прив = {roof.hollowCore.R_slab} (h={roof.hollowCore.height}, d={roof.hollowCore.voidDiameter})
             </span>
           </div>
 
@@ -326,7 +335,7 @@ export const RoofCalculator: React.FC<RoofCalculatorProps> = ({
               Rпл = ({roof.hollowCore.b_rib} + {roof.hollowCore.a_eq}) / ({roof.hollowCore.b_rib}/{roof.hollowCore.R_1_rib} + {roof.hollowCore.a_eq}/{roof.hollowCore.R_2_void}) = {roof.hollowCore.R_slab}
             </div>
             <p className="text-[11px] font-sans text-slate-500 mt-2">
-              В таблице слоев для плиты указывается λ материала ж/б ({roof.hollowCore.concreteLambda}), а термическое сопротивление R = Rпл = {roof.hollowCore.R_slab} м²·°С/Вт.
+              Приведенное Rпл = {roof.hollowCore.R_slab} используется для подбора δут; в фактическом сечении по пустоте Rпуст = {roof.hollowCore.R_void_section} м²·°С/Вт (R₀ф = {roof.R_total.toFixed(2)}).
             </p>
           </div>
         </div>
@@ -555,11 +564,11 @@ export const RoofCalculator: React.FC<RoofCalculatorProps> = ({
 
           <div className="bg-slate-950 p-4 rounded-xl border border-slate-800 space-y-2">
             <span className="text-slate-400 font-sans block font-semibold">
-              2. Приведенное сопротивление R₀ и тепловая инерция D:
+              2. Фактическое сопротивление R₀ф (по пустоте) и тепловая инерция D:
             </span>
             <div className="text-blue-300 break-words">
-              R₀ = 1/αв + ΣRᵢ + 1/αн = 1/{alphaV} + ({rLayersSumExpr}) + 1/{alphaN} = {(1 / alphaV).toFixed(3)} + {roofSumRLayers.toFixed(3)} + {(1 / alphaN).toFixed(3)} ={' '}
-              <span className="font-bold text-white">{roof.R_total} м²·°С/Вт</span>
+              R₀ф = 1/αв + ΣRᵢ + 1/αн = 1/{alphaV} + ({rLayersSumExpr}) + 1/{alphaN} = {(1 / alphaV).toFixed(3)} + {roofSumRLayers.toFixed(3)} + {(1 / alphaN).toFixed(3)} ={' '}
+              <span className="font-bold text-white">{roof.R_total.toFixed(2)} м²·°С/Вт</span>
             </div>
             <div className="text-amber-300 break-words">
               D = Σ(Rᵢ · sᵢ) = {dLayersSumExpr} → Dпуст ={' '}

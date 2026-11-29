@@ -339,7 +339,8 @@ export interface RoofCalculationResult {
   R_without_insulation: number;
   delta_insulation_calc: number;
   delta_insulation_adopted: number;
-  R_total: number;
+  R_total: number; // фактическое сопротивление теплопередаче по пустоте R_0^ф (окр. до 0.01)
+  R_total_reduced?: number; // справочное приведенное сопротивление R_0^прив (с R_пл)
   R_required: number;
   R_norm_latest: number;
   thermalInertia_D: number; // расчетная инерция D_покрытия (минимальная, по пустоте s_возд=0)
@@ -644,7 +645,7 @@ export function calculateCoursework(inputCipher: DecodedCipher | Partial<Decoded
   };
   const baseClimate = getCityClimate(cipher.cityCode || 'Г27');
   const ov = cipher.overrides || {};
-  const roundTempToOne = Boolean(ov.roundTemperaturesToOneDecimal);
+  const roundTempToOne = ov.roundTemperaturesToOneDecimal ?? true;
   const roundT = (t: number): number => (roundTempToOne ? +t.toFixed(1) : +t.toFixed(2));
   const fmtF = (val: number, maxDec = 4): string =>
     Number(val.toFixed(maxDec)).toString().replace('.', ',');
@@ -2493,26 +2494,22 @@ export function calculateCoursework(inputCipher: DecodedCipher | Partial<Decoded
     (roofVaporBarrierInfo?.placement as RoofVaporBarrierPlacement) || 'before_insulation';
 
   // Расчет слоев для сводной таблицы покрытия (без дублирования плиты, с учетом расположения пароизоляции!)
-  // Для многопустотной плиты в столбце λ указывается λ материала (железобетон 1.92 А / 2.04 Б), а R = R_пл!
+  // Для многопустотной плиты в столбце λ указывается λ материала (железобетон 1.92 А / 2.04 Б),
+  // а фактическое термическое сопротивление в расчетном сечении по пустоте R = R_пуст = 2·δ_ф/λ_б + R_звп!
   const roofVbRExact = chosenVbLayer ? chosenVbLayer.thickness / chosenVbLayer.lambda : 0;
   const R_roof_total_with_vb = +(R_roof_total_exact + roofVbRExact).toFixed(2);
-  const hollowSlabRpForTable =
-    activeSectionType === 'void'
-      ? +((2 * delta_flange_actual) / concreteMu + airGapRpExact).toFixed(3)
-      : +(h_m / concreteMu).toFixed(3);
+  const R_roof_fact = voidSectionData.R_total_section;
+  const hollowSlabRpForTable = +((2 * delta_flange_actual) / concreteMu + airGapRpExact).toFixed(3);
   const hollowSlabSummaryLayer: CalculatedLayer = {
     name: `Многопустотная ж/б плита h=${slabH}мм`,
     materialId: 'reinforced_concrete',
-    materialName:
-      activeSectionType === 'void'
-        ? `Железобетон (λ=${concreteLambda}, пустоты d=${slabVoidD}мм, 2 полки по ${Math.round(delta_flange_actual * 1000)} мм${airGapMuMode === 'mu_1' ? ', μвозд=1' : ', Rп.возд=0'})`
-        : `Железобетон (λ=${concreteLambda}, пустоты d=${slabVoidD}мм, ребро h=${slabH} мм)`,
+    materialName: `Железобетон (λ=${concreteLambda}, пустоты d=${slabVoidD}мм, 2 полки по ${Math.round(delta_flange_actual * 1000)} мм${airGapMuMode === 'mu_1' ? ', μвозд=1' : ', Rп.возд=0'})`,
     density: 2500,
     thickness: h_m,
     lambda: concreteLambda,
-    R: R_slab,
+    R: R_void_section,
     s: concreteS,
-    D: +(R_slab * concreteS).toFixed(2),
+    D: +(((2 * delta_flange_actual) / concreteLambda) * concreteS).toFixed(2),
     mu: concreteMu,
     R_p: hollowSlabRpForTable,
     tempInside: 0,
@@ -2531,7 +2528,7 @@ export function calculateCoursework(inputCipher: DecodedCipher | Partial<Decoded
 
   const delta_t_norm_roof = ov.delta_t_norm_roof ?? bTypeDef.delta_t_norm_roof;
   const R_roof_norm_latest_req = +(bTypeDef.R_norm_roof * n_roof).toFixed(2);
-  const roofRCompliant = R_roof_total_with_vb >= R_roof_req && R_roof_total_with_vb >= R_roof_norm_latest_req;
+  const roofRCompliant = R_roof_fact >= R_roof_req && R_roof_fact >= R_roof_norm_latest_req;
 
   // Гарантируем наличие защищенного варианта (с пароизоляцией) для отчета, даже если пароизоляция была отключена вручную
   let protectedWorstSection = worstSectionData;
@@ -2600,7 +2597,8 @@ export function calculateCoursework(inputCipher: DecodedCipher | Partial<Decoded
     R_without_insulation: +R_roof_without_ins.toFixed(3),
     delta_insulation_calc: +delta_roof_ins_calc.toFixed(3),
     delta_insulation_adopted: delta_roof_ins_adopted,
-    R_total: R_roof_total_with_vb,
+    R_total: R_roof_fact,
+    R_total_reduced: R_roof_total_with_vb,
     R_required: R_roof_req,
     R_norm_latest: bTypeDef.R_norm_roof,
     thermalInertia_D: D_roof,

@@ -22,7 +22,7 @@ export const CrossSectionTable: React.FC<CrossSectionTableProps> = ({
   t_n_moisture,
   R_total,
   sectionBadge,
-  roundTemperaturesToOneDecimal = false,
+  roundTemperaturesToOneDecimal = true,
   onToggleTempRounding,
 }) => {
   const showRp = points.some((p) => p.R_p_cumulative !== undefined);
