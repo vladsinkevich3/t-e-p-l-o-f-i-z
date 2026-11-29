@@ -27,11 +27,15 @@ function constantTimeEqual(a: Uint8Array, b: Uint8Array): boolean {
   return diff === 0;
 }
 
-/**
- * Проверяет введенный пароль через PBKDF2-HMAC-SHA256 с постоянным временем сравнения.
- * Исходный пароль нигде не хранится в открытом виде.
- */
-export async function verifyExcelPassword(candidate: string): Promise<boolean> {
+const WORD_SALT_HEX = 'c8d1eeda55f17b66e6f98bc550e7a334';
+const WORD_EXPECTED_HASH_HEX =
+  'd8791be795bd1e32279dc8b8c08beeb5ccd2225168c0c5bbc70f4f8cb760aeb2';
+
+async function verifyPbkdf2Password(
+  candidate: string,
+  saltHex: string,
+  expectedHashHex: string
+): Promise<boolean> {
   if (typeof candidate !== 'string' || candidate.length === 0) {
     return false;
   }
@@ -50,7 +54,7 @@ export async function verifyExcelPassword(candidate: string): Promise<boolean> {
     ['deriveBits']
   );
 
-  const saltBytes = hexToBytes(SALT_HEX);
+  const saltBytes = hexToBytes(saltHex);
   const derivedBits = await subtle.deriveBits(
     {
       name: 'PBKDF2',
@@ -63,6 +67,23 @@ export async function verifyExcelPassword(candidate: string): Promise<boolean> {
   );
 
   const actualBytes = new Uint8Array(derivedBits);
-  const expectedBytes = hexToBytes(EXPECTED_HASH_HEX);
+  const expectedBytes = hexToBytes(expectedHashHex);
   return constantTimeEqual(actualBytes, expectedBytes);
 }
+
+/**
+ * Проверяет введенный пароль для экспорта Excel (.xlsx) через PBKDF2-HMAC-SHA256.
+ * Исходный пароль нигде не хранится в открытом виде.
+ */
+export async function verifyExcelPassword(candidate: string): Promise<boolean> {
+  return verifyPbkdf2Password(candidate, SALT_HEX, EXPECTED_HASH_HEX);
+}
+
+/**
+ * Проверяет введенный пароль для экспорта Word (.docx) через PBKDF2-HMAC-SHA256.
+ * Исходный пароль нигде не хранится в открытом виде.
+ */
+export async function verifyWordPassword(candidate: string): Promise<boolean> {
+  return verifyPbkdf2Password(candidate, WORD_SALT_HEX, WORD_EXPECTED_HASH_HEX);
+}
+

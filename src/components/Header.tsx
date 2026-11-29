@@ -262,10 +262,13 @@ export const Header: React.FC<HeaderProps> = ({
                   <button
                     type="button"
                     onClick={() => runAndClose(onExportWord)}
-                    className="w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-xs font-medium bg-indigo-600 hover:bg-indigo-500 text-white shadow-sm transition cursor-pointer"
+                    className="w-full flex items-center justify-between gap-2.5 px-3.5 py-2.5 rounded-xl text-xs font-medium bg-indigo-600 hover:bg-indigo-500 text-white shadow-sm transition cursor-pointer"
                   >
-                    <FileText className="w-4 h-4 shrink-0" />
-                    <span>Скачать Word (.docx)</span>
+                    <span className="flex items-center gap-2.5">
+                      <FileText className="w-4 h-4 shrink-0" />
+                      <span>Скачать Word (.docx)</span>
+                    </span>
+                    <Lock className="w-3.5 h-3.5 opacity-80 shrink-0" />
                   </button>
                 )}
 

@@ -52,6 +52,7 @@ export const BasementCalculator: React.FC<BasementCalculatorProps> = ({
 }) => {
   const { basement, internalConditions, climate } = calc;
   const tb = basement.thermalBalance;
+  const tbMin = basement.thermalBalanceMin;
   const basementCheck = calc.normativeChecks.find((c) => c.id === 'basement');
   const alphaVFloor = cipher?.overrides?.alpha_v_basement ?? 8.7;
   const alphaNCrawl = cipher?.overrides?.alpha_n_basement ?? 12;
@@ -288,8 +289,8 @@ export const BasementCalculator: React.FC<BasementCalculatorProps> = ({
             >
               {basement.crawlSpaceTemp_t_p} <span className="text-xs font-sans text-slate-400">°C</span>
             </div>
-            <span className="text-[11px] text-slate-500 block mt-1">
-              Тепловой баланс ({tb.balanceMode === 'sp_k1' ? 'Прил. К.1' : 'Прил. О'}), норма ≥ +5°C
+            <span className="text-[11px] text-slate-400 font-mono block mt-1">
+              Баланс 1 (Rmin={basement.R_required}): tп(1) = {tbMin.t_p_calculated}°C → Баланс 2 (Rпер={basement.R_ptp}): tп(2) = {tb.t_p_calculated}°C
             </span>
           </div>
 
@@ -1717,35 +1718,94 @@ export const BasementCalculator: React.FC<BasementCalculatorProps> = ({
             )}
           </div>
 
-          {/* 4. Полное уравнение теплового баланса для tп */}
+          {/* 4. ДВА тепловых баланса подполья: Баланс №1 (с Rmin пер) и Баланс №2 (с учетом утеплителя RПТП) */}
           <div
             data-testid="basement-full-balance-equation"
-            className="bg-slate-950 p-4 rounded-xl border border-teal-500/40 space-y-2 md:col-span-2"
+            className="bg-slate-950 p-4 rounded-xl border border-teal-500/40 space-y-3 md:col-span-2"
           >
-            <span className="text-slate-300 font-sans block font-semibold">
-              4. Полное уравнение теплового баланса подвала ({tb.balanceMode === 'sp_k1' ? 'СП 2.04.01-2020, Прил. К.1' : 'А. С. Шибеко, Прил. О'}) — определение tп:
-            </span>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-slate-200 font-sans font-semibold">
+                4. Два тепловых баланса подполья ({tb.balanceMode === 'sp_k1' ? 'СП 2.04.01-2020, Прил. К.1' : 'А. С. Шибеко, Прил. О'}): Баланс №1 (с Rmin.пер) и Баланс №2 (с учетом утеплителя)
+              </span>
+              <span className="text-[11px] font-sans text-teal-300 bg-teal-950/60 border border-teal-500/30 rounded-lg px-2.5 py-0.5">
+                tп(1) = {tbMin.t_p_calculated} °C → tп(2) = {tb.t_p_calculated} °C
+              </span>
+            </div>
+
+            <div className="text-teal-300 break-words text-[11px]">
+              <span className="text-slate-400 font-sans">Уравнение теплового баланса в общем виде: </span>
+              {tb.balanceEquationSymbolic}
+            </div>
             <div className="text-slate-300 text-[11px] break-words">
-              UПТП = Fпол/RПТП = {tb.floorArea}/{basement.R_ptp} = <b>{tb.U_ceiling}</b> Вт/°С;{' '}
-              Uцок = Fцок/Rцок = {tb.area_plinth}/{tb.R_plinth} = <b>{tb.U_plinth}</b> Вт/°С;{' '}
+              Общие проводимости подполья: Uцок = Fцок/Rцок = {tb.area_plinth}/{tb.R_plinth} = <b>{tb.U_plinth}</b> Вт/°С;{' '}
               Uпол = Fпол.гр/Rпол = {tb.totalFloorGroundArea}/{tb.R_floor_eq} = <b>{tb.U_floor}</b> Вт/°С;{' '}
               Gвент = <b>{tb.G_vent}</b> Вт/°С
             </div>
-            <div className="text-teal-300 break-words">
-              <span className="text-slate-400 font-sans">Уравнение в общем виде: </span>
-              {tb.balanceEquationSymbolic}
-            </div>
-            <div className="text-amber-200 break-words bg-slate-900/80 border border-slate-800 rounded-lg p-2.5">
-              <span className="text-slate-400 font-sans block text-[11px] mb-1">
-                Подстановка всех числовых слагаемых в уравнение теплового баланса:
-              </span>
-              {tb.balanceLinearSubstituted}
-            </div>
-            <div className="text-blue-300 break-words">
-              tп = [{tb.balanceNumeratorSubstituted}] / [{tb.balanceDenominatorSubstituted}] = {tb.balanceNumerator} / {tb.balanceDenominator}
-            </div>
-            <div className="text-emerald-300 font-bold text-sm">
-              {tb.balanceReducedEquation}
+
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 pt-1">
+              {/* БАЛАНС №1: Предварительный с R_min.пер */}
+              <div
+                data-testid="basement-balance-1-min"
+                className="bg-slate-900/90 border border-amber-500/40 rounded-xl p-3.5 space-y-2"
+              >
+                <div className="flex items-center justify-between gap-2 border-b border-slate-800 pb-1.5">
+                  <span className="text-amber-300 font-sans font-bold text-xs">
+                    Баланс №1 (предварительный) — с Rmin.пер = {basement.R_required.toFixed(2)} м²·°С/Вт
+                  </span>
+                  <span className="text-xs font-bold text-amber-200 bg-amber-950/70 border border-amber-500/40 rounded px-2 py-0.5">
+                    tп(1) = {tbMin.t_p_calculated} °C
+                  </span>
+                </div>
+                <div className="text-slate-300 text-[11px]">
+                  Uпер(1) = Fпол / Rmin.пер = {tbMin.floorArea} / {basement.R_required.toFixed(2)} ={' '}
+                  <b className="text-white">{tbMin.U_ceiling} Вт/°С</b>
+                </div>
+                <div className="text-amber-200/90 break-words bg-slate-950/80 border border-slate-800 rounded-lg p-2 text-[11px]">
+                  <span className="text-slate-400 font-sans block text-[10px] mb-0.5">
+                    Подстановка с Rmin.пер = {basement.R_required.toFixed(2)}:
+                  </span>
+                  {tbMin.balanceLinearSubstituted}
+                </div>
+                <div className="text-blue-300 break-words text-[11px]">
+                  tп(1) = [{tbMin.balanceNumeratorSubstituted}] / [{tbMin.balanceDenominatorSubstituted}] ={' '}
+                  {tbMin.balanceNumerator} / {tbMin.balanceDenominator}
+                </div>
+                <div className="text-amber-300 font-bold text-xs">
+                  {tbMin.balanceReducedEquation.replace(/tп/g, 'tп(1)')}
+                </div>
+              </div>
+
+              {/* БАЛАНС №2: Окончательный с учетом принятого утеплителя R_ПТП */}
+              <div
+                data-testid="basement-balance-2-insulated"
+                className="bg-slate-900/90 border border-emerald-500/40 rounded-xl p-3.5 space-y-2"
+              >
+                <div className="flex items-center justify-between gap-2 border-b border-slate-800 pb-1.5">
+                  <span className="text-emerald-300 font-sans font-bold text-xs">
+                    Баланс №2 (с учетом утеплителя δут = {Math.round(basement.delta_insulation_adopted * 1000)} мм) — Rпер.ф = {basement.R_ptp.toFixed(2)} м²·°С/Вт
+                  </span>
+                  <span className="text-xs font-bold text-emerald-200 bg-emerald-950/70 border border-emerald-500/40 rounded px-2 py-0.5">
+                    tп(2) = {tb.t_p_calculated} °C
+                  </span>
+                </div>
+                <div className="text-slate-300 text-[11px]">
+                  Uпер(2) = Fпол / Rпер.ф = {tb.floorArea} / {basement.R_ptp.toFixed(2)} ={' '}
+                  <b className="text-white">{tb.U_ceiling} Вт/°С</b>
+                </div>
+                <div className="text-amber-200 break-words bg-slate-950/80 border border-slate-800 rounded-lg p-2 text-[11px]">
+                  <span className="text-slate-400 font-sans block text-[10px] mb-0.5">
+                    Подстановка с учетом утеплителя Rпер.ф = {basement.R_ptp.toFixed(2)}:
+                  </span>
+                  {tb.balanceLinearSubstituted}
+                </div>
+                <div className="text-blue-300 break-words text-[11px]">
+                  tп(2) = [{tb.balanceNumeratorSubstituted}] / [{tb.balanceDenominatorSubstituted}] ={' '}
+                  {tb.balanceNumerator} / {tb.balanceDenominator}
+                </div>
+                <div className="text-emerald-300 font-bold text-xs">
+                  {tb.balanceReducedEquation}
+                </div>
+              </div>
             </div>
           </div>
 

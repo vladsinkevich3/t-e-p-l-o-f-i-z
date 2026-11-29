@@ -22,7 +22,7 @@ import {
   generateBuildingAirflowDrawingSvg,
   generateMoistureRegimeGraphSvg,
 } from '../utils/shibekoDrawings';
-import { Printer, Download, FileText, FileSpreadsheet } from 'lucide-react';
+import { Printer, Download, FileText, FileSpreadsheet, Lock } from 'lucide-react';
 
 interface ReportPreviewProps {
   calc: FullCourseworkCalculation;
@@ -243,8 +243,31 @@ export const ReportPreview: React.FC<ReportPreviewProps> = ({
   const roofNonInsNonSlab = roof.layers.filter(
     (l) => !isInsLayer(l) && !l.name.toLowerCase().includes('плита')
   );
+  const rZvpReport = cipher.overrides?.hollowCoreSlab?.R_zvp ?? 0.15;
+  const roofFlangeR = +(roof.hollowCore.delta_flange_actual / roof.hollowCore.concreteLambda).toFixed(3);
+  const roofR0fVoidExpr = roof.layers
+    .flatMap((l) => {
+      if (l.isHollowSlab || l.name.toLowerCase().includes('плита')) {
+        const flExpr = `${fmtTrim(roof.hollowCore.delta_flange_actual, 4)}/${fmtTrim(roof.hollowCore.concreteLambda, 2)}`;
+        return [flExpr, `${fmtNum(rZvpReport, 2)} (Rв.п по табл. Д.1)`, flExpr];
+      }
+      if (l.isAirGap || l.name.toLowerCase().includes('воздушная прослойка')) {
+        return [`${fmtNum(l.R, 2)} (Rв.п по табл. Д.1)`];
+      }
+      return [`${fmtTrim(l.thickness, 4)}/${fmtTrim(l.lambda, 4)}`];
+    })
+    .join(' + ');
   const roofDExpr = roof.layers
-    .map((l) => `${fmtNum(l.R, 3)}·${fmtTrim(l.s, 2)}`)
+    .flatMap((l) => {
+      if (l.isHollowSlab || l.name.toLowerCase().includes('плита')) {
+        const flTerm = `${fmtNum(roofFlangeR, 3)}·${fmtTrim(roof.hollowCore.concreteS, 2)}`;
+        return [flTerm, flTerm];
+      }
+      if (l.isAirGap || l.name.toLowerCase().includes('воздушная прослойка')) {
+        return [];
+      }
+      return [`${fmtNum(l.R, 3)}·${fmtTrim(l.s, 2)}`];
+    })
     .join(' + ');
   const airGapRpExpr =
     roof.hollowCore.airGapMuMode === 'mu_1'
@@ -386,6 +409,7 @@ export const ReportPreview: React.FC<ReportPreviewProps> = ({
             >
               <FileSpreadsheet className="w-3.5 h-3.5" />
               <span>Excel (.xlsx)</span>
+              <Lock className="w-3 h-3 opacity-80" />
             </button>
           )}
           {onExportWord && (
@@ -395,6 +419,7 @@ export const ReportPreview: React.FC<ReportPreviewProps> = ({
             >
               <FileText className="w-3.5 h-3.5" />
               <span>Скачать Word (.docx)</span>
+              <Lock className="w-3 h-3 opacity-80" />
             </button>
           )}
           <button
@@ -874,7 +899,10 @@ export const ReportPreview: React.FC<ReportPreviewProps> = ({
             R<sub>т.пр</sub> = R<sub>т.норм</sub> · n = {fmtNum(rNormRoof, 2)} · {fmtNum(roof.construction.increasingFactor_n, 2)} = <b>{fmtNum(roof.R_required, 2)} м²·°С/Вт</b>
           </FormulaRow>
           <FormulaRow num="3.6">
-            δ<sub>ут</sub> = (R<sub>т.пр</sub> − [1/{fmtTrim(alphaV, 1)} + {fmtNum(roof.hollowCore.R_slab, 3)}{roofNonInsNonSlab.length > 0 ? ' + ' + roofNonInsNonSlab.map((l) => `${fmtTrim(l.thickness, 4)}/${fmtTrim(l.lambda, 4)}`).join(' + ') : ''} + 1/{alphaN}]) · {fmtTrim(activeRoofLambda, 4)} = <b>{fmtNum(roof.delta_insulation_calc, 3)} м</b> → принимаем <b>δ<sub>ут</sub> = {fmtNum(roof.delta_insulation_adopted, 2)} м ({Math.round(roof.delta_insulation_adopted * 1000)} мм)</b>; R<sub>0</sub><sup>ф</sup> (по пустоте) = <b>{fmtNum(roofVoidR, 2)} м²·°С/Вт</b> {roofVoidR >= roof.R_required ? '≥' : '<'} {fmtNum(roof.R_required, 2)}
+            δ<sub>ут</sub> = (R<sub>т.пр</sub> − [1/{fmtTrim(alphaV, 1)} + {fmtNum(roof.hollowCore.R_slab, 3)}{roofNonInsNonSlab.length > 0 ? ' + ' + roofNonInsNonSlab.map((l) => `${fmtTrim(l.thickness, 4)}/${fmtTrim(l.lambda, 4)}`).join(' + ') : ''} + 1/{alphaN}]) · {fmtTrim(activeRoofLambda, 4)} = <b>{fmtNum(roof.delta_insulation_calc, 3)} м</b> → принимаем <b>δ<sub>ут</sub> = {fmtNum(roof.delta_insulation_adopted, 2)} м ({Math.round(roof.delta_insulation_adopted * 1000)} мм)</b>
+          </FormulaRow>
+          <FormulaRow num="3.6а">
+            R<sub>0</sub><sup>ф</sup> (по пустоте, R<sub>в.п</sub> = 0,15 м²·°С/Вт по табл. Д.1 СП 2.04.01-2020) = 1/{fmtTrim(alphaV, 1)} + {roofR0fVoidExpr} + 1/{alphaN} = <b>{fmtNum(roofVoidR, 2)} м²·°С/Вт</b> {roofVoidR >= roof.R_required ? '≥' : '<'} {fmtNum(roof.R_required, 2)}
           </FormulaRow>
 
           <h3 className="text-sm font-bold pt-1">3.2 Проверка температуры внутренней поверхности потолка (сечение по пустоте)</h3>
@@ -1164,18 +1192,30 @@ export const ReportPreview: React.FC<ReportPreviewProps> = ({
                 </tbody>
               </table>
 
-              <h3 className="text-sm font-bold pt-1">4.2 Полное уравнение теплового баланса и проверка конденсации в подполье</h3>
+              <h3 className="text-sm font-bold pt-1">
+                4.2 Два тепловых баланса подполья (Баланс №1 с R<sub>min.пер</sub> и Баланс №2 с учетом утеплителя) и проверка конденсации
+              </h3>
               <div className="space-y-1.5" data-testid="report-full-balance-equation">
                 <p className="text-xs">В общем (символьном) виде уравнение теплового баланса технического подполья:</p>
                 <FormulaRow num="4.3">{tb.balanceEquationSymbolic}</FormulaRow>
-                <p className="text-xs">Подстановка численных значений в развернутое уравнение баланса:</p>
-                <FormulaRow num="4.3а">{tb.balanceLinearSubstituted}</FormulaRow>
-                <p className="text-xs">Выражение расчетной температуры воздуха в техническом подполье t<sub>п</sub>:</p>
-                <FormulaRow num="4.3б">
-                  t<sub>п</sub> = [{tb.balanceNumeratorSubstituted}] / [{tb.balanceDenominatorSubstituted}] = {fmtNum(tb.balanceNumerator, 2)} / {fmtNum(tb.balanceDenominator, 2)} = <b>{fmtNum(basement.crawlSpaceTemp_t_p, 2)} °C</b> ≥ +5,0 °C
+
+                <p className="text-xs font-semibold pt-1">
+                  1) Предварительный тепловой баланс №1 (при минимальном нормативном сопротивлении перекрытия R<sub>min.пер</sub> = {fmtNum(basement.R_required, 2)} м²·°С/Вт, U<sub>пер(1)</sub> = {fmtNum(basement.thermalBalanceMin.U_ceiling, 3)} Вт/°С):
+                </p>
+                <FormulaRow num="4.3а-1">{basement.thermalBalanceMin.balanceLinearSubstituted}</FormulaRow>
+                <FormulaRow num="4.3б-1">
+                  t<sub>п(1)</sub> = [{basement.thermalBalanceMin.balanceNumeratorSubstituted}] / [{basement.thermalBalanceMin.balanceDenominatorSubstituted}] = {fmtNum(basement.thermalBalanceMin.balanceNumerator, 2)} / {fmtNum(basement.thermalBalanceMin.balanceDenominator, 2)} = <b>{fmtNum(basement.thermalBalanceMin.t_p_calculated, 2)} °C</b>
+                </FormulaRow>
+
+                <p className="text-xs font-semibold pt-1">
+                  2) Окончательный тепловой баланс №2 (с учетом принятого утеплителя δ<sub>ут</sub> = {Math.round(basement.delta_insulation_adopted * 1000)} мм, R<sub>пер.ф</sub> = R<sub>ПТП</sub> = {fmtNum(basement.R_ptp, 2)} м²·°С/Вт, U<sub>пер(2)</sub> = {fmtNum(tb.U_ceiling, 3)} Вт/°С):
+                </p>
+                <FormulaRow num="4.3а-2">{tb.balanceLinearSubstituted}</FormulaRow>
+                <FormulaRow num="4.3б-2">
+                  t<sub>п(2)</sub> = [{tb.balanceNumeratorSubstituted}] / [{tb.balanceDenominatorSubstituted}] = {fmtNum(tb.balanceNumerator, 2)} / {fmtNum(tb.balanceDenominator, 2)} = <b>{fmtNum(basement.crawlSpaceTemp_t_p, 2)} °C</b> ≥ +5,0 °C
                 </FormulaRow>
                 <FormulaRow num="4.3в">
-                  Приведенное уравнение: {tb.balanceReducedEquation} (при φ<sub>п</sub> = {basement.crawlSpaceRH} %, t<sub>р.п</sub> = <b>{fmtNum(basement.dew_point_basement, 2)} °C</b>)
+                  Приведенное уравнение (Баланс №2): {tb.balanceReducedEquation} (при φ<sub>п</sub> = {basement.crawlSpaceRH} %, t<sub>р.п</sub> = <b>{fmtNum(basement.dew_point_basement, 2)} °C</b>)
                 </FormulaRow>
               </div>
 
@@ -1248,10 +1288,10 @@ export const ReportPreview: React.FC<ReportPreviewProps> = ({
             R<sub>т.ок</sub> = ΣF<sub>i</sub> / Σ(F<sub>i</sub> / R<sub>i</sub>) = {fmtNum(win.area_total, 5)} / ({fmtNum(win.F_over_R_opaque, 3)} + {fmtNum(win.F_over_R_transparent, 3)}) = {fmtNum(win.area_total, 5)} / {fmtNum(win.sum_F_over_R, 3)} = <b>{fmtNum(win.R_actual, 2)} м²·°С/Вт</b> {win.isCompliant ? '≥' : '<'} R<sub>т.норм</sub> = {fmtNum(win.R_norm, 2)} м²·°С/Вт
           </FormulaRow>
           <FormulaRow num="5.2">
-            H = h<sub>цок</sub> + N·H<sub>эт</sub>{win.hasAttic ? ' + 2,0' : ''} + {fmtNum(win.shaftHeight, 1)} = {fmtNum(win.h_plinth, 2)} + {cipher.floorsCount}·{fmtNum(win.floorHeight, 2)}{win.hasAttic ? ' + 2,0' : ''} + {fmtNum(win.shaftHeight, 1)} = <b>{fmtNum(win.H_building, 2)} м</b> ({win.hasAttic ? 'с чердаком' : 'без чердака'}, H/d = {fmtNum(win.H_over_d, 2)}, c<sub>п</sub> = {fmtNum(win.c_p, 4)}); ρ<sub>в</sub> = <b>{fmtNum(win.rho_v, 2)}</b>, ρ<sub>н</sub> = <b>{fmtNum(win.rho_n, 2)}</b>, ρ<sub>н</sub> − ρ<sub>в</sub> = <b>{fmtNum(win.delta_rho, 2)} кг/м³</b>
+            H = h<sub>цок</sub> + N·H<sub>эт</sub>{win.hasAttic ? ' + 2,0' : ''} + {fmtNum(win.shaftHeight, 1)} = {fmtNum(win.h_plinth, 2)} + {cipher.floorsCount}·{fmtNum(win.floorHeight, 2)}{win.hasAttic ? ' + 2,0' : ''} + {fmtNum(win.shaftHeight, 1)} = <b>{fmtNum(win.H_building, 2)} м</b> ({win.hasAttic ? 'с чердаком' : 'без чердака'}, H/d = {fmtNum(win.H_over_d, 2)}, тип местности <b>{win.terrainType}</b> — {win.terrainReason.toLowerCase()}); ρ<sub>в</sub> = <b>{fmtNum(win.rho_v, 2)}</b>, ρ<sub>н</sub> = <b>{fmtNum(win.rho_n, 2)}</b>, ρ<sub>н</sub> − ρ<sub>в</sub> = <b>{fmtNum(win.delta_rho, 2)} кг/м³</b>
           </FormulaRow>
           <FormulaRow num="5.3">
-            Δp<sub>i</sub> = (H − h<sub>i</sub>) · g · (ρ<sub>н</sub> − ρ<sub>в</sub>) + 0,5 · ρ<sub>н</sub> · v<sub>ср</sub>² · (c<sub>н</sub> − c<sub>п</sub>) · k<sub>i</sub>; R<sub>в.тр.i</sub> = (1 / G<sub>норм</sub>) · (Δp<sub>i</sub> / 10)<sup>2/3</sup> (G<sub>норм</sub> = {fmtNum(win.G_norm, 1)} кг/(м²·ч), c<sub>н</sub> − c<sub>п</sub> = {fmtNum(win.delta_c, 4)})
+            Δp<sub>i</sub> = (H − h<sub>i</sub>) · g · (ρ<sub>н</sub> − ρ<sub>в</sub>) + 0,5 · ρ<sub>н</sub> · v<sub>ср</sub>² · (c<sub>н</sub> − c<sub>п</sub>) · k<sub>i</sub>; R<sub>в.тр.i</sub> = (1 / G<sub>норм</sub>) · (Δp<sub>i</sub> / 10)<sup>2/3</sup> (G<sub>норм</sub> = {fmtNum(win.G_norm, 1)} кг/(м²·ч), c<sub>н</sub> − c<sub>п</sub> = <b>{fmtNum(win.delta_c, 4)}</b>{win.isManualDeltaC ? ' — задано пользователем' : ` (cн=${fmtNum(win.c_n, 2)}, cп=${fmtNum(win.c_p, 4)})`})
           </FormulaRow>
 
           <p className="text-xs font-bold">Таблица 5.1 (табл. 6.2 по Шибеко) – Поучастковый расчет приведенного сопротивления теплопередаче окна</p>

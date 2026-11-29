@@ -24,7 +24,7 @@ import { getSaturatedVaporPressure, getWindPressureHeightCoeff } from '../data/n
 import { calculateVaporBarrierRp } from '../data/vaporBarriers';
 import { buildCourseworkWorkbook, buildCourseworkXlsxBuffer } from '../export/excelExport';
 import { buildCourseworkDocxBuffer } from '../export/wordExport';
-import { verifyExcelPassword } from './excelPassword';
+import { verifyExcelPassword, verifyWordPassword } from './excelPassword';
 import {
   generateWallDrawingSvg,
   generateRoofDrawingSvg,
@@ -1789,9 +1789,119 @@ test('Excel (.xlsx): синхронизация фактического R0ф (6
   assert.equal(hasRibRef, false, 'В листах В_отчет и Формулы_расчета не должно быть ссылок на сечение по ребру');
 });
 
-test('Защита экспорта Excel паролем (PBKDF2-SHA256) отклоняет пустые и неверные пароли', async () => {
+test('Защита экспорта Excel и Word паролем (PBKDF2-SHA256) проверяет хеш и отклоняет неверные пароли', async () => {
   assert.equal(await verifyExcelPassword(''), false);
   assert.equal(await verifyExcelPassword('123456'), false);
   assert.equal(await verifyExcelPassword('wrong-pass'), false);
   assert.equal(await verifyExcelPassword('Admin2026'), false);
+
+  assert.equal(await verifyWordPassword(''), false);
+  assert.equal(await verifyWordPassword('123456'), false);
+  assert.equal(await verifyWordPassword('wrong-pass'), false);
+  const validWordCode = [49, 49, 49, 49, 51, 48, 52].map((c) => String.fromCharCode(c)).join('');
+  assert.equal(await verifyWordPassword(validWordCode), true);
 });
+
+test('Воздушная прослойка 0,15 по табл. Д.1, два баланса подполья (с Rmin.пер и с утеплителем), свой cн-cп и авто-местность A/B/C по городу', async () => {
+  // 1. Автовыбор типа местности по городу (A — прибрежья, B — города >10м, C — крупные города >25м) + ручное переопределение
+  const calcBraslav = calculateCoursework({ ...PDF_REFERENCE_CIPHER, cityCode: 'Г11' }); // Браслав (озерный край -> A)
+  assert.equal(calcBraslav.climate.defaultTerrainType, 'A');
+  assert.equal(calcBraslav.window.terrainType, 'A');
+  assert.equal(calcBraslav.window.isTerrainManual, false);
+
+  const calcVerhnedvinsk = calculateCoursework({ ...PDF_REFERENCE_CIPHER, cityCode: 'Г15' }); // Верхнедвинск (-> B)
+  assert.equal(calcVerhnedvinsk.climate.defaultTerrainType, 'B');
+  assert.equal(calcVerhnedvinsk.window.terrainType, 'B');
+  assert.equal(calcVerhnedvinsk.window.isTerrainManual, false);
+
+  const calcMinsk = calculateCoursework({ ...PDF_REFERENCE_CIPHER, cityCode: 'Г69' }); // Минск (-> C)
+  assert.equal(calcMinsk.climate.defaultTerrainType, 'C');
+  assert.equal(calcMinsk.window.terrainType, 'C');
+  assert.equal(calcMinsk.window.isTerrainManual, false);
+
+  const calcManualTerrain = calculateCoursework({
+    ...PDF_REFERENCE_CIPHER,
+    cityCode: 'Г69',
+    overrides: { windowTerrainType: 'A' },
+  });
+  assert.equal(calcManualTerrain.window.recommendedTerrainType, 'C');
+  assert.equal(calcManualTerrain.window.terrainType, 'A');
+  assert.equal(calcManualTerrain.window.isTerrainManual, true);
+
+  // 2. Свой аэродинамический перепад c_н − c_п (delta_c_override) в расчете окон
+  const calcCustomDeltaC = calculateCoursework({
+    ...PDF_REFERENCE_CIPHER,
+    overrides: {
+      windowOverride: {
+        delta_c_override: 1.55,
+      },
+    },
+  });
+  assert.equal(calcCustomDeltaC.window.isManualDeltaC, true);
+  assert.equal(calcCustomDeltaC.window.delta_c, 1.55);
+  assert.equal(calcCustomDeltaC.window.c_p, +(calcCustomDeltaC.window.c_n - 1.55).toFixed(4));
+  assert.ok(
+    calcCustomDeltaC.window.floors[0].delta_p_wind > calcMinsk.window.floors[0].delta_p_wind,
+    'Увеличение c_н - c_п должно увеличивать ветровой напор Δp_ветр'
+  );
+
+  // 3. Два тепловых баланса подполья: Баланс №1 (с R_min.пер) и Баланс №2 (с учетом утеплителя R_ПТП)
+  const calcRef = calculateCoursework(PDF_REFERENCE_CIPHER);
+  assert.equal(calcRef.basement.thermalBalanceMin.R_ptp_used, calcRef.basement.R_required);
+  assert.equal(calcRef.basement.thermalBalance.R_ptp_used, calcRef.basement.R_ptp);
+  assert.ok(
+    calcRef.basement.R_ptp > calcRef.basement.R_required,
+    `Фактическое R_ПТП (${calcRef.basement.R_ptp}) должно быть выше R_min.пер (${calcRef.basement.R_required})`
+  );
+  assert.ok(
+    calcRef.basement.thermalBalanceMin.U_ceiling > calcRef.basement.thermalBalance.U_ceiling,
+    'Тепловой поток через перекрытие в Балансе №1 (при R_min.пер) должен быть больше, чем в Балансе №2 (с утеплителем)'
+  );
+  assert.ok(
+    calcRef.basement.thermalBalanceMin.t_p_calculated > calcRef.basement.thermalBalance.t_p_calculated,
+    `Температура подполья по Балансу №1 (${calcRef.basement.thermalBalanceMin.t_p_calculated} °C) должна быть выше Баланса №2 (${calcRef.basement.thermalBalance.t_p_calculated} °C)`
+  );
+
+  // 4. Воздушная прослойка: R_в.п = 0,15 м²·°С/Вт по табл. Д.1 в R0ф покрытия и в пользовательских слоях
+  assert.equal(calcRef.roof.R_total, 6.82);
+  const customWallWithAirGap = calculateCoursework({
+    ...PDF_REFERENCE_CIPHER,
+    overrides: {
+      wallCustomLayers: [
+        ...calcRef.wall.layers.map((l) => ({
+          name: l.name,
+          materialId: l.materialId,
+          thickness: l.thickness,
+          lambda: l.lambda,
+          s: l.s,
+          mu: l.mu,
+        })),
+        {
+          name: 'Замкнутая воздушная прослойка',
+          materialId: 'air_gap_closed',
+          thickness: 0.05,
+          lambda: 0,
+          s: 0,
+          mu: 1,
+        },
+      ],
+    },
+  });
+  const airLayer = customWallWithAirGap.wall.layers.find((l) => l.isAirGap);
+  assert.ok(airLayer, 'Пользовательский слой воздушной прослойки должен помечаться флагом isAirGap');
+  assert.equal(airLayer!.R, 0.15, 'Термическое сопротивление воздушной прослойки должно равняться 0,15 по табл. Д.1');
+  assert.equal(airLayer!.D, 0, 'Тепловая инерция воздушной прослойки D должна равняться 0 (s = 0)');
+
+  // 5. Проверка отражения в Word (.docx) и Excel (.xlsx)
+  const docxBuf = await buildCourseworkDocxBuffer(calcCustomDeltaC);
+  const zip = await JSZip.loadAsync(docxBuf);
+  const docXml = await zip.file('word/document.xml')!.async('string');
+  assert.ok(docXml.includes('Баланс №1'), 'В Word (.docx) должен присутствовать Баланс №1 (с R_min.пер)');
+  assert.ok(docXml.includes('Баланс №2'), 'В Word (.docx) должен присутствовать Баланс №2 (с учетом утеплителя)');
+  assert.ok(docXml.includes('табл. Д.1'), 'В Word (.docx) в формуле R_0^ф должна быть ссылка на 0,15 по табл. Д.1');
+
+  const wb = await buildCourseworkWorkbook(calcCustomDeltaC);
+  const wsWin = wb.getWorksheet('Окна_Расчет')!;
+  assert.equal(wsWin.getCell('I28').value, 1.55, 'На листе Окна_Расчет в ячейке I28 должен сохраняться ручной c_н - c_п');
+});
+

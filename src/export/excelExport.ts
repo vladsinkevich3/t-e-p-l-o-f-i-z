@@ -2176,6 +2176,10 @@ export async function buildCourseworkWorkbook(
     balTpManualCell: `F${rBalStart + 7}`,
     balTauAboveCell: `C${rBalStart + 8}`,
     balTauBelowCell: `C${rBalStart + 9}`,
+    uCeilMinCell: `C${rBalStart + 10}`,
+    balNumMinCell: `C${rBalStart + 11}`,
+    balDenMinCell: `C${rBalStart + 12}`,
+    balTpMinCell: `C${rBalStart + 13}`,
   };
 
   const baseCalcRows: [number, string, string | number, string, string, boolean, boolean][] = [
@@ -2701,17 +2705,17 @@ export async function buildCourseworkWorkbook(
   wsBasement.getCell(`L${rNetTot}`).value = { formula: `ROUND(SUM(M${rNetStart}:M${rNetEnd}),2)` };
   styleFormulaCell(wsBasement.getCell(`L${rNetTot}`), '0.00" м²"', true);
 
-  // Блок 3.4: Полный тепловой баланс подполья и проверка конденсации на цоколе
-  styleSectionRow(wsBasement, rBalSec, 9, '3.4. ТЕПЛОВОЙ БАЛАНС ПОДПОЛЬЯ (АВТОПЕРЕКЛЮЧЕНИЕ СП К.1 / ПРИЛ. О) И КОНДЕНСАЦИЯ НА ЦОКОЛЕ');
+  // Блок 3.4: Полный тепловой баланс подполья (2 баланса: с R_min.пер и с учетом утеплителя R_ПТП) и проверка конденсации на цоколе
+  styleSectionRow(wsBasement, rBalSec, 9, '3.4. ТЕПЛОВОЙ БАЛАНС ПОДПОЛЬЯ (2 БАЛАНСА: №1 С R_min.пер И №2 С УЧЕТОМ УТЕПЛИТЕЛЯ R_ПТП) И КОНДЕНСАЦИЯ НА ЦОКОЛЕ');
   const balRows: [number, string, string, string, string, boolean, boolean][] = [
     [rBalStart + 0, 'Плотность наружного воздуха ρ_н = 353 / (273 + t_н)', `ROUND(353/(273+${spRefs.tOutCell}),2)`, '0.00', 'кг/м³', false, false],
     [rBalStart + 1, 'Вентиляционная проводимость G_вент = 0,28·V_п·n_а·1,0·ρ_н', `ROUND(0.28*${spRefs.volCell}*${spRefs.nAirCell}*1*${spRefs.rhoOutCell},2)`, '0.00', 'Вт/°C', false, false],
     [rBalStart + 2, 'Проводимость надземного цоколя U_цок = F_цок / R_цок', `ROUND(${spRefs.areaPlinthCell}/${spRefs.rPlinthCell},3)`, '0.000', 'Вт/°C', false, false],
     [rBalStart + 3, 'Проводимость пола по грунту U_пол = Σ(F_i / R_i)', `H${rZonesTot}`, '0.000', 'Вт/°C', false, false],
-    [rBalStart + 4, 'Проводимость перекрытия над подпольем U_пер = F_пол / R_ПТП', `ROUND(${spRefs.areaFloorCell}/MAX(0.1,C16),3)`, '0.000', 'Вт/°C', false, false],
+    [rBalStart + 4, 'Баланс №2 (с утеплителем): проводимость перекрытия U_пер(2) = F_пол / R_ПТП', `ROUND(${spRefs.areaFloorCell}/MAX(0.1,C16),3)`, '0.000', 'Вт/°C', false, false],
     [
       rBalStart + 5,
-      'Числитель уравнения теплового баланса (с учетом режима)',
+      'Баланс №2 (с утеплителем): числитель уравнения теплового баланса Числ(2)',
       `IF(${spRefs.modeCell}="Прил. О Шибеко",ROUND(${spRefs.tOutCell}*(${spRefs.uPlinthCell}+${spRefs.uFloorCell}+${spRefs.gVentCell})+'Ввод_и_Итоги'!$C$26*${spRefs.uCeilCell}+C24,2),ROUND(${spRefs.tOutCell}*(${spRefs.uPlinthCell}+${spRefs.uFloorCell}+${spRefs.gVentCell})+'Ввод_и_Итоги'!$C$26*${spRefs.uCeilCell}+I${rNetTot},2))`,
       '0.00',
       'Вт',
@@ -2720,7 +2724,7 @@ export async function buildCourseworkWorkbook(
     ],
     [
       rBalStart + 6,
-      'Знаменатель уравнения теплового баланса (с учетом режима)',
+      'Баланс №2 (с утеплителем): знаменатель уравнения теплового баланса Знам(2)',
       `IF(${spRefs.modeCell}="Прил. О Шибеко",ROUND(${spRefs.uPlinthCell}+${spRefs.uFloorCell}+${spRefs.gVentCell}+${spRefs.uCeilCell},3),ROUND(${spRefs.uPlinthCell}+${spRefs.uFloorCell}+${spRefs.gVentCell}+${spRefs.uCeilCell}+H${rNetTot},3))`,
       '0.000',
       'Вт/°C',
@@ -2729,7 +2733,7 @@ export async function buildCourseworkWorkbook(
     ],
     [
       rBalStart + 7,
-      'Расчетная температура воздуха в техподполье t_п = Числ / Знам',
+      'Баланс №2 (окончательный с учетом утеплителя R_ПТП): t_п(2) = Числ(2) / Знам(2)',
       `IF(${spRefs.balDenCell}>0,ROUND(${spRefs.balNumCell}/${spRefs.balDenCell},2),5)`,
       '0.00',
       '°C (авто)',
@@ -2753,6 +2757,42 @@ export async function buildCourseworkWorkbook(
       '°C (> t_р.п)',
       true,
       false,
+    ],
+    [
+      rBalStart + 10,
+      'Баланс №1 (предварительный с R_min.пер = C13): проводимость U_пер(1) = F_пол / R_min.пер',
+      `ROUND(${spRefs.areaFloorCell}/MAX(0.1,C13),3)`,
+      '0.000',
+      'Вт/°C',
+      false,
+      false,
+    ],
+    [
+      rBalStart + 11,
+      'Баланс №1 (предварительный с R_min.пер): числитель уравнения баланса Числ(1)',
+      `IF(${spRefs.modeCell}="Прил. О Шибеко",ROUND(${spRefs.tOutCell}*(${spRefs.uPlinthCell}+${spRefs.uFloorCell}+${spRefs.gVentCell})+'Ввод_и_Итоги'!$C$26*${spRefs.uCeilMinCell}+C24,2),ROUND(${spRefs.tOutCell}*(${spRefs.uPlinthCell}+${spRefs.uFloorCell}+${spRefs.gVentCell})+'Ввод_и_Итоги'!$C$26*${spRefs.uCeilMinCell}+I${rNetTot},2))`,
+      '0.00',
+      'Вт',
+      true,
+      false,
+    ],
+    [
+      rBalStart + 12,
+      'Баланс №1 (предварительный с R_min.пер): знаменатель уравнения баланса Знам(1)',
+      `IF(${spRefs.modeCell}="Прил. О Шибеко",ROUND(${spRefs.uPlinthCell}+${spRefs.uFloorCell}+${spRefs.gVentCell}+${spRefs.uCeilMinCell},3),ROUND(${spRefs.uPlinthCell}+${spRefs.uFloorCell}+${spRefs.gVentCell}+${spRefs.uCeilMinCell}+H${rNetTot},3))`,
+      '0.000',
+      'Вт/°C',
+      true,
+      false,
+    ],
+    [
+      rBalStart + 13,
+      'Баланс №1 (предварительный с R_min.пер): температура воздуха t_п(1) = Числ(1) / Знам(1)',
+      `IF(${spRefs.balDenMinCell}>0,ROUND(${spRefs.balNumMinCell}/${spRefs.balDenMinCell},2),5)`,
+      '0.00',
+      '°C (при R_min)',
+      true,
+      true,
     ],
   ];
 
@@ -2942,24 +2982,28 @@ export async function buildCourseworkWorkbook(
   wsWindows.getCell('K27').value = calc.window.c_n;
   styleInputCell(wsWindows.getCell('K27'), '0.00');
 
-  // Строка 28: Подветренный c_п (СН 2.01.05-2019 по H/d), перепад Δc = c_н − c_п и итоговая H
+  // Строка 28: Подветренный c_п (СН 2.01.05-2019 по H/d), перепад Δc = c_н − c_п (с возможностью ручного ввода в I28) и итоговая H
   wsWindows.getRow(28).height = 20;
   wsWindows.mergeCells('A28:B28');
   wsWindows.getCell('A28').value = 'Подветренный коэф. c_п (СН 2.01.05-2019):';
   styleLabelCell(wsWindows.getCell('A28'), true);
   wsWindows.getCell('C28').value = {
-    formula: 'IF(I27="Константа -0.6",-0.6,IF(G27<=0.25,-0.3,IF(G27<=1,ROUND(-0.3+(G27-0.25)/0.75*(-0.2),4),IF(G27<5,ROUND(-0.5+(G27-1)/4*(-0.2),4),-0.7))))',
+    formula: 'IF(I28<>"",ROUND(K27-I28,4),IF(I27="Константа -0.6",-0.6,IF(G27<=0.25,-0.3,IF(G27<=1,ROUND(-0.3+(G27-0.25)/0.75*(-0.2),4),IF(G27<5,ROUND(-0.5+(G27-1)/4*(-0.2),4),-0.7)))))',
   };
   styleFormulaCell(wsWindows.getCell('C28'), '0.0000', true);
   wsWindows.getCell('D28').value = 'Перепад Δc:';
   styleLabelCell(wsWindows.getCell('D28'), true);
-  wsWindows.getCell('E28').value = { formula: 'ROUND(K27-C28,4)' };
+  wsWindows.getCell('E28').value = { formula: 'IF(I28="",ROUND(K27-C28,4),ROUND(I28,4))' };
   styleFormulaCell(wsWindows.getCell('E28'), '0.0000', true, true);
-  wsWindows.getCell('F28').value = 'Расчетная высота H, м:';
+  wsWindows.mergeCells('F28:H28');
+  wsWindows.getCell('F28').value = 'Свой c_н−c_п (пусто = авто):';
   styleLabelCell(wsWindows.getCell('F28'), true);
-  wsWindows.mergeCells('G28:K28');
-  wsWindows.getCell('G28').value = { formula: '$F$15' };
-  styleFormulaCell(wsWindows.getCell('G28'), '0.00" м"', true, true);
+  wsWindows.getCell('I28').value = calc.cipher.overrides?.windowOverride?.delta_c_override ?? null;
+  styleInputCell(wsWindows.getCell('I28'), '0.0000');
+  wsWindows.getCell('J28').value = 'Высота H:';
+  styleLabelCell(wsWindows.getCell('J28'), true);
+  wsWindows.getCell('K28').value = { formula: '$F$15' };
+  styleFormulaCell(wsWindows.getCell('K28'), '0.00" м"', true, true);
 
   // ТАБЛИЦА 6.2 (строки 29..44): Поучастковый расчет приведенного сопротивления теплопередаче окна
   // Ссылки на размеры: H=C7, B=F7, b1=C8, b1'=F8, b2=C9, b3=F9, b3'=C10, b4=F10, R_непр=C11, R_св=F11, Схема=F5
@@ -3566,6 +3610,10 @@ interface BasementSpExcelRefs {
   balTpManualCell: string;
   balTauAboveCell: string;
   balTauBelowCell: string;
+  uCeilMinCell: string;
+  balNumMinCell: string;
+  balDenMinCell: string;
+  balTpMinCell: string;
 }
 
 interface ReportSheetContext {
@@ -4425,7 +4473,9 @@ function populateReportTablesSheet(
   styleResultCell(ws.getCell(`C${r}`), '@', 'center');
   ws.getCell(`E${r}`).value = { formula: '"Rп.ПТП = "&ROUND(Подполье_ПТП!C17,2)' };
   styleResultCell(ws.getCell(`E${r}`), '@', 'center');
-  ws.getCell(`F${r}`).value = { formula: '"tп = "&ROUND(Подполье_ПТП!C18,1)&" °C"' };
+  ws.getCell(`F${r}`).value = {
+    formula: `"tп(1)="&ROUND(Подполье_ПТП!${ctx.spRefs.balTpMinCell},2)&"; tп(2)="&ROUND(Подполье_ПТП!C18,2)&" °C"`,
+  };
   styleResultCell(ws.getCell(`F${r}`), '@', 'center');
   ws.mergeCells(`G${r}:H${r}`);
   ws.getCell(`G${r}`).value = { formula: '"Δtп = "&ROUND(Подполье_ПТП!C21,2)&" °C"' };
@@ -4855,11 +4905,11 @@ function populateFormulasSheet(
 
   addFormulaRow(
     '(3.3)',
-    'Фактическое сопротивление теплопередаче покрытия R_0^ф (сечение по пустоте)',
+    'Фактическое сопротивление теплопередаче покрытия R_0^ф (сечение по пустоте, возд. прослойка 0,15 по табл. Д.1)',
     'R_0^ф = 1/α_в + R_внутр + (2·δ_ф/λ_б + 0,15) + R_ут + R_нар + R_пи + 1/α_н',
-    `"R_0^ф (по пустоте) = "&ROUND(Покрытие_Расчет!C19,2)&" м²·°C/Вт ≥ R_пр = "&ROUND(Покрытие_Расчет!C16,2)&" (справочно R_0^прив с R_пл = "&ROUND(Покрытие_Расчет!C20,2)&")"`,
+    `"R_0^ф (по пустоте, R_в.п = 0,15 по табл. Д.1, R_пуст = "&ROUND(Покрытие_Расчет!H23,3)&") = "&ROUND(Покрытие_Расчет!C19,2)&" м²·°C/Вт ≥ R_пр = "&ROUND(Покрытие_Расчет!C16,2)&" (справочно R_0^прив с R_пл = "&ROUND(Покрытие_Расчет!C20,2)&")"`,
     'м²·°C/Вт',
-    'Шибеко 2018, разд. 3, 7'
+    'СП 2.04.01-2020, табл. Д.1; Шибеко разд. 3, 7'
   );
 
   addFormulaRow(
@@ -4968,14 +5018,23 @@ function populateFormulasSheet(
   }
 
   addFormulaRow(
-    '(4.3)',
-    'Полное уравнение теплового баланса и расчетная температура в подполье t_п',
-    isSpK1Formulas
-      ? 'Q_пер + Σ[(t_тр − t_п)·F/R_из] = (t_п − t_н)·(F_цок/R_цок + Σ(F_i/R_i) + G_вент) ⇒ t_п = Числ / Знам'
-      : '(t_в − t_п)·F_пер/R_ПТП + Σ(q_i^5·l_i) = (t_п − t_н)·(F_цок/R_цок + Σ(F_i/R_i) + G_вент) ⇒ t_п = Числ / Знам',
-    `"Режим: "&Подполье_ПТП!${sp.modeCell}&" → "&ROUND(Подполье_ПТП!${sp.balDenCell},2)&"·t_п = "&ROUND(Подполье_ПТП!${sp.balNumCell},2)&" ⇒ t_п = "&ROUND(Подполье_ПТП!${sp.balNumCell},2)&" / "&ROUND(Подполье_ПТП!${sp.balDenCell},2)&" = "&ROUND(Подполье_ПТП!C18,2)&" °C (t_р.п = "&ROUND(Подполье_ПТП!C20,2)&" °C)"`,
+    '(4.3а)',
+    'Баланс №1 (предварительный): тепловой баланс подполья при минимальном сопротивлении R_min.пер',
+    'U_пер(1) = F_пол / R_min.пер ⇒ t_п(1) = Числ(1) / Знам(1)',
+    `"Баланс №1 (при R_min.пер = "&ROUND(Подполье_ПТП!C13,2)&", U_пер(1) = "&ROUND(Подполье_ПТП!${sp.uCeilMinCell},2)&"): "&ROUND(Подполье_ПТП!${sp.balDenMinCell},2)&"·t_п(1) = "&ROUND(Подполье_ПТП!${sp.balNumMinCell},2)&" ⇒ t_п(1) = "&ROUND(Подполье_ПТП!${sp.balTpMinCell},2)&" °C"`,
     '°C',
-    isSpK1Formulas ? 'СП 2.04.01-2020, Прил. К.1' : 'Шибеко 2018, ф-ла (4.1)–(4.8)'
+    'СП 2.04.01-2020, Прил. К.1 (Баланс №1)'
+  );
+
+  addFormulaRow(
+    '(4.3)',
+    'Баланс №2 (окончательный с учетом утеплителя R_ПТП): тепловой баланс и температура в подполье t_п(2)',
+    isSpK1Formulas
+      ? 'Q_пер + Σ[(t_тр − t_п)·F/R_из] = (t_п − t_н)·(F_цок/R_цок + Σ(F_i/R_i) + G_вент) ⇒ t_п(2) = Числ(2) / Знам(2)'
+      : '(t_в − t_п)·F_пер/R_ПТП + Σ(q_i^5·l_i) = (t_п − t_н)·(F_цок/R_цок + Σ(F_i/R_i) + G_вент) ⇒ t_п(2) = Числ(2) / Знам(2)',
+    `"Баланс №2 (с утеплителем R_ПТП = "&ROUND(Подполье_ПТП!C16,2)&", режим: "&Подполье_ПТП!${sp.modeCell}&") → "&ROUND(Подполье_ПТП!${sp.balDenCell},2)&"·t_п(2) = "&ROUND(Подполье_ПТП!${sp.balNumCell},2)&" ⇒ t_п(2) = "&ROUND(Подполье_ПТП!${sp.balNumCell},2)&" / "&ROUND(Подполье_ПТП!${sp.balDenCell},2)&" = "&ROUND(Подполье_ПТП!C18,2)&" °C (t_р.п = "&ROUND(Подполье_ПТП!C20,2)&" °C)"`,
+    '°C',
+    isSpK1Formulas ? 'СП 2.04.01-2020, Прил. К.1 (Баланс №2)' : 'Шибеко 2018, ф-ла (4.1)–(4.8)'
   );
 
   addFormulaRow(

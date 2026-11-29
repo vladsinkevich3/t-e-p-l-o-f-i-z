@@ -48,7 +48,7 @@ export const WindowCalculator: React.FC<WindowCalculatorProps> = ({
     });
   };
 
-  const handleTerrainChange = (terrain: WindTerrainType) => {
+  const handleTerrainChange = (terrain?: WindTerrainType) => {
     onChangeCipher({
       ...cipher,
       overrides: {
@@ -56,6 +56,12 @@ export const WindowCalculator: React.FC<WindowCalculatorProps> = ({
         windowTerrainType: terrain,
       },
     });
+  };
+
+  const TERRAIN_DESCRIPTIONS: Record<WindTerrainType, string> = {
+    A: 'А (прибрежья)',
+    B: 'В (городские тер. с препятствиями > 10 м)',
+    C: 'С (городские районы с застройкой > 25 м)',
   };
 
   const firstFloor = win.floors[0];
@@ -325,28 +331,54 @@ export const WindowCalculator: React.FC<WindowCalculatorProps> = ({
             </div>
           </div>
 
-          {/* Переключатель типа местности A / B / C */}
-          <div className="flex items-center gap-1.5 bg-slate-950 p-1.5 rounded-xl border border-slate-800 self-start lg:self-center shrink-0">
-            <span className="text-[11px] text-slate-400 px-2 font-medium">Тип местности (Прил. М):</span>
-            {(['A', 'B', 'C'] as WindTerrainType[]).map((t) => (
-              <button
-                key={t}
-                type="button"
-                onClick={() => handleTerrainChange(t)}
-                className={`px-3 py-1 rounded-lg text-xs font-semibold transition cursor-pointer ${
-                  win.terrainType === t
-                    ? 'bg-blue-600 text-white shadow'
-                    : 'text-slate-400 hover:text-white'
-                }`}
-              >
-                Тип {t}
-              </button>
-            ))}
+          {/* Переключатель типа местности A / B / C (авто по городу + ручное изменение) */}
+          <div className="flex flex-col items-start lg:items-end gap-1.5 self-start lg:self-center shrink-0">
+            <div className="flex flex-wrap items-center gap-1.5 bg-slate-950 p-1.5 rounded-xl border border-slate-800">
+              <span className="text-[11px] text-slate-400 px-2 font-medium">Тип местности (Прил. М):</span>
+              {(['A', 'B', 'C'] as WindTerrainType[]).map((t) => (
+                <button
+                  key={t}
+                  type="button"
+                  data-testid={`window-terrain-${t}`}
+                  onClick={() => handleTerrainChange(t)}
+                  title={TERRAIN_DESCRIPTIONS[t]}
+                  className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition cursor-pointer ${
+                    win.terrainType === t
+                      ? 'bg-blue-600 text-white shadow'
+                      : 'text-slate-400 hover:text-white'
+                  }`}
+                >
+                  {TERRAIN_DESCRIPTIONS[t]}
+                </button>
+              ))}
+              {win.isTerrainManual && (
+                <button
+                  type="button"
+                  data-testid="window-terrain-reset-auto"
+                  onClick={() => handleTerrainChange(undefined)}
+                  className="px-2 py-1 rounded-lg text-[11px] font-medium bg-emerald-950/70 hover:bg-emerald-900 text-emerald-300 border border-emerald-500/40 transition cursor-pointer"
+                  title={`Вернуть автовыбор по г. ${calc.climate.name} (Тип ${win.recommendedTerrainType})`}
+                >
+                  Авто ({win.recommendedTerrainType})
+                </button>
+              )}
+            </div>
+            <div className="text-[11px] text-slate-400 px-1" data-testid="window-terrain-status">
+              {win.isTerrainManual ? (
+                <span>
+                  Выбрано вручную: <b className="text-amber-300">Тип {win.terrainType}</b> (по г. {calc.climate.name} авто — Тип {win.recommendedTerrainType})
+                </span>
+              ) : (
+                <span>
+                  Авто по г. <b className="text-emerald-300">{calc.climate.name}</b>: <b className="text-white">{win.terrainReason}</b>
+                </span>
+              )}
+            </div>
           </div>
         </div>
 
-        {/* Интерактивная связь с высотой цоколя подвала, высотой этажа H_эт, наличием чердака, глубиной d и режимом cп */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 pt-3 border-t border-slate-800/80 text-xs">
+        {/* Интерактивная связь с высотой цоколя подвала, высотой этажа H_эт, наличием чердака, глубиной d, режимом cп и своим cн-cп */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 pt-3 border-t border-slate-800/80 text-xs">
           <div className="bg-slate-950/70 border border-slate-800 rounded-xl p-3 space-y-1.5">
             <div className="flex items-center justify-between gap-2">
               <label className="text-[11px] text-slate-400 font-medium">
@@ -495,9 +527,9 @@ export const WindowCalculator: React.FC<WindowCalculatorProps> = ({
             <div className="grid grid-cols-2 gap-1.5">
               <button
                 type="button"
-                onClick={() => updateWindowOverride({ autoAerodynamicByHd: true, c_p: undefined })}
+                onClick={() => updateWindowOverride({ autoAerodynamicByHd: true, c_p: undefined, delta_c_override: undefined })}
                 className={`px-2 py-1.5 rounded-lg text-[11px] font-semibold border transition cursor-pointer ${
-                  win.autoAerodynamicByHd
+                  win.autoAerodynamicByHd && !win.isManualDeltaC
                     ? 'bg-sky-600/25 border-sky-500/60 text-sky-200'
                     : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-white'
                 }`}
@@ -506,9 +538,9 @@ export const WindowCalculator: React.FC<WindowCalculatorProps> = ({
               </button>
               <button
                 type="button"
-                onClick={() => updateWindowOverride({ autoAerodynamicByHd: false, c_p: -0.6 })}
+                onClick={() => updateWindowOverride({ autoAerodynamicByHd: false, c_p: -0.6, delta_c_override: undefined })}
                 className={`px-2 py-1.5 rounded-lg text-[11px] font-semibold border transition cursor-pointer ${
-                  !win.autoAerodynamicByHd
+                  !win.autoAerodynamicByHd && !win.isManualDeltaC
                     ? 'bg-amber-600/25 border-amber-500/60 text-amber-200'
                     : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-white'
                 }`}
@@ -518,6 +550,48 @@ export const WindowCalculator: React.FC<WindowCalculatorProps> = ({
             </div>
             <p className="text-[10px] text-slate-500">
               H/d≤0,25→−0,3; 1→−0,5; ≥5→−0,7.
+            </p>
+          </div>
+
+          <div className="bg-slate-950/70 border border-sky-500/30 rounded-xl p-3 space-y-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <label className="text-[11px] text-sky-300 font-medium">
+                Свой cн − cп (Δc):
+              </label>
+              {win.isManualDeltaC ? (
+                <button
+                  type="button"
+                  data-testid="window-delta-c-reset"
+                  onClick={() => updateWindowOverride({ delta_c_override: undefined })}
+                  className="text-[10px] text-cyan-300 hover:text-cyan-200 underline cursor-pointer"
+                >
+                  Сброс (авто)
+                </button>
+              ) : (
+                <span className="text-[10px] text-slate-400 font-mono">
+                  авто = {Number(win.delta_c.toFixed(4))}
+                </span>
+              )}
+            </div>
+            <NumericInput
+              allowEmpty
+              min={0.1}
+              max={5}
+              placeholder={`${Number(win.delta_c.toFixed(4))}`}
+              aria-label="Свой аэродинамический перепад cн - cп"
+              data-testid="window-delta-c-input"
+              value={winOverride?.delta_c_override ?? win.delta_c}
+              onChange={(v) => {
+                updateWindowOverride({
+                  delta_c_override: v === undefined ? undefined : Math.max(0.05, v),
+                });
+              }}
+              className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1 text-white font-mono text-xs outline-none focus:border-sky-500"
+            />
+            <p className="text-[10px] text-slate-500">
+              {win.isManualDeltaC
+                ? `Задано вручную: cн − cп = ${Number(win.delta_c.toFixed(4))}`
+                : `cн=${win.c_n}, cп=${win.c_p} → Δc=${Number(win.delta_c.toFixed(4))}`}
             </p>
           </div>
         </div>

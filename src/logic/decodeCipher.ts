@@ -126,6 +126,7 @@ export interface WindowOverride {
   atticShaftHeight?: number; // Переопределение суммы (чердак + вентшахта), м
   c_n?: number; // Аэродинамический коэффициент с наветренной стороны (по умолч. +0.8)
   c_p?: number; // Ручной c_п (если не задан и autoAerodynamicByHd=true — интерполяция по H/d)
+  delta_c_override?: number; // Прямой ручной ввод разности аэродинамических коэффициентов Δc = c_н − c_п
   autoAerodynamicByHd?: boolean; // true = СН 2.01.05-2019 по H/d; false = фиксированное c_п = -0.6 (Δc = 1.4)
 }
 

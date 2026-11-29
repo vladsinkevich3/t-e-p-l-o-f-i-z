@@ -16,7 +16,7 @@ import { WindowCalculator } from './components/WindowCalculator';
 import { AutoCadCalculator } from './components/AutoCadCalculator';
 import { ReportPreview } from './components/ReportPreview';
 import { ProjectsModal } from './components/ProjectsModal';
-import { ExcelPasswordModal } from './components/ExcelPasswordModal';
+import { ExcelPasswordModal, ExportPasswordTarget } from './components/ExcelPasswordModal';
 import { CalculationOverridesEditor } from './components/CalculationOverridesEditor';
 import { MaterialsCatalogModal } from './components/MaterialsCatalogModal';
 import { NormativeWarningBanner } from './components/NormativeWarningBanner';
@@ -31,7 +31,7 @@ export default function App() {
   const [cipher, setCipher] = useState<DecodedCipher>(PDF_REFERENCE_CIPHER);
   const [activeTab, setActiveTab] = useState<string>('task');
   const [isProjectsModalOpen, setIsProjectsModalOpen] = useState<boolean>(false);
-  const [isExcelPasswordModalOpen, setIsExcelPasswordModalOpen] = useState<boolean>(false);
+  const [passwordModalTarget, setPasswordModalTarget] = useState<ExportPasswordTarget | null>(null);
   const [isMaterialsCatalogOpen, setIsMaterialsCatalogOpen] = useState<boolean>(false);
   const [isOverridesEditorOpen, setIsOverridesEditorOpen] = useState<boolean>(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -53,7 +53,7 @@ export default function App() {
 
   // Запрос пароля перед экспортом в Excel (.xlsx)
   const handleExportExcel = () => {
-    setIsExcelPasswordModalOpen(true);
+    setPasswordModalTarget('excel');
   };
 
   // Экспорт в автономную книгу Excel (.xlsx с живыми формулами) после подтверждения пароля
@@ -67,8 +67,13 @@ export default function App() {
     }
   };
 
-  // Экспорт в Microsoft Word (.docx)
-  const handleExportWord = async () => {
+  // Запрос пароля перед экспортом в Microsoft Word (.docx)
+  const handleExportWord = () => {
+    setPasswordModalTarget('word');
+  };
+
+  // Экспорт в Microsoft Word (.docx) после подтверждения пароля
+  const handleConfirmedExportWord = async () => {
     try {
       await exportCourseworkToWord(calculation);
       showToast('Пояснительная записка Microsoft Word (.docx) со структурой таблиц «В_отчет» успешно сформирована!');
@@ -265,11 +270,14 @@ export default function App() {
         }}
       />
 
-      {/* Модальное окно ввода пароля для экспорта Excel */}
+      {/* Модальное окно ввода пароля для экспорта Excel (.xlsx) или Word (.docx) */}
       <ExcelPasswordModal
-        isOpen={isExcelPasswordModalOpen}
-        onClose={() => setIsExcelPasswordModalOpen(false)}
-        onAuthorizedExport={handleConfirmedExportExcel}
+        isOpen={passwordModalTarget !== null}
+        target={passwordModalTarget ?? 'excel'}
+        onClose={() => setPasswordModalTarget(null)}
+        onAuthorizedExport={
+          passwordModalTarget === 'word' ? handleConfirmedExportWord : handleConfirmedExportExcel
+        }
       />
 
       {/* Модальное окно справочника материалов СП 2.04.01-2020 */}

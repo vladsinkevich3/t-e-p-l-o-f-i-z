@@ -910,8 +910,21 @@ export async function buildCourseworkWordDocument(
       '(3.1)'
     ),
     ...pFormula(
-      `R_0^ф (по пустоте) = ${fmtNum(roofVoidR, 2)} м²·°C/Вт ≥ R_т.пр = ${fmtNum(roof.R_required, 2)} м²·°C/Вт`,
-      '(3.2)'
+      `R_0^ф (по пустоте) = 1/${fmtTrim(calc.cipher.overrides?.alpha_v ?? 8.7, 1)} + ${roof.layers
+        .flatMap((l) => {
+          if (l.isHollowSlab || l.name.toLowerCase().includes('плита')) {
+            const flExpr = `${fmtNum(roof.hollowCore.delta_flange_actual, 3)}/${fmtTrim(roof.hollowCore.concreteLambda, 2)}`;
+            const rZvpW = calc.cipher.overrides?.hollowCoreSlab?.R_zvp ?? 0.15;
+            return [flExpr, `${fmtNum(rZvpW, 2)} (R_в.п по табл. Д.1)`, flExpr];
+          }
+          if (l.isAirGap || l.materialName.toLowerCase().includes('воздушная прослойка')) {
+            return [`${fmtNum(l.R, 2)} (R_в.п по табл. Д.1)`];
+          }
+          return [`${fmtNum(l.thickness, 3)}/${fmtTrim(l.lambda, 4)}`];
+        })
+        .join(' + ')} + 1/${fmtTrim(calc.cipher.overrides?.alpha_n ?? 23, 1)} = ${fmtNum(roofVoidR, 2)} м²·°C/Вт ≥ R_т.пр = ${fmtNum(roof.R_required, 2)} м²·°C/Вт`,
+      '(3.2)',
+      `Где R_в.п = ${fmtNum(calc.cipher.overrides?.hollowCoreSlab?.R_zvp ?? 0.15, 2)} м²·°C/Вт — термическое сопротивление замкнутой воздушной прослойки по табл. Д.1 СП 2.04.01-2020.`
     ),
     ...pFormula(
       `τ_в = t_в − (t_в − t_н) / (R_0^ф · α_в) = ${fmtNum(roof.voidSection.tau_v_steady, 2)} °C > t_р = ${fmtNum(roof.dew_point, 2)} °C;   Δt_в = ${fmtNum(roof.delta_t_actual, 2)} °C ≤ ${fmtNum(roof.delta_t_norm, 1)} °C`,
@@ -1196,17 +1209,31 @@ export async function buildCourseworkWordDocument(
       `R_ПТП = 1/α_в.п + Σ(δ_i / λ_i) + 1/α_н.п = 1/${fmtTrim(basement.alpha_v, 1)} + ${fmtNum(basement.layers.reduce((a, l) => a + l.R, 0), 3)} + 1/${fmtTrim(basement.alpha_n, 1)} = ${fmtNum(basement.R_ptp, 3)} м²·°C/Вт ≥ R_т.норм = ${fmtNum(basement.R_required, 2)} м²·°C/Вт;   R_п.ПТП = 1/37 + ΣR_пi + 1/77 = ${fmtNum(basement.total_R_p, 2)} м²·ч·Па/мг`,
       '(4.3)'
     ),
-    pHeading('4.2. Полное уравнение теплового баланса технического подполья', 2),
+    pHeading('4.2. Полное уравнение теплового баланса технического подполья (2 баланса: с R_min.пер и с учетом утеплителя)', 2),
+    pText(
+      `Расчет теплового баланса технического подполья по СП 2.04.01-2020 (Прил. К.1) выполняется в 2 этапа: Баланс №1 (предварительный) — при минимальном требуемом сопротивлении перекрытия R_min.пер = ${fmtNum(basement.R_required, 2)} м²·°C/Вт; Баланс №2 (окончательный) — с учетом принятого слоя утеплителя (R_ПТП = ${fmtNum(basement.R_ptp, 2)} м²·°C/Вт):`
+    ),
     ...pFormula(tb.balanceEquationSymbolic, '(4.4)'),
-    ...pFormula(tb.balanceLinearSubstituted, '(4.4а)'),
+    pText(
+      `1) Баланс №1 — предварительный при R_пер = R_min.пер = ${fmtNum(basement.thermalBalanceMin.R_ptp_used, 2)} м²·°C/Вт (F_пол / R_min.пер = ${fmtNum(basement.thermalBalanceMin.U_ceiling, 2)} Вт/°C):`
+    ),
+    ...pFormula(basement.thermalBalanceMin.balanceLinearSubstituted, '(4.4а-1)'),
     ...pFormula(
-      `t_п = [${tb.balanceNumeratorSubstituted}] / [${tb.balanceDenominatorSubstituted}] = ${fmtNum(tb.balanceNumerator, 2)} / ${fmtNum(tb.balanceDenominator, 2)} = ${fmtNum(basement.crawlSpaceTemp_t_p, 2)} °C`,
-      '(4.4б)'
+      `t_п(1) = [${basement.thermalBalanceMin.balanceNumeratorSubstituted}] / [${basement.thermalBalanceMin.balanceDenominatorSubstituted}] = ${fmtNum(basement.thermalBalanceMin.balanceNumerator, 2)} / ${fmtNum(basement.thermalBalanceMin.balanceDenominator, 2)} = ${fmtNum(basement.thermalBalanceMin.t_p_calculated, 2)} °C`,
+      '(4.4б-1)'
+    ),
+    pText(
+      `2) Баланс №2 — окончательный с учетом утеплителя при R_пер = R_ПТП = ${fmtNum(basement.R_ptp, 2)} м²·°C/Вт (F_пол / R_ПТП = ${fmtNum(tb.U_ceiling, 2)} Вт/°C):`
+    ),
+    ...pFormula(tb.balanceLinearSubstituted, '(4.4а-2)'),
+    ...pFormula(
+      `t_п(2) = [${tb.balanceNumeratorSubstituted}] / [${tb.balanceDenominatorSubstituted}] = ${fmtNum(tb.balanceNumerator, 2)} / ${fmtNum(tb.balanceDenominator, 2)} = ${fmtNum(basement.crawlSpaceTemp_t_p, 2)} °C`,
+      '(4.4б-2)'
     ),
     ...pFormula(
       tb.balanceReducedEquation,
       '(4.4в)',
-      `Расчетная температура воздуха в техподполье t_п = ${fmtNum(basement.crawlSpaceTemp_t_p, 2)} °C ≥ +5,0 °C.`
+      `Расчетная температура воздуха в техподполье: по Балансу №1 (при R_min.пер = ${fmtNum(basement.R_required, 2)} м²·°C/Вт) t_п(1) = ${fmtNum(basement.thermalBalanceMin.t_p_calculated, 2)} °C; по Балансу №2 (с учетом принятого утеплителя R_ПТП = ${fmtNum(basement.R_ptp, 2)} м²·°C/Вт) t_п = ${fmtNum(basement.crawlSpaceTemp_t_p, 2)} °C ≥ +5,0 °C.`
     ),
     ...pFormula(
       `Δt_п = (${internalConditions.t_v} − ${fmtNum(basement.crawlSpaceTemp_t_p, 2)}) / (${fmtNum(basement.R_ptp, 2)} · ${fmtTrim(basement.alpha_v, 1)}) = ${fmtNum(basement.delta_t_floor, 2)} °C ≤ ${fmtNum(basement.delta_t_floor_norm, 1)} °C`,
@@ -1343,7 +1370,11 @@ export async function buildCourseworkWordDocument(
     ...pFormula(
       `Δp_i = (H − h_i) · g · (ρ_н − ρ_в) + 0,5 · ρ_н · v_ср² · (c_н − c_п) · k_i`,
       '(5.3 / 6.2)',
-      `где H = h_цок + N·H_эт${win.hasAttic ? ' + 2,0' : ''} + ${fmtNum(win.shaftHeight, 1)} = ${fmtNum(win.h_plinth, 2)} + ${cipher.floorsCount}·${fmtNum(win.floorHeight, 2)}${win.hasAttic ? ' + 2,0' : ''} + ${fmtNum(win.shaftHeight, 1)} = ${fmtNum(win.H_building, 2)} м (${win.hasAttic ? 'с чердаком' : 'без чердака'}, H/d = ${fmtNum(win.H_over_d, 2)}); h_i = h_цок + ${fmtNum(win.floorHeight / 2, 2)} + ${fmtNum(win.floorHeight, 2)}·(i − 1) — высота центра окна i-го этажа, м; g = 9,81 м/с²; v_ср = ${fmtNum(win.v_sr, 1)} м/с; c_н − c_п = ${fmtNum(win.c_n, 1)} − (${fmtNum(win.c_p, 4)}) = ${fmtNum(win.delta_c, 4)}; k_i — коэффициент изменения скоростного напора ветра по высоте для типа местности «${win.terrainType}».`
+      `где H = h_цок + N·H_эт${win.hasAttic ? ' + 2,0' : ''} + ${fmtNum(win.shaftHeight, 1)} = ${fmtNum(win.h_plinth, 2)} + ${cipher.floorsCount}·${fmtNum(win.floorHeight, 2)}${win.hasAttic ? ' + 2,0' : ''} + ${fmtNum(win.shaftHeight, 1)} = ${fmtNum(win.H_building, 2)} м (${win.hasAttic ? 'с чердаком' : 'без чердака'}, H/d = ${fmtNum(win.H_over_d, 2)}); h_i = h_цок + ${fmtNum(win.floorHeight / 2, 2)} + ${fmtNum(win.floorHeight, 2)}·(i − 1) — высота центра окна i-го этажа, м; g = 9,81 м/с²; v_ср = ${fmtNum(win.v_sr, 1)} м/с; c_н − c_п = ${
+        win.isManualDeltaC
+          ? `${fmtNum(win.delta_c, 4)} (введено пользователем)`
+          : `${fmtNum(win.c_n, 1)} − (${fmtNum(win.c_p, 4)}) = ${fmtNum(win.delta_c, 4)}`
+      }; k_i — коэффициент изменения скоростного напора ветра по высоте для типа местности «${win.terrainType}» (${win.terrainReason}; ${win.isTerrainManual ? 'выбран вручную' : `автоматически по г. ${climate.name}`}).`
     ),
     ...pFormula(
       `R_в.тр = (1 / G_норм) · (Δp_i / Δp_0)^(2/3),   где G_норм = ${fmtNum(win.G_norm, 1)} кг/(м²·ч), Δp_0 = 10 Па`,

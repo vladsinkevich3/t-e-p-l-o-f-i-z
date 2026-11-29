@@ -22,6 +22,8 @@ export interface ClimateCity {
   duration_heating_period_10?: number; // zот (<= 10 °C — табл. 4.2)
   rh_heating_period: number; // φн.от, % (табл. 4.3)
   barometric_pressure_winter: number; // гПа (среднее давление января, табл. 4.4)
+  defaultTerrainType: 'A' | 'B' | 'C'; // Рекомендуемый тип местности по Прил. М Шибеко / СН 2.01.05-2019
+  terrainReason: string; // Краткое пояснение выбора типа местности по городу
 }
 
 interface StationClimate {
@@ -320,17 +322,87 @@ const STATIONS_SP_2026: Record<string, StationClimate> = {
   },
 };
 
+const TERRAIN_C_CITIES = new Set<string>([
+  'Минск',
+  'Брест',
+  'Витебск',
+  'Гомель',
+  'Гродно',
+  'Могилев',
+  'Бобруйск',
+  'Барановичи',
+  'Борисов',
+  'Пинск',
+  'Орша',
+  'Мозырь',
+  'Солигорск',
+  'Новополоцк',
+  'Лида',
+  'Молодечно',
+  'Полоцк',
+  'Жлобин',
+  'Светлогорск',
+  'Речица',
+  'Жодино',
+  'Слуцк',
+  'Кобрин',
+]);
+
+const TERRAIN_A_CITIES = new Set<string>([
+  'Браслав',
+  'Мядель',
+  'Заславль',
+  'Вилейка',
+  'Новолукомль',
+  'Езерище',
+  'Миоры',
+  'Лепель',
+  'Ушачи',
+  'Чашники',
+  'Лоев',
+  'Наровля',
+  'Петриков',
+  'Белоозерск',
+  'Лынтупы',
+]);
+
+export function getCityDefaultTerrain(cityNameOrCity: string | Pick<ClimateCity, 'name'>): {
+  terrainType: 'A' | 'B' | 'C';
+  reason: string;
+} {
+  const name = typeof cityNameOrCity === 'string' ? cityNameOrCity.trim() : cityNameOrCity.name.trim();
+  if (TERRAIN_C_CITIES.has(name)) {
+    return {
+      terrainType: 'C',
+      reason: 'Тип C — городские районы с застройкой высотой более 25 м',
+    };
+  }
+  if (TERRAIN_A_CITIES.has(name)) {
+    return {
+      terrainType: 'A',
+      reason: 'Тип A — открытые побережья озер, водохранилищ и рек',
+    };
+  }
+  return {
+    terrainType: 'B',
+    reason: 'Тип B — городские территории с препятствиями высотой более 10 м',
+  };
+}
+
 function makeCity(
   id: string,
   name: string,
   region: string,
   stationKey: keyof typeof STATIONS_SP_2026
 ): ClimateCity {
+  const terrain = getCityDefaultTerrain(name);
   return {
     id,
     name,
     region,
     ...STATIONS_SP_2026[stationKey],
+    defaultTerrainType: terrain.terrainType,
+    terrainReason: terrain.reason,
   };
 }
 

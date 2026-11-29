@@ -1,15 +1,18 @@
 /**
  * @license
  * SPDX-License-Identifier: Apache-2.0
- * Модальное окно ввода пароля перед скачиванием книги Excel (.xlsx)
+ * Модальное окно ввода пароля перед скачиванием книги Excel (.xlsx) или отчета Word (.docx)
  */
 
 import React, { useEffect, useRef, useState } from 'react';
-import { Lock, X, Eye, EyeOff, FileSpreadsheet, AlertCircle } from 'lucide-react';
-import { verifyExcelPassword } from '../logic/excelPassword';
+import { Lock, X, Eye, EyeOff, FileSpreadsheet, FileText, AlertCircle } from 'lucide-react';
+import { verifyExcelPassword, verifyWordPassword } from '../logic/excelPassword';
+
+export type ExportPasswordTarget = 'excel' | 'word';
 
 interface ExcelPasswordModalProps {
   isOpen: boolean;
+  target?: ExportPasswordTarget;
   onClose: () => void;
   onAuthorizedExport: () => Promise<void> | void;
 }
@@ -19,15 +22,23 @@ const COOLDOWN_MS = 10_000;
 
 export const ExcelPasswordModal: React.FC<ExcelPasswordModalProps> = ({
   isOpen,
+  target = 'excel',
   onClose,
   onAuthorizedExport,
 }) => {
+  const isWord = target === 'word';
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [failedAttempts, setFailedAttempts] = useState(0);
-  const [lockedUntil, setLockedUntil] = useState<number>(0);
+  const [failedAttemptsByTarget, setFailedAttemptsByTarget] = useState<Record<ExportPasswordTarget, number>>({
+    excel: 0,
+    word: 0,
+  });
+  const [lockedUntilByTarget, setLockedUntilByTarget] = useState<Record<ExportPasswordTarget, number>>({
+    excel: 0,
+    word: 0,
+  });
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -51,9 +62,14 @@ export const ExcelPasswordModal: React.FC<ExcelPasswordModalProps> = ({
       window.clearTimeout(focusTimer);
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [isOpen, onClose, isSubmitting]);
+  }, [isOpen, target, onClose, isSubmitting]);
 
   if (!isOpen) return null;
+
+  const failedAttempts = failedAttemptsByTarget[target];
+  const lockedUntil = lockedUntilByTarget[target];
+  const labelFormat = isWord ? 'Word (.docx)' : 'Excel (.xlsx)';
+  const shortName = isWord ? 'Word' : 'Excel';
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -67,7 +83,7 @@ export const ExcelPasswordModal: React.FC<ExcelPasswordModalProps> = ({
     }
 
     if (!password.trim()) {
-      setErrorMessage('Введите пароль для скачивания отчета Excel.');
+      setErrorMessage(`Введите пароль для скачивания отчета ${shortName}.`);
       return;
     }
 
@@ -75,16 +91,18 @@ export const ExcelPasswordModal: React.FC<ExcelPasswordModalProps> = ({
     setErrorMessage(null);
 
     try {
-      const isValid = await verifyExcelPassword(password);
+      const isValid = isWord
+        ? await verifyWordPassword(password)
+        : await verifyExcelPassword(password);
       if (!isValid) {
         const nextFails = failedAttempts + 1;
         if (nextFails >= MAX_FAILED_ATTEMPTS) {
-          setFailedAttempts(0);
-          setLockedUntil(Date.now() + COOLDOWN_MS);
+          setFailedAttemptsByTarget((prev) => ({ ...prev, [target]: 0 }));
+          setLockedUntilByTarget((prev) => ({ ...prev, [target]: Date.now() + COOLDOWN_MS }));
           setErrorMessage('Слишком много неверных попыток. Повторите через 10 сек.');
         } else {
-          setFailedAttempts(nextFails);
-          setErrorMessage('Неверный пароль. Доступ к скачиванию Excel закрыт.');
+          setFailedAttemptsByTarget((prev) => ({ ...prev, [target]: nextFails }));
+          setErrorMessage(`Неверный пароль. Доступ к скачиванию ${shortName} закрыт.`);
         }
         setPassword('');
         setIsSubmitting(false);
@@ -92,13 +110,13 @@ export const ExcelPasswordModal: React.FC<ExcelPasswordModalProps> = ({
         return;
       }
 
-      setFailedAttempts(0);
-      setLockedUntil(0);
+      setFailedAttemptsByTarget((prev) => ({ ...prev, [target]: 0 }));
+      setLockedUntilByTarget((prev) => ({ ...prev, [target]: 0 }));
       setPassword('');
       onClose();
       await onAuthorizedExport();
     } catch (err) {
-      console.error('Ошибка проверки пароля Excel:', err);
+      console.error(`Ошибка проверки пароля ${shortName}:`, err);
       setErrorMessage('Не удалось проверить пароль. Попробуйте снова.');
       setIsSubmitting(false);
     }
@@ -109,8 +127,8 @@ export const ExcelPasswordModal: React.FC<ExcelPasswordModalProps> = ({
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm print:hidden"
       role="dialog"
       aria-modal="true"
-      aria-labelledby="excel-password-modal-title"
-      data-testid="excel-password-modal"
+      aria-labelledby="export-password-modal-title"
+      data-testid={isWord ? 'word-password-modal' : 'excel-password-modal'}
     >
       <div
         className="fixed inset-0"
@@ -123,18 +141,26 @@ export const ExcelPasswordModal: React.FC<ExcelPasswordModalProps> = ({
       <div className="relative z-10 w-full max-w-md bg-slate-900 border border-slate-700/80 rounded-2xl shadow-2xl overflow-hidden">
         <div className="flex items-center justify-between px-5 py-4 border-b border-slate-800 bg-slate-900/95">
           <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-emerald-600/20 border border-emerald-500/40 flex items-center justify-center shrink-0">
-              <Lock className="w-4.5 h-4.5 text-emerald-400" />
+            <div
+              className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+                isWord
+                  ? 'bg-indigo-600/20 border border-indigo-500/40'
+                  : 'bg-emerald-600/20 border border-emerald-500/40'
+              }`}
+            >
+              <Lock className={`w-4.5 h-4.5 ${isWord ? 'text-indigo-400' : 'text-emerald-400'}`} />
             </div>
             <div>
               <h2
-                id="excel-password-modal-title"
+                id="export-password-modal-title"
                 className="text-sm font-bold text-white leading-tight"
               >
-                Доступ к экспорту Excel (.xlsx)
+                Доступ к экспорту {labelFormat}
               </h2>
               <p className="text-xs text-slate-400 mt-0.5">
-                Введите пароль для загрузки расчетной книги
+                {isWord
+                  ? 'Введите пароль для загрузки пояснительной записки Word'
+                  : 'Введите пароль для загрузки расчетной книги Excel'}
               </p>
             </div>
           </div>
@@ -153,16 +179,16 @@ export const ExcelPasswordModal: React.FC<ExcelPasswordModalProps> = ({
         <form onSubmit={handleSubmit} className="p-5 space-y-4">
           <div className="space-y-1.5">
             <label
-              htmlFor="excel-export-password"
+              htmlFor="export-password-field"
               className="block text-xs font-medium text-slate-300"
             >
-              Пароль
+              Пароль ({labelFormat})
             </label>
             <div className="relative">
               <input
                 ref={inputRef}
-                id="excel-export-password"
-                data-testid="excel-password-input"
+                id="export-password-field"
+                data-testid={isWord ? 'word-password-input' : 'excel-password-input'}
                 type={showPassword ? 'text' : 'password'}
                 value={password}
                 onChange={(e) => {
@@ -172,7 +198,11 @@ export const ExcelPasswordModal: React.FC<ExcelPasswordModalProps> = ({
                 autoComplete="off"
                 placeholder="Введите пароль"
                 disabled={isSubmitting}
-                className="w-full rounded-xl bg-slate-950 border border-slate-700 focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 px-3.5 py-2.5 pr-10 text-sm text-white placeholder-slate-500 outline-none transition"
+                className={`w-full rounded-xl bg-slate-950 border border-slate-700 px-3.5 py-2.5 pr-10 text-sm text-white placeholder-slate-500 outline-none transition ${
+                  isWord
+                    ? 'focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20'
+                    : 'focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20'
+                }`}
               />
               <button
                 type="button"
@@ -187,7 +217,7 @@ export const ExcelPasswordModal: React.FC<ExcelPasswordModalProps> = ({
 
           {errorMessage && (
             <div
-              data-testid="excel-password-error"
+              data-testid={isWord ? 'word-password-error' : 'excel-password-error'}
               className="flex items-start gap-2 rounded-xl bg-rose-950/60 border border-rose-700/60 px-3.5 py-2.5 text-xs text-rose-200"
               role="alert"
             >
@@ -207,12 +237,16 @@ export const ExcelPasswordModal: React.FC<ExcelPasswordModalProps> = ({
             </button>
             <button
               type="submit"
-              data-testid="excel-password-submit"
+              data-testid={isWord ? 'word-password-submit' : 'excel-password-submit'}
               disabled={isSubmitting}
-              className="px-4 py-2 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white shadow-md shadow-emerald-950/50 transition flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+              className={`px-4 py-2 rounded-xl text-xs font-semibold text-white shadow-md transition flex items-center gap-1.5 cursor-pointer disabled:opacity-60 ${
+                isWord
+                  ? 'bg-indigo-600 hover:bg-indigo-500 shadow-indigo-950/50'
+                  : 'bg-emerald-600 hover:bg-emerald-500 shadow-emerald-950/50'
+              }`}
             >
-              <FileSpreadsheet className="w-3.5 h-3.5" />
-              <span>{isSubmitting ? 'Проверка...' : 'Скачать Excel'}</span>
+              {isWord ? <FileText className="w-3.5 h-3.5" /> : <FileSpreadsheet className="w-3.5 h-3.5" />}
+              <span>{isSubmitting ? 'Проверка...' : isWord ? 'Скачать Word' : 'Скачать Excel'}</span>
             </button>
           </div>
         </form>
@@ -220,3 +254,4 @@ export const ExcelPasswordModal: React.FC<ExcelPasswordModalProps> = ({
     </div>
   );
 };
+

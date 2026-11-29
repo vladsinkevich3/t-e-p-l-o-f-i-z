@@ -429,7 +429,8 @@ export interface BasementCalculationResult {
     isInsulationMidpoint?: boolean;
   }[];
   crossSectionProfile: CrossSectionTemperaturePoint[];
-  thermalBalance: BasementThermalBalanceResult;
+  thermalBalanceMin: BasementThermalBalanceResult; // Баланс №1 (предварительный с R_min.пер = R_required)
+  thermalBalance: BasementThermalBalanceResult; // Баланс №2 (окончательный с учетом утеплителя R_пер.ф = R_ptp)
 }
 
 export interface WindowZoneRow {
@@ -474,6 +475,9 @@ export interface WindowCalculationResult {
   isCompliant: boolean;
   zones: WindowZoneRow[]; // Таблица 6.2 (Шибеко)
   terrainType: WindTerrainType;
+  recommendedTerrainType: WindTerrainType; // Автоматический тип местности по городу строительства
+  terrainReason: string; // Пояснение к выбору типа местности по городу
+  isTerrainManual: boolean; // Был ли тип местности изменен вручную
   h_plinth: number; // высота цоколя h_цок, м (связана с разделом подвала)
   buildingDepth: number; // глубина здания d (= B из подвала), м
   H_over_d: number; // отношение H / d для интерполяции c_п
@@ -491,6 +495,7 @@ export interface WindowCalculationResult {
   c_p: number; // по СН 2.01.05-2019 (-0.3..-0.7) или -0.6
   autoAerodynamicByHd: boolean;
   delta_c: number; // c_н - c_п
+  isManualDeltaC: boolean; // Задан ли свой c_н - c_п вручную
   G_norm: number; // 10.0 кг/(м²·ч)
   floors: FloorWindowPermeability[]; // Таблицы 6.3 и 6.4 (Шибеко)
 }
@@ -782,12 +787,23 @@ export function calculateCoursework(inputCipher: DecodedCipher | Partial<Decoded
 
   const wallInsLayers = wallLayersConfig.filter((l) => l.isInsulation || l.materialId === 'insulation');
 
+  // Вспомогательная проверка: является ли пользовательский слой замкнутой воздушной прослойкой (R_в.п = 0,15 по табл. Д.1 СП 2.04.01-2020)
+  const isAirGapLayerEntry = (l: { name?: string; materialName?: string; materialId?: string }) => {
+    const nm = `${l.name || ''} ${l.materialName || ''} ${l.materialId || ''}`.toLowerCase();
+    return nm.includes('воздушн') && (nm.includes('прослойк') || nm.includes('пустот'));
+  };
+  const R_air_gap_table = ov.hollowCoreSlab?.R_zvp ?? 0.15;
+
   // Вычисляем сопротивление без утеплителя
   let R_without_ins = 1 / alpha_v_wall + 1 / alpha_n_ext;
   for (const l of wallLayersConfig) {
     if (!l.isInsulation && l.materialId !== 'insulation') {
-      const lambda = l.customLambda ?? getMaterialData(l.materialId).lambda;
-      R_without_ins += l.thickness / lambda;
+      if (isAirGapLayerEntry(l)) {
+        R_without_ins += R_air_gap_table;
+      } else {
+        const lambda = l.customLambda ?? getMaterialData(l.materialId).lambda;
+        R_without_ins += l.thickness / lambda;
+      }
     }
   }
 
@@ -931,9 +947,10 @@ export function calculateCoursework(inputCipher: DecodedCipher | Partial<Decoded
     const s = l.customS ?? baseMat.s;
     const mu = l.customMu ?? baseMat.mu;
 
-    const R_exact = d / lambda;
-    const D_exact = R_exact * s;
-    const Rp_exact = mu > 0 ? d / mu : 0;
+    const isAirGapWall = !isIns && isAirGapLayerEntry(l);
+    const R_exact = isAirGapWall ? R_air_gap_table : d / lambda;
+    const D_exact = isAirGapWall ? 0 : R_exact * s;
+    const Rp_exact = isAirGapWall ? d : mu > 0 ? d / mu : 0;
 
     const R_layer = +R_exact.toFixed(4);
     const D_layer = +D_exact.toFixed(3);
@@ -944,13 +961,13 @@ export function calculateCoursework(inputCipher: DecodedCipher | Partial<Decoded
       name: l.name,
       materialId: l.materialId,
       materialName: l.materialName || (isIns ? insDef.name : baseMat.name),
-      density: baseMat.density,
+      density: isAirGapWall ? 0 : baseMat.density,
       thickness: d,
-      lambda,
+      lambda: isAirGapWall ? +(d / R_air_gap_table).toFixed(3) : lambda,
       R: R_layer,
-      s,
+      s: isAirGapWall ? 0 : s,
       D: D_layer,
-      mu,
+      mu: isAirGapWall ? 1 : mu,
       R_p: R_p_layer,
       tempInside: 0,
       tempOutside: 0,
@@ -958,6 +975,7 @@ export function calculateCoursework(inputCipher: DecodedCipher | Partial<Decoded
       E_outside: 0,
       e_inside: 0,
       e_outside: 0,
+      isAirGap: isAirGapWall || undefined,
     });
     wallLayersExactMeta.push({
       R_exact,
@@ -1186,10 +1204,12 @@ export function calculateCoursework(inputCipher: DecodedCipher | Partial<Decoded
     cumWallX += layer.thickness * 1000;
     cumWallR += meta.R_exact;
     cumWallRp += meta.Rp_exact;
-    wallRTerms.push(`${fmtF(layer.thickness, 4)}/${fmtF(layer.lambda, 4)}`);
+    wallRTerms.push(layer.isAirGap ? fmtF(R_air_gap_table, 2) : `${fmtF(layer.thickness, 4)}/${fmtF(layer.lambda, 4)}`);
     wallRpTerms.push(
       layer.isVaporBarrier
         ? fmtF(layer.R_p, 3)
+        : layer.isAirGap
+        ? `${fmtF(layer.thickness, 3)}/1`
         : layer.mu > 0
         ? `${fmtF(layer.thickness, 4)}/${fmtF(layer.mu, 4)}`
         : '0'
@@ -1797,31 +1817,33 @@ export function calculateCoursework(inputCipher: DecodedCipher | Partial<Decoded
       seenSlab = true;
       continue;
     }
+    const isAirGapRoof = isAirGapLayerEntry(l);
     const baseMat = getMaterialData(l.materialId);
     const lambda = l.customLambda ?? baseMat.lambda;
-    const s = l.customS ?? baseMat.s;
-    const mu = l.customMu ?? baseMat.mu;
-    const rExact = l.thickness / lambda;
+    const s = isAirGapRoof ? 0 : (l.customS ?? baseMat.s);
+    const mu = isAirGapRoof ? 1 : (l.customMu ?? baseMat.mu);
+    const rExact = isAirGapRoof ? R_air_gap_table : l.thickness / lambda;
     R_roof_without_ins += rExact;
 
     const calcLayer: CalculatedLayer = {
       name: l.name,
       materialId: l.materialId,
       materialName: l.materialName || baseMat.name,
-      density: baseMat.density,
+      density: isAirGapRoof ? 0 : baseMat.density,
       thickness: l.thickness,
-      lambda,
+      lambda: isAirGapRoof ? +(l.thickness / R_air_gap_table).toFixed(3) : lambda,
       R: +rExact.toFixed(4),
       s,
-      D: +(rExact * s).toFixed(3),
+      D: isAirGapRoof ? 0 : +(rExact * s).toFixed(3),
       mu,
-      R_p: mu > 0 ? +(l.thickness / mu).toFixed(4) : 0,
+      R_p: isAirGapRoof ? +l.thickness.toFixed(4) : mu > 0 ? +(l.thickness / mu).toFixed(4) : 0,
       tempInside: 0,
       tempOutside: 0,
       E_inside: 0,
       E_outside: 0,
       e_inside: 0,
       e_outside: 0,
+      isAirGap: isAirGapRoof || undefined,
     };
 
     if (!seenSlab && !seenIns) {
@@ -2790,7 +2812,17 @@ export function calculateCoursework(inputCipher: DecodedCipher | Partial<Decoded
 
   const R_ptp_total = +(R_ptp_without_ins + delta_base_ins_adopted / baseInsLambda + baseVbRExact).toFixed(2);
 
-  // Полный тепловой баланс технического подполья / подвала (СП 2.04.01-2020 Прил. К.1 / Прил. О)
+  // Полный тепловой баланс технического подполья / подвала (СП 2.04.01-2020 Прил. К.1 / Прил. О):
+  // 1) Предварительный баланс №1 — с минимальным нормативным сопротивлением R_min.пер (R_ptp_min)
+  const basementThermalBalanceMin = calculateBasementThermalBalance({
+    plan: ov.basementPlan,
+    t_v,
+    t_out_design: climate.t_coldest_5days_092,
+    R_ptp: R_ptp_min,
+    shibekoPipeWatts: totalPipeHeatWatts,
+  });
+
+  // 2) Окончательный баланс №2 — с фактическим сопротивлением перекрытия с учетом утеплителя R_пер.ф (R_ptp_total)
   const basementThermalBalance = calculateBasementThermalBalance({
     plan: ov.basementPlan,
     t_v,
@@ -3117,6 +3149,7 @@ export function calculateCoursework(inputCipher: DecodedCipher | Partial<Decoded
     moistureCondensationRisk: baseMoistureRisk,
     moisturePoints: basementMoisturePoints,
     crossSectionProfile: basementCrossSection,
+    thermalBalanceMin: basementThermalBalanceMin,
     thermalBalance: basementThermalBalance,
   };
 
@@ -3232,8 +3265,12 @@ export function calculateCoursework(inputCipher: DecodedCipher | Partial<Decoded
   const R_win_actual = +(F_win_total / (F_win_trans / R_win_trans + F_win_opaque / R_win_opaque)).toFixed(2);
 
   // Поэтажный расчет воздухопроницаемости окон (Шибеко 2018 п. 6.2 + СН 2.01.05-2019 по H/d)
-  // Высота цоколя h_цок автоматически берется из расчета подвала (если не переопределена вручную)
-  const terrainType: WindTerrainType = ov.windowTerrainType || 'B';
+  // Тип местности по умолчанию определяется автоматически по городу строительства, но может быть изменен пользователем
+  const recommendedTerrainType: WindTerrainType = climate.defaultTerrainType || 'B';
+  const terrainReason =
+    climate.terrainReason || 'Тип B — городские территории с препятствиями высотой более 10 м';
+  const isTerrainManual = Boolean(ov.windowTerrainType);
+  const terrainType: WindTerrainType = ov.windowTerrainType || recommendedTerrainType;
   const h_plinth =
     ov.windowOverride?.plinthHeightOverride !== undefined &&
     !isNaN(ov.windowOverride.plinthHeightOverride)
@@ -3264,16 +3301,23 @@ export function calculateCoursework(inputCipher: DecodedCipher | Partial<Decoded
       : basementThermalBalance.shortSide;
   const H_over_d = +(H_building / Math.max(0.1, buildingDepth)).toFixed(2);
 
-  // Аэродинамические коэффициенты c_н и c_п (по СН 2.01.05-2019 с интерполяцией по H/d или константа Шибеко)
+  // Аэродинамические коэффициенты c_н и c_п (по СН 2.01.05-2019 с интерполяцией по H/d, константа Шибеко или свой c_н - c_п)
   const autoAerodynamicByHd = ov.windowOverride?.autoAerodynamicByHd ?? true;
   const c_n_aero = ov.windowOverride?.c_n ?? C_N_AERODYNAMIC;
-  const c_p_aero =
+  const isManualDeltaC =
+    ov.windowOverride?.delta_c_override !== undefined &&
+    !isNaN(ov.windowOverride.delta_c_override) &&
+    ov.windowOverride.delta_c_override > 0;
+  const c_p_base =
     ov.windowOverride?.c_p !== undefined && !isNaN(ov.windowOverride.c_p)
       ? ov.windowOverride.c_p
       : autoAerodynamicByHd
       ? getLeewardAerodynamicCoeff(H_building, buildingDepth)
       : C_P_AERODYNAMIC;
-  const delta_c_aero = +(c_n_aero - c_p_aero).toFixed(4);
+  const delta_c_aero = isManualDeltaC
+    ? +Number(ov.windowOverride!.delta_c_override).toFixed(4)
+    : +(c_n_aero - c_p_base).toFixed(4);
+  const c_p_aero = isManualDeltaC ? +(c_n_aero - delta_c_aero).toFixed(4) : c_p_base;
 
   const rho_n = +(353 / (273 + climate.t_coldest_5days_092)).toFixed(2); // при t_х.5(0.92), кг/м³
   const rho_v = +(353 / (273 + t_v)).toFixed(2); // кг/м³
@@ -3334,6 +3378,9 @@ export function calculateCoursework(inputCipher: DecodedCipher | Partial<Decoded
     isCompliant: winRCompliant,
     zones,
     terrainType,
+    recommendedTerrainType,
+    terrainReason,
+    isTerrainManual,
     h_plinth,
     buildingDepth,
     H_over_d,
@@ -3351,6 +3398,7 @@ export function calculateCoursework(inputCipher: DecodedCipher | Partial<Decoded
     c_p: c_p_aero,
     autoAerodynamicByHd,
     delta_c: delta_c_aero,
+    isManualDeltaC,
     G_norm: G_norm_window,
     floors: floorsPermeability,
   };

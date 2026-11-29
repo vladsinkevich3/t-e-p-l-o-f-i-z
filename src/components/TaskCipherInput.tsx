@@ -23,7 +23,7 @@ import {
   BUILDING_TYPES,
   getHumidityRegimeName,
 } from '../data/buildingTypes';
-import { Sparkles, MapPin, Building, Layers, ShieldCheck, Thermometer, Sliders, Search, Droplets, Gauge, CheckCircle2, FileSpreadsheet, FileText, Download } from 'lucide-react';
+import { Sparkles, MapPin, Building, Layers, ShieldCheck, Thermometer, Sliders, Search, Droplets, Gauge, CheckCircle2, FileSpreadsheet, FileText, Download, Lock } from 'lucide-react';
 import { NumericInput } from './NumericInput';
 
 interface TaskCipherInputProps {
@@ -126,6 +126,7 @@ export const TaskCipherInput: React.FC<TaskCipherInputProps> = ({
               >
                 <Download className="w-4 h-4" />
                 <span>Скачать Excel (.xlsx)</span>
+                <Lock className="w-3.5 h-3.5 opacity-80" />
               </button>
               {onExportWord && (
                 <button
@@ -135,6 +136,7 @@ export const TaskCipherInput: React.FC<TaskCipherInputProps> = ({
                 >
                   <FileText className="w-4 h-4" />
                   <span>Скачать Word (.docx)</span>
+                  <Lock className="w-3.5 h-3.5 opacity-80" />
                 </button>
               )}
             </div>
@@ -600,7 +602,10 @@ export const TaskCipherInput: React.FC<TaskCipherInputProps> = ({
             value={cipher.cityCode}
             onChange={(e) => {
               const city = e.target.value;
-              const next = { ...cipher, cityCode: city };
+              const nextOverrides = cipher.overrides
+                ? { ...cipher.overrides, windowTerrainType: undefined }
+                : undefined;
+              const next = { ...cipher, cityCode: city, overrides: nextOverrides };
               next.rawCipher = formatCipherString(next);
               onChangeCipher(next);
             }}
@@ -608,13 +613,15 @@ export const TaskCipherInput: React.FC<TaskCipherInputProps> = ({
           >
             {displayCities.map((c) => (
               <option key={c.id} value={c.id}>
-                {c.id} — {c.name} ({c.region})
+                {c.id} — {c.name} ({c.region}, местность {c.defaultTerrainType})
               </option>
             ))}
           </select>
           <div className="text-[11px] text-slate-400 mt-2 flex justify-between">
             <span>tх.5 = {calc.climate.t_coldest_5days_092}°C, v = {calc.climate.wind_speed_winter} м/с</span>
-            <span className="text-slate-500 font-mono text-[10px]">МС: {calc.climate.nearestStation}</span>
+            <span className="text-slate-500 font-mono text-[10px]">
+              МС: {calc.climate.nearestStation} · Тип {calc.window.terrainType}
+            </span>
           </div>
         </div>
 

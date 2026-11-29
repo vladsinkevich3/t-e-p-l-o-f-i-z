@@ -65,7 +65,29 @@ export const RoofCalculator: React.FC<RoofCalculatorProps> = ({
   const slabH_m = +(roof.hollowCore.height / 1000).toFixed(3);
   const slabD_m = +(roof.hollowCore.voidDiameter / 1000).toFixed(3);
   const slabS_m = +(roof.hollowCore.spacing / 1000).toFixed(3);
-  const rLayersSumExpr = roof.layers.map((l) => l.R.toFixed(3)).join(' + ');
+  const rFlangeSingle = +(roof.hollowCore.delta_flange_actual / roof.hollowCore.concreteLambda).toFixed(3);
+  const rLayersSumExpr = roof.layers
+    .flatMap((l) => {
+      if (l.isHollowSlab || l.name.toLowerCase().includes('плита')) {
+        return [rFlangeSingle.toFixed(3), rZvp.toFixed(3), rFlangeSingle.toFixed(3)];
+      }
+      return [l.R.toFixed(3)];
+    })
+    .join(' + ');
+  const rVoidExpandedExpr = roof.layers
+    .flatMap((l) => {
+      if (l.isHollowSlab || l.name.toLowerCase().includes('плита')) {
+        const flExpr = `${Number(roof.hollowCore.delta_flange_actual.toFixed(4)).toString().replace('.', ',')}/${Number(roof.hollowCore.concreteLambda.toFixed(4)).toString().replace('.', ',')}`;
+        return [flExpr, `${rZvp.toFixed(2).replace('.', ',')} (Rв.п по табл. Д.1)`, flExpr];
+      }
+      if (l.isAirGap || l.name.toLowerCase().includes('воздушная прослойка')) {
+        return [`${rZvp.toFixed(2).replace('.', ',')} (Rв.п по табл. Д.1)`];
+      }
+      return [
+        `${Number(l.thickness.toFixed(4)).toString().replace('.', ',')}/${Number(l.lambda.toFixed(4)).toString().replace('.', ',')}`,
+      ];
+    })
+    .join(' + ');
   const dLayersSumExpr = roof.layers
     .map((l) => {
       if (l.name.toLowerCase().includes('многопустот') && l.lambda > 0) {
@@ -564,10 +586,10 @@ export const RoofCalculator: React.FC<RoofCalculatorProps> = ({
 
           <div className="bg-slate-950 p-4 rounded-xl border border-slate-800 space-y-2">
             <span className="text-slate-400 font-sans block font-semibold">
-              2. Фактическое сопротивление R₀ф (по пустоте) и тепловая инерция D:
+              2. Фактическое сопротивление R₀ф (по пустоте, Rв.п = {rZvp.toFixed(2).replace('.', ',')} по табл. Д.1) и тепловая инерция D:
             </span>
-            <div className="text-blue-300 break-words">
-              R₀ф = 1/αв + ΣRᵢ + 1/αн = 1/{alphaV} + ({rLayersSumExpr}) + 1/{alphaN} = {(1 / alphaV).toFixed(3)} + {roofSumRLayers.toFixed(3)} + {(1 / alphaN).toFixed(3)} ={' '}
+            <div className="text-blue-300 break-words" data-testid="roof-r0f-formula">
+              R₀ф = 1/{alphaV} + {rVoidExpandedExpr} + 1/{alphaN} = {(1 / alphaV).toFixed(3)} + ({rLayersSumExpr}) + {(1 / alphaN).toFixed(3)} ={' '}
               <span className="font-bold text-white">{roof.R_total.toFixed(2)} м²·°С/Вт</span>
             </div>
             <div className="text-amber-300 break-words">

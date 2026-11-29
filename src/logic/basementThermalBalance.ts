@@ -162,6 +162,7 @@ export interface BasementThermalBalanceResult {
   G_vent: number; // 0.28 · V_п · n_а · c_в · ρ_н, Вт/°C
   U_plinth: number; // F_цок / R_цок, Вт/°C
   U_floor: number; // F_пол_грунт / R_пол = Σ(F_i/R_i), Вт/°C
+  R_ptp_used: number; // Использованное в данном балансе R перекрытия над подпольем (R_min.пер или R_пер.ф), м²·°C/Вт
   U_ceiling: number; // F_пол / R_ПТП, Вт/°C
   networks: BasementNetworkCalcResult[];
   activeBranches: BasementNetworkBranchResult[];
@@ -657,6 +658,7 @@ export function calculateBasementThermalBalance(params: {
     G_vent: +G_vent_exact.toFixed(2),
     U_plinth: +U_plinth_exact.toFixed(3),
     U_floor: +U_floor_exact.toFixed(3),
+    R_ptp_used: +Math.max(0.1, R_ptp).toFixed(2),
     U_ceiling: +U_ceiling_exact.toFixed(3),
     networks,
     activeBranches,
