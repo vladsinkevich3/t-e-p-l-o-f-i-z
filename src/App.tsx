@@ -4,7 +4,7 @@
  * Главный компонент веб-приложения «Теплофизика-Калькулятор» (БНТУ)
  */
 
-import React, { useState, useMemo } from 'react';
+import Reac, { useState, useMemo } from 'react';
 import confetti from 'canvas-confetti';
 import { Header } from './components/Header';
 import { TaskCipherInput } from './components/TaskCipherInput';
