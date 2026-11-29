@@ -4,7 +4,7 @@
  * Главный компонент веб-приложения «Теплофизика-Калькулятор» (БНТУ)
  */
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import confetti from 'canvas-confetti';
 import { Header } from './components/Header';
 import { TaskCipherInput } from './components/TaskCipherInput';
@@ -59,6 +59,10 @@ export default function App() {
     setToastMessage(msg);
     setTimeout(() => setToastMessage(null), 3500);
   };
+
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, [activeTab]);
 
   // Запрос пароля перед экспортом в Excel (.xlsx)
   const handleExportExcel = () => {

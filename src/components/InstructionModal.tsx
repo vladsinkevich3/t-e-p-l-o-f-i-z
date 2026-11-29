@@ -70,6 +70,13 @@ export const InstructionModal: React.FC<InstructionModalProps> = ({
   onClose,
 }) => {
   const [activeSection, setActiveSection] = useState<GuideSectionId>('start');
+  const contentRef = React.useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    if (contentRef.current) {
+      contentRef.current.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  }, [activeSection]);
   const [dontShowAgain, setDontShowAgain] = useState<boolean>(() => {
     try {
       return localStorage.getItem('hide_instructions_on_startup') === 'true';
@@ -249,7 +256,7 @@ export const InstructionModal: React.FC<InstructionModalProps> = ({
           </aside>
 
           {/* Правая часть: контент выбранного раздела */}
-          <main className="flex-1 overflow-y-auto p-5 sm:p-7 space-y-6 text-sm leading-relaxed">
+          <main ref={contentRef} className="flex-1 overflow-y-auto p-5 sm:p-7 space-y-6 text-sm leading-relaxed">
             {/* РАЗДЕЛ 1: Быстрый старт */}
             {activeSection === 'start' && (
               <div className="space-y-6" data-testid="instruction-content-start">
