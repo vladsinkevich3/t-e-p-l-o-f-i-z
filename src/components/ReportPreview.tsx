@@ -478,7 +478,6 @@ export const ReportPreview: React.FC<ReportPreviewProps> = ({
               <div className="font-bold">Выполнил:</div>
               <div>студент группы {cipher.groupName || '11004224'}</div>
               <div className="font-bold">{cipher.studentName || 'Синькевич В. А.'}</div>
-              <div>Зачетная книжка № ...{cipher.gradebookLastDigit}</div>
             </div>
             <div className="space-y-1 text-right">
               <div className="font-bold">Проверил:</div>

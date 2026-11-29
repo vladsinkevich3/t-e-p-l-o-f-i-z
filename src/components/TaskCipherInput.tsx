@@ -651,28 +651,7 @@ export const TaskCipherInput: React.FC<TaskCipherInputProps> = ({
           </p>
         </div>
 
-        {/* Последняя цифра зачетки */}
-        <div className="bg-slate-900/60 border border-slate-800 rounded-xl p-4">
-          <label className="text-xs font-medium text-slate-400 block mb-1.5">
-            Номер зачетки (последняя цифра N)
-          </label>
-          <NumericInput
-            integer
-            min={0}
-            max={9}
-            aria-label="Последняя цифра зачетки"
-            value={cipher.gradebookLastDigit}
-            onChange={(v) => {
-              if (v !== undefined) {
-                onChangeCipher({ ...cipher, gradebookLastDigit: Math.max(0, Math.min(9, v)) });
-              }
-            }}
-            className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
-          />
-          <p className="text-[11px] text-slate-500 mt-2">
-            Используется для расчетов геометрических размеров
-          </p>
-        </div>
+
 
         {/* Наружная стена (С1 - С30) */}
         <div className="bg-slate-900/60 border border-slate-800 rounded-xl p-4">
