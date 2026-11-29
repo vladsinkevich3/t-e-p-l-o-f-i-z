@@ -10,6 +10,8 @@ interface CrossSectionTableProps {
   t_n_moisture: number;
   R_total: number;
   sectionBadge?: string;
+  roundTemperaturesToOneDecimal?: boolean;
+  onToggleTempRounding?: () => void;
 }
 
 export const CrossSectionTable: React.FC<CrossSectionTableProps> = ({
@@ -20,8 +22,11 @@ export const CrossSectionTable: React.FC<CrossSectionTableProps> = ({
   t_n_moisture,
   R_total,
   sectionBadge,
+  roundTemperaturesToOneDecimal = false,
+  onToggleTempRounding,
 }) => {
   const showRp = points.some((p) => p.R_p_cumulative !== undefined);
+  const tempDecimals = roundTemperaturesToOneDecimal ? 1 : 2;
   return (
     <div className="bg-slate-900 border border-slate-800 rounded-xl p-5 shadow-lg space-y-4">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-800 pb-3">
@@ -43,9 +48,27 @@ export const CrossSectionTable: React.FC<CrossSectionTableProps> = ({
             </p>
           </div>
         </div>
-        <div className="text-xs text-slate-400 flex items-center gap-2">
+        <div className="text-xs text-slate-400 flex flex-wrap items-center gap-2">
+          {onToggleTempRounding && (
+            <button
+              type="button"
+              data-testid="temp-rounding-toggle"
+              onClick={onToggleTempRounding}
+              className={`px-2.5 py-1.5 rounded-lg text-xs font-medium border transition cursor-pointer flex items-center gap-1.5 ${
+                roundTemperaturesToOneDecimal
+                  ? 'bg-emerald-600/25 text-emerald-200 border-emerald-400/60 shadow-sm'
+                  : 'bg-slate-800/80 text-slate-300 border-slate-700 hover:border-slate-500 hover:text-white'
+              }`}
+              title="Округлять расчётные температуры tₓ до 0,1 °C и пересчитывать упругость насыщенного пара Eₓ по округлённой температуре"
+            >
+              <span>Округлять tₓ до 0,1 °C (пересчёт Eₓ):</span>
+              <span className="font-mono font-bold">
+                {roundTemperaturesToOneDecimal ? 'ВКЛ (0,1°)' : 'ВЫКЛ (0,01°)'}
+              </span>
+            </button>
+          )}
           <span className="px-2.5 py-1 rounded bg-slate-800 border border-slate-700 font-mono text-emerald-400 font-bold">
-            Rт = {R_total} м²·°С/Вт
+            Rт = {R_total.toFixed(2)} м²·°С/Вт
           </span>
         </div>
       </div>
@@ -188,11 +211,15 @@ export const CrossSectionTable: React.FC<CrossSectionTableProps> = ({
                             : 'bg-blue-600/20 text-blue-300'
                       }`}
                     >
-                      {pt.temp_winter > 0 ? `+${pt.temp_winter.toFixed(2)}` : pt.temp_winter.toFixed(2)}°
+                      {pt.temp_winter > 0
+                        ? `+${pt.temp_winter.toFixed(isInnerAir || isOuterAir ? 1 : tempDecimals)}`
+                        : pt.temp_winter.toFixed(isInnerAir || isOuterAir ? 1 : tempDecimals)}°
                     </span>
                   </td>
                   <td className="py-2 px-3 text-right font-medium text-emerald-300">
-                    {pt.temp_heating > 0 ? `+${pt.temp_heating.toFixed(2)}` : pt.temp_heating.toFixed(2)}°
+                    {pt.temp_heating > 0
+                      ? `+${pt.temp_heating.toFixed(isInnerAir || isOuterAir ? 1 : tempDecimals)}`
+                      : pt.temp_heating.toFixed(isInnerAir || isOuterAir ? 1 : tempDecimals)}°
                   </td>
                   <td className="py-2 px-2 text-right text-slate-300">
                     {pt.E_sat.toFixed(1)}

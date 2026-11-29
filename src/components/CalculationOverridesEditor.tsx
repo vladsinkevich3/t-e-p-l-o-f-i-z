@@ -6,7 +6,6 @@ import {
   Thermometer, 
   Layers, 
   FileCheck2, 
-  Sparkles, 
   Building, 
   Plus, 
   Trash2, 
@@ -18,8 +17,7 @@ import {
   DecodedCipher, 
   CalculationOverrides, 
   CustomLayerOverride, 
-  CustomPipeSectionOverride,
-  SHIBEKO_LEGACY_GRODNO 
+  CustomPipeSectionOverride
 } from '../logic/decodeCipher';
 import { FullCourseworkCalculation } from '../logic/calculations';
 import { getCityClimate } from '../data/climate';
@@ -142,16 +140,6 @@ export const CalculationOverridesEditor: React.FC<CalculationOverridesEditorProp
     onUpdateCipher({
       ...cipher,
       overrides: Object.keys(updated).length > 0 ? updated : undefined,
-    });
-  };
-
-  const handleApplyShibekoLegacy = () => {
-    onUpdateCipher({
-      ...cipher,
-      overrides: {
-        ...currentOverrides,
-        ...SHIBEKO_LEGACY_GRODNO,
-      },
     });
   };
 
@@ -411,14 +399,15 @@ export const CalculationOverridesEditor: React.FC<CalculationOverridesEditorProp
               <span>СП 2.04.04-2026</span>
             </button>
 
-            <button
-              onClick={handleApplyShibekoLegacy}
-              className="px-3 py-1.5 rounded-lg bg-amber-600/20 hover:bg-amber-600/30 text-amber-300 border border-amber-500/40 transition font-medium flex items-center gap-1.5 cursor-pointer"
-              title="Применить эталонные данные Шибеко 2018 (Гродно tн=-22, z=194)"
-            >
-              <Sparkles className="w-3.5 h-3.5" />
-              <span>Эталон Шибеко (Архив)</span>
-            </button>
+            <label className="px-3 py-1.5 rounded-lg bg-emerald-600/15 hover:bg-emerald-600/25 text-emerald-200 border border-emerald-500/40 transition font-medium flex items-center gap-2 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={Boolean(currentOverrides.roundTemperaturesToOneDecimal)}
+                onChange={(e) => updateOverrideField('roundTemperaturesToOneDecimal', e.target.checked)}
+                className="accent-emerald-500"
+              />
+              <span>Округлять tₓ до 0,1 °C (пересчёт Eₓ)</span>
+            </label>
 
             <button
               onClick={handleResetAll}
@@ -919,56 +908,14 @@ export const CalculationOverridesEditor: React.FC<CalculationOverridesEditorProp
                 </span>
               </div>
 
-              {/* Mode switch */}
-              <div className="p-4 rounded-xl bg-slate-950/70 border border-slate-800 space-y-3">
-                <span className="font-semibold text-slate-200 block text-xs">
-                  Активное сечение для расчета температур и влажности:
+              {/* Active section info (void only) */}
+              <div className="p-4 rounded-xl bg-blue-950/30 border border-blue-500/40 space-y-1.5 text-blue-100">
+                <span className="font-bold block text-sm">
+                  Расчетное сечение покрытия: по воздушной пустоте (Rпл = {calc.roof.hollowCore.R_void_section}, R₀ф = {calc.roof.voidSection.R_total_section} м²·°С/Вт)
                 </span>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <label className={`flex items-start gap-3 p-3 rounded-xl border cursor-pointer transition ${
-                    !currentOverrides.roofCrossSectionMode || currentOverrides.roofCrossSectionMode === 'worst'
-                      ? 'bg-amber-950/40 border-amber-500/60 text-amber-200'
-                      : 'bg-slate-900 border-slate-800 text-slate-400'
-                  }`}>
-                    <input
-                      type="radio"
-                      name="roofCrossSectionMode"
-                      checked={!currentOverrides.roofCrossSectionMode || currentOverrides.roofCrossSectionMode === 'worst'}
-                      onChange={() => updateOverrideField('roofCrossSectionMode', 'worst')}
-                      className="mt-0.5 text-amber-500 focus:ring-amber-500"
-                    />
-                    <div>
-                      <span className="font-bold block text-sm">
-                        ★ Худшее сечение (по ребру, Rпл = {calc.roof.hollowCore.R_rib_worst})
-                      </span>
-                      <p className="text-[11px] opacity-80 mt-1">
-                        Сечение через участок сплошного бетона ребра плиты: R₁ = h/λб = {(calc.roof.hollowCore.height / 1000).toFixed(3)} / {calc.roof.hollowCore.concreteLambda} = {calc.roof.hollowCore.R_rib_worst} м²·°С/Вт (усл. {activeExpCond}).
-                      </p>
-                    </div>
-                  </label>
-
-                  <label className={`flex items-start gap-3 p-3 rounded-xl border cursor-pointer transition ${
-                    currentOverrides.roofCrossSectionMode === 'void'
-                      ? 'bg-blue-950/40 border-blue-500/60 text-blue-200'
-                      : 'bg-slate-900 border-slate-800 text-slate-400'
-                  }`}>
-                    <input
-                      type="radio"
-                      name="roofCrossSectionMode"
-                      checked={currentOverrides.roofCrossSectionMode === 'void'}
-                      onChange={() => updateOverrideField('roofCrossSectionMode', 'void')}
-                      className="mt-0.5 text-blue-500 focus:ring-blue-500"
-                    />
-                    <div>
-                      <span className="font-bold block text-sm">
-                        Сечение по воздушной пустоте (Rпл = {calc.roof.hollowCore.R_void_section})
-                      </span>
-                      <p className="text-[11px] opacity-80 mt-1">
-                        Пустота d = {calc.roof.hollowCore.voidDiameter} мм (a = {calc.roof.hollowCore.a_eq} м, δп = {calc.roof.hollowCore.delta_flange_eq} м): R₂ = 2·({calc.roof.hollowCore.delta_flange_eq}/{calc.roof.hollowCore.concreteLambda}) + {currentOverrides.hollowCoreSlab?.R_zvp ?? 0.15} = {calc.roof.hollowCore.R_void_section} м²·°С/Вт.
-                      </p>
-                    </div>
-                  </label>
-                </div>
+                <p className="text-[11px] opacity-85">
+                  Пустота d = {calc.roof.hollowCore.voidDiameter} мм (2 полки по {(calc.roof.hollowCore.delta_flange_actual * 1000).toFixed(1)} мм, Rзвп = {currentOverrides.hollowCoreSlab?.R_zvp ?? 0.15}). В расчете покрытия используется только сечение по пустоте.
+                </p>
               </div>
 
               {/* Geometry of hollow core slab */}
@@ -1055,36 +1002,36 @@ export const CalculationOverridesEditor: React.FC<CalculationOverridesEditorProp
                   </span>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px]">
                     <label className={`flex items-center gap-2 p-2.5 rounded-lg border cursor-pointer ${
-                      (currentOverrides.hollowCoreSlab?.airGapMuMode ?? 'sp_zero') === 'sp_zero'
+                      (currentOverrides.hollowCoreSlab?.airGapMuMode ?? 'mu_1') === 'mu_1'
                         ? 'bg-cyan-950/40 border-cyan-500/60 text-cyan-200'
                         : 'bg-slate-900 border-slate-800 text-slate-400'
                     }`}>
                       <input
                         type="radio"
                         name="airGapMuMode"
-                        checked={(currentOverrides.hollowCoreSlab?.airGapMuMode ?? 'sp_zero') === 'sp_zero'}
-                        onChange={() => updateOverrideField('hollowCoreSlab', {
-                          ...currentOverrides.hollowCoreSlab,
-                          airGapMuMode: 'sp_zero',
-                        })}
-                      />
-                      <span>Rп.возд = 0 (СП 2.04.01-2020 п. 10.5 — стандарт)</span>
-                    </label>
-                    <label className={`flex items-center gap-2 p-2.5 rounded-lg border cursor-pointer ${
-                      currentOverrides.hollowCoreSlab?.airGapMuMode === 'mu_1'
-                        ? 'bg-cyan-950/40 border-cyan-500/60 text-cyan-200'
-                        : 'bg-slate-900 border-slate-800 text-slate-400'
-                    }`}>
-                      <input
-                        type="radio"
-                        name="airGapMuMode"
-                        checked={currentOverrides.hollowCoreSlab?.airGapMuMode === 'mu_1'}
+                        checked={(currentOverrides.hollowCoreSlab?.airGapMuMode ?? 'mu_1') === 'mu_1'}
                         onChange={() => updateOverrideField('hollowCoreSlab', {
                           ...currentOverrides.hollowCoreSlab,
                           airGapMuMode: 'mu_1',
                         })}
                       />
-                      <span>μвозд = 1 мг/(м·ч·Па) → Rп.возд = d / 1 = {(calc.roof.hollowCore.voidDiameter / 1000).toFixed(3)}</span>
+                      <span>μвозд = 1 (основной вариант) → Rп.возд = d / 1 = {(calc.roof.hollowCore.voidDiameter / 1000).toFixed(3)}</span>
+                    </label>
+                    <label className={`flex items-center gap-2 p-2.5 rounded-lg border cursor-pointer ${
+                      currentOverrides.hollowCoreSlab?.airGapMuMode === 'sp_zero'
+                        ? 'bg-cyan-950/40 border-cyan-500/60 text-cyan-200'
+                        : 'bg-slate-900 border-slate-800 text-slate-400'
+                    }`}>
+                      <input
+                        type="radio"
+                        name="airGapMuMode"
+                        checked={currentOverrides.hollowCoreSlab?.airGapMuMode === 'sp_zero'}
+                        onChange={() => updateOverrideField('hollowCoreSlab', {
+                          ...currentOverrides.hollowCoreSlab,
+                          airGapMuMode: 'sp_zero',
+                        })}
+                      />
+                      <span>Rп.возд = 0 (СП 2.04.01-2020 п. 10.5)</span>
                     </label>
                   </div>
                 </div>

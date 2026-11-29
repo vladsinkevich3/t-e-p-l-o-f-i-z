@@ -144,10 +144,16 @@ function sanitizeClonedSection(
     // Сбрасываем box-shadow / text-shadow, т.к. Tailwind v4 может задавать в них oklch
     el.style.boxShadow = 'none';
     el.style.textShadow = 'none';
-    // Убираем декоративное скругление/внешние отступы листа для чистого печатного PDF
+    // Убираем декоративное скругление/внешние отступы и HTML-рамку листа —
+    // в PDF на КАЖДОМ листе A4 рисуется четкая векторная ГОСТ-рамка (20 мм слева, 5 мм по остальным краям)
     if (idx === 0) {
       el.style.borderRadius = '0';
       el.style.margin = '0';
+      el.style.padding = '0';
+      el.style.border = 'none';
+    } else if (el.getAttribute('data-testid') === 'gost-sheet-frame') {
+      el.style.border = 'none';
+      el.style.padding = '6px 8px';
     }
   });
 }
@@ -181,6 +187,13 @@ async function captureSectionToCanvas(
   }
 }
 
+/** Рисует стандартную рамку ГОСТ 2.104-2006 / ЕСКД на текущем листе A4 (20 мм слева, 5 мм сверху/справа/снизу) */
+function drawGostPageFrame(pdf: jsPDF): void {
+  pdf.setDrawColor(0, 0, 0);
+  pdf.setLineWidth(0.5);
+  pdf.rect(20, 5, 185, 287);
+}
+
 export async function buildReportPdfDocument(
   elementId: string
 ): Promise<jsPDF> {
@@ -202,11 +215,11 @@ export async function buildReportPdfDocument(
     compress: true,
   });
 
-  const pageWidthMm = 210;
-  const pageHeightMm = 297;
-  const marginMm = 8;
-  const contentWidthMm = pageWidthMm - marginMm * 2; // 194 мм
-  const contentHeightMm = pageHeightMm - marginMm * 2; // 281 мм
+  // Внутренняя область внутри рамки ГОСТ (20..205 мм по X, 5..292 мм по Y) с отступом 4 мм от линии рамки
+  const contentX = 24;
+  const contentY = 9;
+  const contentWidthMm = 177; // 185 - 8 мм
+  const contentHeightMm = 279; // 287 - 8 мм
 
   let isFirstPage = true;
 
@@ -216,7 +229,7 @@ export async function buildReportPdfDocument(
 
     const totalRenderHeightMm = (canvas.height * contentWidthMm) / canvas.width;
 
-    // Если секция целиком помещается на 1 лист A4 (с небольшим допуском 3% по высоте — масштабируем аккуратно)
+    // Если секция целиком помещается на 1 лист A4 (с допуском 3% по высоте — масштабируем аккуратно)
     if (totalRenderHeightMm <= contentHeightMm * 1.03) {
       if (!isFirstPage) pdf.addPage();
       isFirstPage = false;
@@ -224,12 +237,13 @@ export async function buildReportPdfDocument(
       const scaleFit = totalRenderHeightMm > contentHeightMm ? contentHeightMm / totalRenderHeightMm : 1;
       const drawW = contentWidthMm * scaleFit;
       const drawH = totalRenderHeightMm * scaleFit;
-      const offsetX = marginMm + (contentWidthMm - drawW) / 2;
+      const offsetX = contentX + (contentWidthMm - drawW) / 2;
 
       const imgData = canvas.toDataURL('image/jpeg', 0.94);
-      pdf.addImage(imgData, 'JPEG', offsetX, marginMm, drawW, drawH);
+      pdf.addImage(imgData, 'JPEG', offsetX, contentY, drawW, drawH);
+      drawGostPageFrame(pdf);
     } else {
-      // Длинная секция (например раздел со множеством таблиц) — аккуратно нарезаем по высоте листа A4
+      // Длинная секция — аккуратно нарезаем по высоте листа A4 с рамкой ГОСТ на каждой странице
       const slicePxHeight = Math.floor((contentHeightMm * canvas.width) / contentWidthMm);
       let srcY = 0;
 
@@ -250,7 +264,8 @@ export async function buildReportPdfDocument(
 
         const sliceHeightMm = (curSliceH * contentWidthMm) / canvas.width;
         const imgData = sliceCanvas.toDataURL('image/jpeg', 0.94);
-        pdf.addImage(imgData, 'JPEG', marginMm, marginMm, contentWidthMm, sliceHeightMm);
+        pdf.addImage(imgData, 'JPEG', contentX, contentY, contentWidthMm, sliceHeightMm);
+        drawGostPageFrame(pdf);
 
         srcY += curSliceH;
       }

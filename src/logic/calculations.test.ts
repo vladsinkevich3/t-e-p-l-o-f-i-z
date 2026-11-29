@@ -31,7 +31,9 @@ import {
   generateBasementPlanZonesSvg,
   generateWindowDrawingSvg,
   generateBuildingAirflowDrawingSvg,
+  generateMoistureRegimeGraphSvg,
 } from '../utils/shibekoDrawings';
+import { PRESET_PROJECTS } from '../db/projectsDb';
 import {
   buildAutoCadCoordinates,
   extractSurfaceProfilePoints,
@@ -432,7 +434,16 @@ test('Стационарный расчет температуры внутре�
 });
 
 test('Точный расчет парциальных давлений e(x) по слоям с учетом R_п.возд = 0 (СП 2.04.01-2020 п. 10.5)', () => {
-  const pdfCalc = calculateCoursework(PDF_REFERENCE_CIPHER);
+  const pdfCalc = calculateCoursework({
+    ...PDF_REFERENCE_CIPHER,
+    overrides: {
+      ...PDF_REFERENCE_CIPHER.overrides,
+      hollowCoreSlab: {
+        ...PDF_REFERENCE_CIPHER.overrides?.hollowCoreSlab,
+        airGapMuMode: 'sp_zero',
+      },
+    },
+  });
   // e_в = 0.50 * 2064.3 = 1032.15 Па
   assert.equal(pdfCalc.internalConditions.E_v, 2064.3);
   assert.equal(pdfCalc.internalConditions.e_v, 1032.15);
@@ -775,28 +786,32 @@ test('Редактирование параметров любой выбран�
 test('Rп покрытия (пустота vs ребро), Rп подполья, точное E_п(t_п) и синхронизация листов Excel Покрытие_Расчет / Подполье_ПТП', async () => {
   const calc = calculateCoursework(DEFAULT_CIPHER);
 
-  // 1. Покрытие: Rп по ребру > Rп по пустоте (бетон на всю высоту h > 2*δ_ф, R_п.возд = 0)
-  assert.ok(calc.roof.total_R_p_rib > calc.roof.total_R_p_void);
-  assert.ok(
-    calc.roof.total_R_p === calc.roof.total_R_p_void || calc.roof.total_R_p === calc.roof.total_R_p_rib,
-    `calc.roof.total_R_p (${calc.roof.total_R_p}) должен совпадать с Rп по пустоте (${calc.roof.total_R_p_void}) или по ребру (${calc.roof.total_R_p_rib})`
-  );
-  // Для активного сечения по ребру Rп плиты = h / μ, для сечения по пустоте = 2 * ((h-d)/2) / μ (R_п.возд = 0)
-  const slabLayerRib = calc.roof.layers.find((l) => l.name.includes('Многопустотная ж/б плита'));
-  assert.ok(slabLayerRib);
-  const expectedRibSlabRp = +((calc.roof.hollowCore.height / 1000) / slabLayerRib.mu).toFixed(3);
-  assert.equal(slabLayerRib.R_p, expectedRibSlabRp);
-
-  const calcVoid = calculateCoursework({
-    ...DEFAULT_CIPHER,
-    overrides: { ...DEFAULT_CIPHER.overrides, roofCrossSectionMode: 'void' },
-  });
-  const slabLayerVoid = calcVoid.roof.layers.find((l) => l.name.includes('Многопустотная ж/б плита'));
+  // 1. Покрытие: всегда используется сечение по пустоте; по умолчанию μвозд = 1 (R_п.возд = d / 1)
+  assert.equal(calc.roof.activeSectionType, 'void');
+  assert.equal(calc.roof.hollowCore.airGapMuMode, 'mu_1');
+  assert.equal(calc.roof.total_R_p, calc.roof.total_R_p_void);
+  const slabLayerVoid = calc.roof.layers.find((l) => l.name.includes('Многопустотная ж/б плита'));
   assert.ok(slabLayerVoid);
-  const flangeActualM = (calcVoid.roof.hollowCore.height - calcVoid.roof.hollowCore.voidDiameter) / 2 / 1000;
-  const expectedVoidSlabRp = +((2 * flangeActualM) / slabLayerVoid.mu).toFixed(3);
-  assert.equal(slabLayerVoid.R_p, expectedVoidSlabRp);
-  assert.equal(calcVoid.roof.total_R_p, calcVoid.roof.total_R_p_void);
+  const flangeActualM = (calc.roof.hollowCore.height - calc.roof.hollowCore.voidDiameter) / 2 / 1000;
+  const voidDiamM = calc.roof.hollowCore.voidDiameter / 1000;
+  const expectedVoidSlabRpMu1 = +((2 * flangeActualM) / slabLayerVoid.mu + voidDiamM).toFixed(3);
+  assert.equal(slabLayerVoid.R_p, expectedVoidSlabRpMu1);
+
+  const calcSpZero = calculateCoursework({
+    ...DEFAULT_CIPHER,
+    overrides: {
+      ...DEFAULT_CIPHER.overrides,
+      hollowCoreSlab: {
+        ...DEFAULT_CIPHER.overrides?.hollowCoreSlab,
+        airGapMuMode: 'sp_zero',
+      },
+    },
+  });
+  const slabLayerSpZero = calcSpZero.roof.layers.find((l) => l.name.includes('Многопустотная ж/б плита'));
+  assert.ok(slabLayerSpZero);
+  const expectedVoidSlabRpZero = +((2 * flangeActualM) / slabLayerSpZero.mu).toFixed(3);
+  assert.equal(slabLayerSpZero.R_p, expectedVoidSlabRpZero);
+  assert.equal(calcSpZero.roof.total_R_p, calcSpZero.roof.total_R_p_void);
 
   // 2. Подполье: R_п.ПТП > 0, E_p вычисляется точно через getSaturatedVaporPressure(t_p), без хардкода 1127 Па
   assert.ok(calc.basement.total_R_p > 0.5);
@@ -1634,6 +1649,91 @@ test('Подвал: задание двумя сторонами (L × B), св�
   assert.ok(foundTwoSidesFormula, 'В режиме two_sides в Excel F_пол должна быть живой формулой L * B');
   assert.ok(foundShortSideInput, 'В режиме two_sides в Excel сторона B = 15 должна быть редактируемым вводом');
 });
+
+test('Эталон 1212.pdf: округление R0ф до сотых (6,82), μвозд = 1 по умолчанию (Rп = 33,26), только пустота и пересчет E от округленных t', () => {
+  const calcExact2 = calculateCoursework(PDF_REFERENCE_CIPHER);
+
+  // 1. Покрытие П9 + У40: только сечение по пустоте, R0ф = 6.82 (вместо 6.818), μвозд = 1
+  assert.equal(calcExact2.roof.activeSectionType, 'void');
+  assert.equal(calcExact2.roof.hollowCore.airGapMuMode, 'mu_1');
+  assert.equal(calcExact2.roof.voidSection.R_total_section, 6.82);
+  assert.equal(calcExact2.roof.total_R_p, 33.26);
+
+  // Точки по пустоте совпадают с 1212.pdf (стр. 11: e3 = 1008.35, e4 = 1005.42 Па)
+  const roofPts2 = calcExact2.roof.voidSection.crossSectionProfile.slice(1, -1);
+  assert.equal(roofPts2.length, 8);
+  assert.equal(roofPts2[2].e_partial, 1008.35);
+  assert.equal(roofPts2[3].e_partial, 1005.42);
+  // Проверяем, что для каждого сечения сформированы пошаговые выражения rTermExpr и rpTermExpr
+  assert.ok(roofPts2[3].rTermExpr && roofPts2[3].rTermExpr.includes('0,15'), 'В R0ф воздушная прослойка участвует как 0,15');
+  assert.ok(roofPts2[3].rpTermExpr && roofPts2[3].rpTermExpr.includes('0,18/1'), 'В Rп воздушная прослойка при μ=1 идет как 0,18/1');
+
+  // 2. При включении округления температур до 0,1 °C пересчитывается и E_x = getSaturatedVaporPressure(t_rounded_1dec)
+  const calcRound1 = calculateCoursework({
+    ...PDF_REFERENCE_CIPHER,
+    overrides: {
+      ...PDF_REFERENCE_CIPHER.overrides,
+      roundTemperaturesToOneDecimal: true,
+    },
+  });
+  assert.equal(calcRound1.internalConditions.roundTemperaturesToOneDecimal, true);
+
+  let changedAnyWallE = false;
+  const wallPts2 = calcExact2.wall.crossSectionProfile.slice(1, -1);
+  const wallPts1 = calcRound1.wall.crossSectionProfile.slice(1, -1);
+  wallPts1.forEach((pt1, i) => {
+    const pt2 = wallPts2[i];
+    // Температура действительно округлена до 0.1 °C
+    assert.equal(pt1.temp_heating, +pt1.temp_heating.toFixed(1));
+    // E_sat вычислена ровно от округленной температуры
+    assert.equal(pt1.E_sat, getSaturatedVaporPressure(pt1.temp_heating));
+    if (pt1.E_sat !== pt2.E_sat) changedAnyWallE = true;
+  });
+  assert.ok(changedAnyWallE, 'Округление температур стены до 0,1 °C должно приводить к пересчету E_x');
+
+  const roofPts1 = calcRound1.roof.voidSection.crossSectionProfile.slice(1, -1);
+  roofPts1.forEach((pt1) => {
+    assert.equal(pt1.temp_heating, +pt1.temp_heating.toFixed(1));
+    assert.equal(pt1.E_sat, getSaturatedVaporPressure(pt1.temp_heating));
+  });
+
+  const basePts1 = calcRound1.basement.crossSectionProfile.slice(1, -1);
+  basePts1.forEach((pt1) => {
+    assert.equal(pt1.temp_heating, +pt1.temp_heating.toFixed(1));
+    assert.equal(pt1.E_sat, getSaturatedVaporPressure(pt1.temp_heating));
+  });
+});
+
+test('Отсутствие «Эталон Гродно», графики t/E/e (стена/покрытие/подвал) и рамка ГОСТ + пошаговые OMML в Word', async () => {
+  // 1. В пресетах базы проектов больше нет «Эталон Гродно»
+  for (const proj of PRESET_PROJECTS) {
+    assert.ok(!proj.name.includes('Эталон') && !proj.name.includes('Гродно'), `Найден удаленный пресет: ${proj.name}`);
+  }
+
+  const calc = calculateCoursework(PDF_REFERENCE_CIPHER);
+
+  // 2. Все 3 новых академических графика тепловлажностного режима генерируют валидный SVG с кривыми
+  for (const target of ['wall', 'roof', 'basement'] as const) {
+    const svg = generateMoistureRegimeGraphSvg(calc, target);
+    assert.ok(svg.startsWith('<svg') && svg.endsWith('</svg>'), `График ${target} должен быть валидным SVG`);
+    assert.ok(svg.includes('<polyline'), `График ${target} должен содержать ломаные кривые E, e, t`);
+    assert.ok(svg.includes('E(x)') && svg.includes('e(x)') && svg.includes('t(x)'));
+  }
+
+  // 3. Word (.docx): содержит рамку ГОСТ (<w:pgBorders), нативные OMML-уравнения (<m:oMath),
+  //    пошаговые t_1/e_1 для стены/покрытия/подвала и НЕ содержит упоминаний «по ребрам»
+  const docxBuf = await buildCourseworkDocxBuffer(calc);
+  const zip = await JSZip.loadAsync(docxBuf);
+  const docXml = await zip.file('word/document.xml')!.async('string');
+
+  assert.ok(docXml.includes('<w:pgBorders'), 'Word-документ должен содержать ГОСТ-рамку <w:pgBorders>');
+  assert.ok(docXml.includes('<m:oMath'), 'Word-документ должен содержать нативные OMML-уравнения');
+  assert.ok(docXml.includes('(2.t1)') && docXml.includes('(2.e1)'), 'В Word должны быть пошаговые формулы t1/e1 для стены');
+  assert.ok(docXml.includes('(3.t1)') && docXml.includes('(3.e1)'), 'В Word должны быть пошаговые формулы t1/e1 для покрытия');
+  assert.ok(docXml.includes('(4.t1)') && docXml.includes('(4.e1)'), 'В Word должны быть пошаговые формулы t1/e1 для подвала');
+  assert.ok(!docXml.includes('по ребрам') && !docXml.includes('τ_в.ребро'), 'В разделе покрытия Word не должно быть сечения по ребрам');
+});
+
 
 
 

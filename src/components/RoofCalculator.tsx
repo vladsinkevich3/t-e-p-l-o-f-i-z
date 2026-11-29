@@ -40,12 +40,9 @@ export const RoofCalculator: React.FC<RoofCalculatorProps> = ({
 }) => {
   const { roof, internalConditions, climate } = calc;
   const roofCheck = calc.normativeChecks.find((c) => c.id === 'roof');
-  const [viewSection, setViewSection] = React.useState<'worst' | 'void'>(
-    roof.activeSectionType || 'worst'
-  );
   const hasCondensation = roof.moistureCondensationRisk;
 
-  const currentSection = viewSection === 'worst' ? roof.worstSection : roof.voidSection;
+  const currentSection = roof.voidSection;
   const currentProfile = currentSection?.crossSectionProfile || roof.crossSectionProfile;
   const currentR = currentSection?.R_total_section || roof.R_total;
 
@@ -206,7 +203,7 @@ export const RoofCalculator: React.FC<RoofCalculatorProps> = ({
               {roof.total_R_p.toFixed(2)} <span className="text-xs font-sans text-slate-400">м²·ч·Па/мг</span>
             </div>
             <span className="text-[11px] text-slate-400 font-mono block mt-1">
-              пуст.: {roof.total_R_p_void.toFixed(2)} | реб.: {roof.total_R_p_rib.toFixed(2)}
+              сечение по пустоте (R₀ф = {currentR.toFixed(2)})
             </span>
           </div>
         </div>
@@ -215,11 +212,11 @@ export const RoofCalculator: React.FC<RoofCalculatorProps> = ({
         <div className="mt-4 bg-slate-950/70 border border-slate-800 rounded-xl p-3.5 flex flex-col md:flex-row md:items-center justify-between gap-2 text-xs">
           <div className="font-mono text-slate-300">
             <span className="font-sans font-semibold text-slate-200 mr-2">
-              Температура внутренней поверхности τв = tв − (tв − tн)/(R₀·αв):
+              Температура внутренней поверхности τв = tв − (tв − tн)/(R₀ф·αв):
             </span>
             <span className="text-white font-bold">{roof.tau_v_min} °C</span>
             <span className="text-slate-400 ml-2">
-              (по ребру {roof.worstSection.tau_v_steady} °C, по пустоте {roof.voidSection.tau_v_steady} °C; Δtв = {roof.delta_t_actual} ≤ {roof.delta_t_norm} °C)
+              (по пустоте, R₀ф = {currentR.toFixed(2)}; Δtв = {roof.delta_t_actual} ≤ {roof.delta_t_norm} °C)
             </span>
           </div>
           <span
@@ -261,17 +258,6 @@ export const RoofCalculator: React.FC<RoofCalculatorProps> = ({
             <span className="px-2 text-slate-400">Воздушная прослойка (Rп):</span>
             <button
               type="button"
-              onClick={() => handleToggleAirGapMuMode('sp_zero')}
-              className={`px-2.5 py-1 rounded-lg font-medium transition cursor-pointer ${
-                roof.hollowCore.airGapMuMode === 'sp_zero'
-                  ? 'bg-cyan-600 text-white shadow'
-                  : 'text-slate-400 hover:text-white'
-              }`}
-            >
-              Rп.возд = 0 (СП)
-            </button>
-            <button
-              type="button"
               onClick={() => handleToggleAirGapMuMode('mu_1')}
               className={`px-2.5 py-1 rounded-lg font-medium transition cursor-pointer ${
                 roof.hollowCore.airGapMuMode === 'mu_1'
@@ -280,6 +266,17 @@ export const RoofCalculator: React.FC<RoofCalculatorProps> = ({
               }`}
             >
               μвозд = 1 (d={slabD_m}м)
+            </button>
+            <button
+              type="button"
+              onClick={() => handleToggleAirGapMuMode('sp_zero')}
+              className={`px-2.5 py-1 rounded-lg font-medium transition cursor-pointer ${
+                roof.hollowCore.airGapMuMode === 'sp_zero'
+                  ? 'bg-cyan-600 text-white shadow'
+                  : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              Rп.возд = 0 (СП)
             </button>
           </div>
         </div>
@@ -343,7 +340,7 @@ export const RoofCalculator: React.FC<RoofCalculatorProps> = ({
         applied={roof.vaporBarrier}
         supportAuto={true}
         totalRp={roof.total_R_p}
-        totalRpNote={`(пуст.: ${roof.total_R_p_void.toFixed(2)}, реб.: ${roof.total_R_p_rib.toFixed(2)})`}
+        totalRpNote={`(сечение по пустоте, R₀ф = ${currentR.toFixed(2)})`}
         placements={ROOF_VB_PLACEMENTS}
         defaultPlacement="before_insulation"
         accent="emerald"
@@ -565,11 +562,11 @@ export const RoofCalculator: React.FC<RoofCalculatorProps> = ({
               <span className="font-bold text-white">{roof.R_total} м²·°С/Вт</span>
             </div>
             <div className="text-amber-300 break-words">
-              D = Σ(Rᵢ · sᵢ) = {dLayersSumExpr} → min(Dпуст = {roof.thermalInertia_D_void}, Dреб = {roof.thermalInertia_D_rib}) ={' '}
+              D = Σ(Rᵢ · sᵢ) = {dLayersSumExpr} → Dпуст ={' '}
               <span className="font-bold text-white">{roof.thermalInertia_D}</span>
             </div>
             <p className="text-[11px] text-slate-500 font-sans">
-              {roof.designTempRule} → tн = {roof.design_t_out}°C (при sвозд = 0 в замкнутой пустоте плиты d = {roof.hollowCore.voidDiameter} мм).
+              {roof.designTempRule} → tн = {roof.design_t_out}°C (сечение по пустоте d = {roof.hollowCore.voidDiameter} мм, sвозд = 0).
             </p>
           </div>
 
@@ -578,7 +575,7 @@ export const RoofCalculator: React.FC<RoofCalculatorProps> = ({
               3. Перепад температур Δtв и температура внутренней поверхности τв:
             </span>
             <div className="text-blue-300">
-              Δtв = (tв − tн) / (R₀ · αв) = ({internalConditions.t_v} − ({roof.design_t_out})) / ({currentR} · {alphaV}) ={' '}
+              Δtв = (tв − tн) / (R₀ф · αв) = ({internalConditions.t_v} − ({roof.design_t_out})) / ({currentR.toFixed(2)} · {alphaV}) ={' '}
               <span className="font-bold text-white">{roof.delta_t_actual} °C</span> ≤ {roof.delta_t_norm} °C
             </div>
             <div className="text-blue-300">
@@ -586,20 +583,21 @@ export const RoofCalculator: React.FC<RoofCalculatorProps> = ({
               <span className="font-bold text-white">{roof.tau_v_min} °C</span> &gt; tр ({roof.dew_point} °C)
             </div>
             <p className="text-[11px] text-slate-500 font-sans">
-              По ребру: τв = {roof.worstSection.tau_v_steady}°C (R₀={roof.worstSection.R_total_section}); по пустоте: τв = {roof.voidSection.tau_v_steady}°C (R₀={roof.voidSection.R_total_section}).
+              Сечение по пустоте: R₀ф = <span className="text-white font-semibold">{currentR.toFixed(2)}</span> м²·°С/Вт (округлено до 0,01).
             </p>
           </div>
 
           <div className="bg-slate-950 p-4 rounded-xl border border-cyan-500/30 space-y-2">
             <span className="text-slate-400 font-sans block font-semibold">
-              4. Сопротивление паропроницанию Rп ({roof.hollowCore.airGapMuMode === 'mu_1' ? `μвозд = 1, Rп.возд = ${slabD_m}` : 'Rп.возд = 0 по СП 2.04.01 п. 10.5'}):
+              4. Сопротивление паропроницанию Rп ({roof.hollowCore.airGapMuMode === 'mu_1' ? `μвозд = 1, Rп.возд = ${slabD_m}/1` : 'Rп.возд = 0 по СП 2.04.01 п. 10.5'}):
             </span>
             <div className="text-cyan-300 break-words">
               Rп = 1/37 + Σ(δᵢ/μᵢ) + 1/77 = 0,027 + ({rpLayersSumExpr}) + 0,013 = 0,027 + {roofSumRpLayers} + 0,013 ={' '}
               <span className="font-bold text-white">{roof.total_R_p.toFixed(2)} м²·ч·Па/мг</span>
             </div>
             <div className="text-slate-300">
-              По пустоте (2 полки по {(roof.hollowCore.delta_flange_actual * 1000).toFixed(1)} мм): <span className="text-cyan-300 font-bold">{roof.total_R_p_void.toFixed(2)}</span> | По ребру (h={roof.hollowCore.height} мм): <span className="text-indigo-300 font-bold">{roof.total_R_p_rib.toFixed(2)}</span>
+              Сечение по пустоте (2 полки по {(roof.hollowCore.delta_flange_actual * 1000).toFixed(1)} мм + возд. прослойка {roof.hollowCore.voidDiameter} мм):{' '}
+              <span className="text-cyan-300 font-bold">{roof.total_R_p_void.toFixed(2)} м²·ч·Па/мг</span>
             </div>
             <div className="text-slate-400">
               e(x) = eв − ((eв − eн.от) / Rп) · ΣRп = {internalConditions.e_v} − (({internalConditions.e_v} − {roofEout}) / {roof.total_R_p.toFixed(2)}) · ΣRп
@@ -608,55 +606,38 @@ export const RoofCalculator: React.FC<RoofCalculatorProps> = ({
         </div>
       </div>
 
-      {/* Переключатель расчетного сечения (Худшее сечение по ребру vs Сечение по пустоте) */}
+      {/* Таблица температур и влажности покрытия — только сечение по пустоте */}
       <div className="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-800 pb-3">
           <div>
             <h3 className="text-sm font-bold text-white flex items-center gap-2">
-              <Thermometer className="w-4 h-4 text-amber-400" />
-              <span>Расчетное сечение покрытия / перекрытия:</span>
+              <Thermometer className="w-4 h-4 text-blue-400" />
+              <span>Расчетное сечение покрытия / перекрытия: сечение по круглой пустоте плиты</span>
             </h3>
             <p className="text-xs text-slate-400 mt-0.5">
-              Переключайтесь между худшим сечением (по сплошному бетонному ребру) и сечением по круглой пустоте
+              Rпл (по пустоте) = {roof.hollowCore.R_void_section} м²·°С/Вт · Фактическое сопротивление R₀ф = {currentR.toFixed(2)} м²·°С/Вт
             </p>
-          </div>
-
-          <div className="inline-flex p-1 bg-slate-950 rounded-xl border border-slate-800 self-start sm:self-auto">
-            <button
-              onClick={() => setViewSection('worst')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer flex items-center gap-1.5 ${
-                viewSection === 'worst'
-                  ? 'bg-amber-600 text-white shadow'
-                  : 'text-slate-400 hover:text-white'
-              }`}
-            >
-              <span>★ Худшее сечение (по ребру, Rпл = {roof.hollowCore.R_rib_worst})</span>
-            </button>
-            <button
-              onClick={() => setViewSection('void')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer flex items-center gap-1.5 ${
-                viewSection === 'void'
-                  ? 'bg-blue-600 text-white shadow'
-                  : 'text-slate-400 hover:text-white'
-              }`}
-            >
-              <span>Сечение по пустоте (Rпл = {roof.hollowCore.R_void_section})</span>
-            </button>
           </div>
         </div>
 
         <CrossSectionTable
-          title={`Расчетное сечение покрытия (${
-            viewSection === 'worst'
-              ? 'Худшее сечение по сплошному бетону ребра'
-              : 'Сечение по круглой воздушной пустоте'
-          })`}
+          title="Расчетное сечение покрытия (Сечение по круглой воздушной пустоте)"
           points={currentProfile}
           t_v={internalConditions.t_v}
-          t_n={viewSection === 'worst' ? roof.worstSection.design_t_out : roof.voidSection.design_t_out}
+          t_n={roof.voidSection.design_t_out}
           t_n_moisture={climate.t_heating_period}
           R_total={currentR}
-          sectionBadge={viewSection === 'worst' ? '★ Худшее сечение (по ребру)' : 'Сечение по пустоте'}
+          sectionBadge={`По пустоте (R₀ф = ${currentR.toFixed(2)})`}
+          roundTemperaturesToOneDecimal={internalConditions.roundTemperaturesToOneDecimal}
+          onToggleTempRounding={() =>
+            onChangeCipher({
+              ...cipher,
+              overrides: {
+                ...cipher.overrides,
+                roundTemperaturesToOneDecimal: !internalConditions.roundTemperaturesToOneDecimal,
+              },
+            })
+          }
         />
       </div>
     </div>

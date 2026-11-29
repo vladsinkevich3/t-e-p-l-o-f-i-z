@@ -33,7 +33,7 @@ interface AutoCadCalculatorProps {
   onExportExcel?: () => void;
 }
 
-type AutoCadTarget = 'wall' | 'roof_void' | 'roof_worst';
+type AutoCadTarget = 'wall' | 'roof_void';
 
 const PRESETS: Array<{
   id: string;
@@ -118,18 +118,10 @@ export const AutoCadCalculator: React.FC<AutoCadCalculatorProps> = ({
         surfacePoints: extractSurfaceProfilePoints(calc.wall.crossSectionProfile),
       };
     }
-    if (target === 'roof_void') {
-      return {
-        targetLabel: `Покрытие ${calc.roof.construction.id} (по пустоте плиты)`,
-        surfacePoints: extractSurfaceProfilePoints(
-          calc.roof.voidSection?.crossSectionProfile || calc.roof.crossSectionProfile
-        ),
-      };
-    }
     return {
-      targetLabel: `Покрытие ${calc.roof.construction.id} (по ребру плиты — худшее)`,
+      targetLabel: `Покрытие ${calc.roof.construction.id} (по пустоте плиты)`,
       surfacePoints: extractSurfaceProfilePoints(
-        calc.roof.worstSection?.crossSectionProfile || calc.roof.crossSectionProfile
+        calc.roof.voidSection?.crossSectionProfile || calc.roof.crossSectionProfile
       ),
     };
   }, [target, calc]);
@@ -233,17 +225,7 @@ export const AutoCadCalculator: React.FC<AutoCadCalculatorProps> = ({
                     : 'text-slate-400 hover:text-white'
                 }`}
               >
-                Покрытие (пустота)
-              </button>
-              <button
-                onClick={() => setTarget('roof_worst')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer ${
-                  target === 'roof_worst'
-                    ? 'bg-amber-600 text-white shadow'
-                    : 'text-slate-400 hover:text-white'
-                }`}
-              >
-                ★ Покрытие (ребро)
+                Покрытие {calc.roof.construction.id} (пустота)
               </button>
             </div>
           </div>

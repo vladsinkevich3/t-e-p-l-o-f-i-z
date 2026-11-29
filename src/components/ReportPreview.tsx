@@ -20,6 +20,7 @@ import {
   generateBasementPlanZonesSvg,
   generateWindowDrawingSvg,
   generateBuildingAirflowDrawingSvg,
+  generateMoistureRegimeGraphSvg,
 } from '../utils/shibekoDrawings';
 import { Printer, Download, FileText, FileSpreadsheet } from 'lucide-react';
 
@@ -82,6 +83,28 @@ const EskdFooterStamp: React.FC<{ pageNum: number; docCode: string }> = ({ pageN
   </div>
 );
 
+const GostSheet: React.FC<{
+  children: React.ReactNode;
+  pageNum?: number;
+  docCode?: string;
+  testId?: string;
+  balanceMode?: string;
+}> = ({ children, pageNum, docCode, testId, balanceMode }) => (
+  <section
+    className="bg-white p-3 pl-8 sm:p-4 sm:pl-12 rounded-xl shadow-2xl border border-gray-300"
+    data-testid={testId}
+    data-balance-mode={balanceMode}
+  >
+    <div
+      className="border-2 border-black p-5 sm:p-7 space-y-3.5"
+      data-testid="gost-sheet-frame"
+    >
+      {children}
+      {pageNum !== undefined && docCode && <EskdFooterStamp pageNum={pageNum} docCode={docCode} />}
+    </div>
+  </section>
+);
+
 function fmtNum(val: number, decimals = 2): string {
   return val.toFixed(decimals).replace('.', ',');
 }
@@ -114,124 +137,27 @@ interface SectionCalcLine {
   isVb?: boolean;
 }
 
-function buildSectionCalcLines(
+function extractProfileCalcLines(
   profile: CrossSectionTemperaturePoint[],
-  layers: CalculatedLayer[],
-  alphaV: number,
-  t_v: number,
-  t_n_ot: number,
-  R_0: number,
-  e_v: number,
-  e_n: number,
   R_p_total: number
 ): SectionCalcLine[] {
-  // Извлекаем активные сечения (без строк внутреннего и наружного воздуха)
-  const surfacePts = profile.slice(1, profile.length - 1);
-  const lines: SectionCalcLine[] = [];
-
-  // Сопоставляем слои и середину утеплителя
-  const stepTermsR: string[] = [];
-  const stepTermsRp: string[] = [];
-
-  // Точка 1: внутренняя поверхность
-  if (surfacePts[0]) {
-    lines.push({
-      num: 1,
-      label: surfacePts[0].planeName,
-      rExpr: `1/${fmtTrim(alphaV, 1)}`,
-      rCum: surfacePts[0].R_cumulative,
-      tHeat: surfacePts[0].temp_heating,
-      E_val: surfacePts[0].E_sat,
-      rpExpr: '1/37',
-      rpCum: +(1 / 37).toFixed(4),
-      e_val: surfacePts[0].e_partial,
-    });
-  }
-
-  let ptIdx = 1;
-  let cumRp = 1 / 37;
-  for (const layer of layers) {
-    const isAir = layer.name.toLowerCase().includes('воздушная прослойка');
-    const isVb = Boolean(layer.isVaporBarrier);
-    const isIns = isInsLayer(layer);
-
-    if (isIns && ptIdx < surfacePts.length) {
-      const ptMid = surfacePts[ptIdx++];
-      const halfThick = layer.thickness / 2;
-      const halfRTerm = `${fmtTrim(halfThick, 3)}/${fmtTrim(layer.lambda, 4)}`;
-      const halfRpTerm = layer.mu > 0 ? `${fmtTrim(halfThick, 3)}/${fmtTrim(layer.mu, 4)}` : '0';
-      const midRp = cumRp + (layer.mu > 0 ? halfThick / layer.mu : 0);
-      lines.push({
-        num: ptIdx,
-        label: ptMid.planeName,
-        rExpr: [`1/${fmtTrim(alphaV, 1)}`, ...stepTermsR, halfRTerm].join(' + '),
-        rCum: ptMid.R_cumulative,
-        tHeat: ptMid.temp_heating,
-        E_val: ptMid.E_sat,
-        rpExpr: ['1/37', ...stepTermsRp, halfRpTerm].join(' + '),
-        rpCum: +midRp.toFixed(4),
-        e_val: ptMid.e_partial,
-        isMid: true,
-      });
-    }
-
-    if (ptIdx < surfacePts.length) {
-      const pt = surfacePts[ptIdx++];
-      const rTerm = isAir
-        ? fmtTrim(layer.R, 2)
-        : `${fmtTrim(layer.thickness, 4)}/${fmtTrim(layer.lambda, 4)}`;
-      const rpTerm = isAir
-        ? '0 (возд. просл.)'
-        : isVb
-        ? `${fmtTrim(layer.R_p, 3)} (Rп.пи)`
-        : layer.mu > 0
-        ? `${fmtTrim(layer.thickness, 4)}/${fmtTrim(layer.mu, 4)}`
-        : '0';
-      stepTermsR.push(rTerm);
-      if (!isAir) {
-        stepTermsRp.push(rpTerm);
-        cumRp += isVb ? layer.R_p : layer.mu > 0 ? layer.thickness / layer.mu : 0;
-      }
-      lines.push({
-        num: ptIdx,
-        label: pt.planeName,
-        rExpr: [`1/${fmtTrim(alphaV, 1)}`, ...stepTermsR].join(' + '),
-        rCum: pt.R_cumulative,
-        tHeat: pt.temp_heating,
-        E_val: pt.E_sat,
-        rpExpr: ['1/37', ...stepTermsRp].join(' + '),
-        rpCum: +cumRp.toFixed(4),
-        e_val: pt.e_partial,
-        isVb,
-      });
-    }
-  }
-
-  // На случай если число точек больше (например в сечении покрытия по пустоте где плита разбита на 3 подслоя)
-  while (ptIdx < surfacePts.length) {
-    const pt = surfacePts[ptIdx++];
-    const eDiff = Math.max(0.01, e_v - e_n);
-    const estRp = +(((e_v - pt.e_partial) / eDiff) * R_p_total).toFixed(3);
-    lines.push({
-      num: ptIdx,
+  const surfacePts = profile.length > 2 ? profile.slice(1, profile.length - 1) : profile;
+  return surfacePts.map((pt, idx) => {
+    const rpCumVal = pt.R_p_cumulative ?? +(R_p_total * (idx / Math.max(1, surfacePts.length - 1))).toFixed(3);
+    return {
+      num: idx + 1,
       label: pt.planeName,
-      rExpr: `ΣR_${ptIdx} = ${fmtNum(pt.R_cumulative, 3)}`,
+      rExpr: pt.rTermExpr ?? `ΣR_${idx + 1} = ${fmtNum(pt.R_cumulative, 3)}`,
       rCum: pt.R_cumulative,
       tHeat: pt.temp_heating,
       E_val: pt.E_sat,
-      rpExpr: `ΣRп_${ptIdx} = ${fmtNum(estRp, 3)}`,
-      rpCum: estRp,
+      rpExpr: pt.rpTermExpr ?? `ΣRп_${idx + 1} = ${fmtNum(rpCumVal, 3)}`,
+      rpCum: rpCumVal,
       e_val: pt.e_partial,
       isMid: pt.isInsulationMidpoint,
       isVb: pt.isVaporBarrier,
-    });
-  }
-
-  // Подавляем предупреждения о неиспользуемых параметрах
-  void t_v;
-  void t_n_ot;
-  void R_0;
-  return lines;
+    };
+  });
 }
 
 const FormulaRow: React.FC<{ num: string; children: React.ReactNode }> = ({ num, children }) => (
@@ -277,48 +203,20 @@ export const ReportPreview: React.FC<ReportPreviewProps> = ({
       ? 'перекрытия над проездом'
       : 'совмещенного покрытия';
 
+  const tempDec = internalConditions.roundTemperaturesToOneDecimal ? 1 : 2;
   const docCode = `БНТУ.ТГВ.${cipher.groupName || '11004224'}.КР.ПЗ`;
 
-  // Для раздела 3 (как в PDF примере стр. 18–22) используем сечение по пустоте для подробной таблицы 3.2
+  // Для раздела 3 используется ТОЛЬКО сечение по пустоте
   const roofVoidProfile = roof.voidSection.crossSectionProfile;
-  const roofVoidSurface = roofVoidProfile.slice(1, roofVoidProfile.length - 1);
   const roofVoidR = roof.voidSection.R_total_section;
 
-  const wallSurface = wall.crossSectionProfile.slice(1, wall.crossSectionProfile.length - 1);
   const e_n_ot = wall.crossSectionProfile[wall.crossSectionProfile.length - 1]?.e_partial ?? 0;
   const E_n_ot = wall.crossSectionProfile[wall.crossSectionProfile.length - 1]?.E_sat ?? 0;
 
-  // Подробные строки расчетов t_1..t_k и e_1..e_k для стены
-  const wallSectionLines = buildSectionCalcLines(
-    wall.crossSectionProfile,
-    wall.layers,
-    alphaV,
-    internalConditions.t_v,
-    climate.t_heating_period,
-    wall.R_total,
-    internalConditions.e_v,
-    e_n_ot,
-    wall.total_R_p
-  );
-
-  // Для покрытия строим подробные строки по сечению через пустоту (табл. 3.2)
-  const roofVoidCalcLines: SectionCalcLine[] = roofVoidSurface.map((pt, idx) => {
-    const eDiff = Math.max(0.01, internalConditions.e_v - e_n_ot);
-    const estRp = +(((internalConditions.e_v - pt.e_partial) / eDiff) * roof.total_R_p).toFixed(3);
-    return {
-      num: idx + 1,
-      label: pt.planeName,
-      rExpr: `ΣR_${idx + 1} = ${fmtNum(pt.R_cumulative, 3)}`,
-      rCum: pt.R_cumulative,
-      tHeat: pt.temp_heating,
-      E_val: pt.E_sat,
-      rpExpr: `ΣRп_${idx + 1} = ${fmtNum(estRp, 3)}`,
-      rpCum: estRp,
-      e_val: pt.e_partial,
-      isMid: pt.isInsulationMidpoint,
-      isVb: pt.isVaporBarrier,
-    };
-  });
+  // Подробные строки расчетов t_1..t_k, E_1..E_k и e_1..e_k с точными послойными формулами
+  const wallSectionLines = extractProfileCalcLines(wall.crossSectionProfile, wall.total_R_p);
+  const roofVoidCalcLines = extractProfileCalcLines(roofVoidProfile, roof.total_R_p);
+  const basementCalcLines = extractProfileCalcLines(basement.crossSectionProfile, basement.total_R_p);
 
   // Суммы выражений для формул стены
   const wallRNonInsExpr = wall.layers
@@ -341,19 +239,32 @@ export const ReportPreview: React.FC<ReportPreviewProps> = ({
     )
     .join(' + ');
 
-  // Суммы выражений для формул покрытия
+  // Суммы выражений для формул покрытия (сечение по пустоте)
   const roofNonInsNonSlab = roof.layers.filter(
     (l) => !isInsLayer(l) && !l.name.toLowerCase().includes('плита')
   );
   const roofDExpr = roof.layers
     .map((l) => `${fmtNum(l.R, 3)}·${fmtTrim(l.s, 2)}`)
     .join(' + ');
+  const airGapRpExpr =
+    roof.hollowCore.airGapMuMode === 'mu_1'
+      ? `${fmtTrim(roof.hollowCore.voidDiameter / 1000, 3)}/1`
+      : '0 (возд.)';
   const roofRpExpr = roof.layers
     .map((l) =>
       l.isVaporBarrier
         ? `${fmtTrim(l.R_p, 3)} (Rп.пи)`
         : l.name.toLowerCase().includes('плита')
-        ? `2·${fmtTrim((roof.hollowCore.height - roof.hollowCore.voidDiameter) / 2000, 3)}/0,03 + 0 (возд.)`
+        ? `2·${fmtTrim((roof.hollowCore.height - roof.hollowCore.voidDiameter) / 2000, 3)}/${fmtTrim(l.mu, 4)} + ${airGapRpExpr}`
+        : l.mu > 0
+        ? `${fmtTrim(l.thickness, 4)}/${fmtTrim(l.mu, 4)}`
+        : '0'
+    )
+    .join(' + ');
+  const basementRpExpr = basement.layers
+    .map((l) =>
+      l.isVaporBarrier
+        ? `${fmtTrim(l.R_p, 3)} (Rп.пи)`
         : l.mu > 0
         ? `${fmtTrim(l.thickness, 4)}/${fmtTrim(l.mu, 4)}`
         : '0'
@@ -432,7 +343,7 @@ export const ReportPreview: React.FC<ReportPreviewProps> = ({
                   </td>
                   <td className="border border-black p-1">{pt.planeName}</td>
                   <td className="border border-black p-1 text-center font-mono">{Math.round(pt.coord_x_mm)}</td>
-                  <td className="border border-black p-1 text-center font-mono">{fmtNum(pt.temp_heating, 2)}</td>
+                  <td className="border border-black p-1 text-center font-mono">{fmtNum(pt.temp_heating, tempDec)}</td>
                   <td className="border border-black p-1 text-center font-mono">{fmtNum(pt.E_sat, 1)}</td>
                   <td className="border border-black p-1 text-center font-mono">{fmtNum(pt.e_partial, 2)}</td>
                   <td className="border border-black p-1 text-center font-mono font-bold">
@@ -510,7 +421,7 @@ export const ReportPreview: React.FC<ReportPreviewProps> = ({
         style={{ fontFamily: '"Tinos", "Times New Roman", serif' }}
       >
         {/* ================= ЛИСТ 1: ТИТУЛЬНЫЙ ЛИСТ ================= */}
-        <section className="bg-white p-8 sm:p-12 rounded-xl shadow-2xl border-2 border-black">
+        <GostSheet testId="report-sheet-title">
           <div className="text-center space-y-1">
             <div className="text-xs uppercase font-bold">
               Министерство образования Республики Беларусь
@@ -552,10 +463,10 @@ export const ReportPreview: React.FC<ReportPreviewProps> = ({
           </div>
 
           <div className="text-center text-xs font-bold pt-14">Минск 2026</div>
-        </section>
+        </GostSheet>
 
         {/* ================= ЛИСТ 2: СОДЕРЖАНИЕ И ВВЕДЕНИЕ ================= */}
-        <section className="bg-white p-8 sm:p-10 rounded-xl shadow-2xl border-2 border-black space-y-6">
+        <GostSheet pageNum={2} docCode={docCode} testId="report-sheet-toc">
           <div>
             <h2 className="text-base font-bold uppercase text-center mb-4">СОДЕРЖАНИЕ</h2>
             <div className="space-y-1.5 text-xs">
@@ -587,11 +498,10 @@ export const ReportPreview: React.FC<ReportPreviewProps> = ({
             </p>
           </div>
 
-          <EskdFooterStamp pageNum={2} docCode={docCode} />
-        </section>
+        </GostSheet>
 
         {/* ================= ЛИСТ 3: РАЗДЕЛ 1 (ТАБЛИЦЫ 1.1 И 1.2 ПО ПРИМЕРУ PDF) ================= */}
-        <section className="bg-white p-8 sm:p-10 rounded-xl shadow-2xl border-2 border-black space-y-4">
+        <GostSheet pageNum={3} docCode={docCode} testId="report-sheet-climate">
           <h2 className="text-base font-bold uppercase">
             1. Выбор расчетных параметров наружного и внутреннего воздуха
           </h2>
@@ -740,11 +650,10 @@ export const ReportPreview: React.FC<ReportPreviewProps> = ({
             По таблице 5.1 СП 2.04.01-2020 при t<sub>в</sub> = {internalConditions.t_v} °C и φ<sub>в</sub> = {internalConditions.phi_v} % влажностный режим помещения — <b>{internalConditions.humidityRegimeName}</b>. Территория Республики Беларусь относится ко 2-й зоне влажности (нормальная). По таблице 5.2 СП 2.04.01-2020 приняты <b>условия эксплуатации «{internalConditions.exploitationConditions}»</b>. Давление насыщенного пара при t<sub>в</sub> = {internalConditions.t_v} °C (по Прил. Е): E<sub>в</sub> = <b>{fmtNum(internalConditions.E_v, 1)} Па</b>; фактическое парциальное давление e<sub>в</sub> = ({internalConditions.phi_v}/100)·{fmtNum(internalConditions.E_v, 1)} = <b>{fmtNum(internalConditions.e_v, 2)} Па</b>; температура точки росы t<sub>р</sub> = <b>{fmtNum(internalConditions.dew_point, 2)} °C</b>.
           </p>
 
-          <EskdFooterStamp pageNum={3} docCode={docCode} />
-        </section>
+        </GostSheet>
 
         {/* ================= ЛИСТЫ 4–5: РАЗДЕЛ 2 (НАРУЖНАЯ СТЕНА — ПОДРОБНЫЙ РАСЧЕТ) ================= */}
-        <section className="bg-white p-8 sm:p-10 rounded-xl shadow-2xl border-2 border-black space-y-3.5">
+        <GostSheet pageNum={5} docCode={docCode} testId="report-sheet-wall">
           <h2 className="text-base font-bold uppercase">
             2. Теплотехнический расчет наружной стены ({wall.construction.id})
           </h2>
@@ -841,7 +750,7 @@ export const ReportPreview: React.FC<ReportPreviewProps> = ({
           <ul className="list-disc list-inside text-[11px] font-mono space-y-0.5 pl-2">
             {wallSectionLines.map((ln) => (
               <li key={`wt-${ln.num}`} className={ln.isVb ? 'font-bold bg-gray-100 px-1' : ''}>
-                t<sub>{ln.num}</sub> ({ln.label}) = {fmtTrim(internalConditions.t_v, 1)} − [({fmtTrim(internalConditions.t_v, 1)} − ({fmtTrim(climate.t_heating_period, 1)}))/{fmtNum(wall.R_total, 2)}] · ({ln.rExpr}) = <b>{fmtNum(ln.tHeat, 2)} °C</b> → E<sub>{ln.num}</sub> = <b>{fmtNum(ln.E_val, 1)} Па</b>
+                t<sub>{ln.num}</sub> ({ln.label}) = {fmtTrim(internalConditions.t_v, 1)} − [({fmtTrim(internalConditions.t_v, 1)} − ({fmtTrim(climate.t_heating_period, 1)}))/{fmtNum(wall.R_total, 2)}] · ({ln.rExpr}) = <b>{fmtNum(ln.tHeat, tempDec)} °C</b> → E<sub>{ln.num}</sub> = <b>{fmtNum(ln.E_val, 1)} Па</b>
               </li>
             ))}
           </ul>
@@ -891,11 +800,15 @@ export const ReportPreview: React.FC<ReportPreviewProps> = ({
             )
           )}
 
-          <EskdFooterStamp pageNum={5} docCode={docCode} />
-        </section>
+          <ReportFigure
+            svg={generateMoistureRegimeGraphSvg(calc, 'wall')}
+            caption={`Рисунок 2.2 – График распределения температур t, давлений насыщенного E и водяного пара e по сечению наружной стены ${wall.construction.id}`}
+            testId="report-drawing-wall-graph"
+          />
+        </GostSheet>
 
-        {/* ================= ЛИСТЫ 6–7: РАЗДЕЛ 3 (ПОКРЫТИЕ / ЧЕРДАЧНОЕ ПЕРЕКРЫТИЕ) ================= */}
-        <section className="bg-white p-8 sm:p-10 rounded-xl shadow-2xl border-2 border-black space-y-3.5">
+        {/* ================= ЛИСТЫ 6–7: РАЗДЕЛ 3 (ПОКРЫТИЕ / ЧЕРДАЧНОЕ ПЕРЕКРЫТИЕ — СЕЧЕНИЕ ПО ПУСТОТЕ) ================= */}
+        <GostSheet pageNum={7} docCode={docCode} testId="report-sheet-roof">
           <h2 className="text-base font-bold uppercase">
             3. Теплотехнический расчет {roofTitleLabel} ({roof.construction.id})
           </h2>
@@ -961,15 +874,15 @@ export const ReportPreview: React.FC<ReportPreviewProps> = ({
             R<sub>т.пр</sub> = R<sub>т.норм</sub> · n = {fmtNum(rNormRoof, 2)} · {fmtNum(roof.construction.increasingFactor_n, 2)} = <b>{fmtNum(roof.R_required, 2)} м²·°С/Вт</b>
           </FormulaRow>
           <FormulaRow num="3.6">
-            δ<sub>ут</sub> = (R<sub>т.пр</sub> − [1/{fmtTrim(alphaV, 1)} + {fmtNum(roof.hollowCore.R_slab, 3)}{roofNonInsNonSlab.length > 0 ? ' + ' + roofNonInsNonSlab.map((l) => `${fmtTrim(l.thickness, 4)}/${fmtTrim(l.lambda, 4)}`).join(' + ') : ''} + 1/{alphaN}]) · {fmtTrim(activeRoofLambda, 4)} = <b>{fmtNum(roof.delta_insulation_calc, 3)} м</b> → принимаем <b>δ<sub>ут</sub> = {fmtNum(roof.delta_insulation_adopted, 2)} м ({Math.round(roof.delta_insulation_adopted * 1000)} мм)</b>; R<sub>0</sub> = <b>{fmtNum(roof.R_total, 2)} м²·°С/Вт</b> (по пустоте R<sub>0</sub><sup>ф</sup> = <b>{fmtNum(roofVoidR, 2)}</b>)
+            δ<sub>ут</sub> = (R<sub>т.пр</sub> − [1/{fmtTrim(alphaV, 1)} + {fmtNum(roof.hollowCore.R_slab, 3)}{roofNonInsNonSlab.length > 0 ? ' + ' + roofNonInsNonSlab.map((l) => `${fmtTrim(l.thickness, 4)}/${fmtTrim(l.lambda, 4)}`).join(' + ') : ''} + 1/{alphaN}]) · {fmtTrim(activeRoofLambda, 4)} = <b>{fmtNum(roof.delta_insulation_calc, 3)} м</b> → принимаем <b>δ<sub>ут</sub> = {fmtNum(roof.delta_insulation_adopted, 2)} м ({Math.round(roof.delta_insulation_adopted * 1000)} мм)</b>; R<sub>0</sub><sup>ф</sup> (по пустоте) = <b>{fmtNum(roofVoidR, 2)} м²·°С/Вт</b> {roofVoidR >= roof.R_required ? '≥' : '<'} {fmtNum(roof.R_required, 2)}
           </FormulaRow>
 
-          <h3 className="text-sm font-bold pt-1">3.2 Проверка температуры внутренней поверхности потолка</h3>
+          <h3 className="text-sm font-bold pt-1">3.2 Проверка температуры внутренней поверхности потолка (сечение по пустоте)</h3>
           <FormulaRow num="3.7">
             D = Σ(R<sub>i</sub> · s<sub>i</sub>) = {roofDExpr} → D<sub>пуст</sub> = <b>{fmtNum(roof.thermalInertia_D, 2)}</b> ({roof.designTempRule} → t<sub>н</sub> = <b>{fmtNum(roof.design_t_out, 1)} °C</b>)
           </FormulaRow>
           <FormulaRow num="3.8">
-            τ<sub>в</sub> = t<sub>в</sub> − (t<sub>в</sub> − t<sub>н</sub>) / (R<sub>0</sub><sup>ф</sup> · α<sub>в</sub>) = {fmtTrim(internalConditions.t_v, 1)} − ({fmtTrim(internalConditions.t_v, 1)} − ({fmtTrim(roof.design_t_out, 1)})) / ({fmtNum(roofVoidR, 2)} · {fmtTrim(alphaV, 1)}) = <b>{fmtNum(roof.voidSection.tau_v_steady, 2)} °C</b> (по ребру: <b>{fmtNum(roof.worstSection.tau_v_steady, 2)} °C</b>) {roof.tau_v_min > internalConditions.dew_point ? '>' : '≤'} t<sub>р</sub> ({fmtNum(internalConditions.dew_point, 2)} °C)
+            τ<sub>в</sub> = t<sub>в</sub> − (t<sub>в</sub> − t<sub>н</sub>) / (R<sub>0</sub><sup>ф</sup> · α<sub>в</sub>) = {fmtTrim(internalConditions.t_v, 1)} − ({fmtTrim(internalConditions.t_v, 1)} − ({fmtTrim(roof.design_t_out, 1)})) / ({fmtNum(roofVoidR, 2)} · {fmtTrim(alphaV, 1)}) = <b>{fmtNum(roof.voidSection.tau_v_steady, 2)} °C</b> {roof.tau_v_min > internalConditions.dew_point ? '>' : '≤'} t<sub>р</sub> ({fmtNum(internalConditions.dew_point, 2)} °C); Δt<sub>в</sub> = <b>{fmtNum(roof.delta_t_actual, 2)} °C</b> ≤ {fmtNum(roof.delta_t_norm, 1)} °C
           </FormulaRow>
 
           <h3 className="text-sm font-bold pt-1">3.3 Проверка влажностного режима {roofTitleLabel} (сечение по пустоте)</h3>
@@ -979,13 +892,13 @@ export const ReportPreview: React.FC<ReportPreviewProps> = ({
           <ul className="list-disc list-inside text-[11px] font-mono space-y-0.5 pl-2">
             {roofVoidCalcLines.map((ln) => (
               <li key={`rt-${ln.num}`} className={ln.isVb ? 'font-bold bg-gray-100 px-1' : ''}>
-                t<sub>{ln.num}</sub> ({ln.label}) = {fmtTrim(internalConditions.t_v, 1)} − [({fmtTrim(internalConditions.t_v, 1)} − ({fmtTrim(climate.t_heating_period, 1)}))/{fmtNum(roofVoidR, 2)}] · {fmtNum(ln.rCum, 3)} = <b>{fmtNum(ln.tHeat, 2)} °C</b> → E<sub>{ln.num}</sub> = <b>{fmtNum(ln.E_val, 1)} Па</b>
+                t<sub>{ln.num}</sub> ({ln.label}) = {fmtTrim(internalConditions.t_v, 1)} − [({fmtTrim(internalConditions.t_v, 1)} − ({fmtTrim(climate.t_heating_period, 1)}))/{fmtNum(roofVoidR, 2)}] · ({ln.rExpr}) = <b>{fmtNum(ln.tHeat, tempDec)} °C</b> → E<sub>{ln.num}</sub> = <b>{fmtNum(ln.E_val, 1)} Па</b>
               </li>
             ))}
           </ul>
 
           <FormulaRow num="3.10">
-            R<sub>п</sub> = 1/37 + {roofRpExpr} + 1/77 = <b>{fmtNum(roof.total_R_p, 2)} м²·ч·Па/мг</b> (R<sub>п.возд</sub> = 0 по СП 2.04.01-2020 п. 10.5)
+            R<sub>п</sub> = 1/37 + {roofRpExpr} + 1/77 = <b>{fmtNum(roof.total_R_p, 2)} м²·ч·Па/мг</b> ({roof.hollowCore.airGapMuMode === 'mu_1' ? 'μвозд = 1 мг/(м·ч·Па), Rп.возд = δвозд/1' : 'Rп.возд = 0 по СП 2.04.01-2020 п. 10.5'})
           </FormulaRow>
           <FormulaRow num="3.11">
             e<sub>x</sub> = e<sub>в</sub> − [(e<sub>в</sub> − e<sub>н</sub><sup>ср.от</sup>) / R<sub>п</sub>] · (1/37 + ΣR<sub>п.i</sub>)
@@ -993,7 +906,7 @@ export const ReportPreview: React.FC<ReportPreviewProps> = ({
           <ul className="list-disc list-inside text-[11px] font-mono space-y-0.5 pl-2">
             {roofVoidCalcLines.map((ln) => (
               <li key={`re-${ln.num}`} className={ln.isVb ? 'font-bold bg-gray-100 px-1' : ''}>
-                e<sub>{ln.num}</sub> = {fmtNum(internalConditions.e_v, 2)} − [({fmtNum(internalConditions.e_v, 2)} − {fmtNum(e_n_ot, 2)}) / {fmtNum(roof.total_R_p, 2)}] · {fmtNum(ln.rpCum, 3)} = <b>{fmtNum(ln.e_val, 2)} Па</b> ({ln.e_val < ln.E_val ? '< E' : '≥ E'})
+                e<sub>{ln.num}</sub> = {fmtNum(internalConditions.e_v, 2)} − [({fmtNum(internalConditions.e_v, 2)} − {fmtNum(e_n_ot, 2)}) / {fmtNum(roof.total_R_p, 2)}] · ({ln.rpExpr}) = <b>{fmtNum(ln.e_val, 2)} Па</b> ({ln.e_val < ln.E_val ? '< E' : '≥ E'})
               </li>
             ))}
           </ul>
@@ -1022,8 +935,12 @@ export const ReportPreview: React.FC<ReportPreviewProps> = ({
             )
           )}
 
-          <EskdFooterStamp pageNum={7} docCode={docCode} />
-        </section>
+          <ReportFigure
+            svg={generateMoistureRegimeGraphSvg(calc, 'roof')}
+            caption={`Рисунок 3.2 – График распределения температур t, давлений насыщенного E и водяного пара e по сечению ${roofTitleLabel} ${roof.construction.id} (сечение по пустоте)`}
+            testId="report-drawing-roof-graph"
+          />
+        </GostSheet>
 
         {/* ================= ЛИСТ 8: РАЗДЕЛ 4 (ТЕХНИЧЕСКОЕ ПОДПОЛЬЕ) ================= */}
         {(() => {
@@ -1036,10 +953,11 @@ export const ReportPreview: React.FC<ReportPreviewProps> = ({
           if (tb.activeWalls.right) activeWallNames.push(`правая B=${fmtNum(tb.shortSide, 2)} м`);
 
           return (
-            <section
-              className="bg-white p-8 sm:p-10 rounded-xl shadow-2xl border-2 border-black space-y-3.5"
-              data-testid="report-basement-section"
-              data-balance-mode={tb.balanceMode}
+            <GostSheet
+              pageNum={8}
+              docCode={docCode}
+              testId="report-basement-section"
+              balanceMode={tb.balanceMode}
             >
               <h2 className="text-base font-bold uppercase">
                 4. Теплотехнический расчет технического подполья ({basement.construction.id})
@@ -1268,13 +1186,50 @@ export const ReportPreview: React.FC<ReportPreviewProps> = ({
                 τ<sub>в</sub><sup>НС</sup> = <b>{fmtNum(tb.tau_v_plinth_above, 2)} °C</b>, τ<sub>в</sub><sup>НСП</sup> = <b>{fmtNum(tb.tau_v_plinth_below, 2)} °C</b> &gt; t<sub>р.п</sub> ({fmtNum(basement.dew_point_basement, 2)} °C) — конденсат на цокольной стене исключен
               </FormulaRow>
 
-              <EskdFooterStamp pageNum={8} docCode={docCode} />
-            </section>
+              <h3 className="text-sm font-bold pt-1">4.3 Проверка влажностного режима перекрытия над техподпольем (ПТП)</h3>
+              <FormulaRow num="4.6">
+                t<sub>x</sub> = t<sub>в</sub> − [(t<sub>в</sub> − t<sub>п</sub>) / R<sub>ПТП</sub>] · (1/α<sub>в.п</sub> + Σδ<sub>i</sub>/λ<sub>i</sub>)
+              </FormulaRow>
+              <ul className="list-disc list-inside text-[11px] font-mono space-y-0.5 pl-2">
+                {basementCalcLines.map((ln) => (
+                  <li key={`bt-${ln.num}`} className={ln.isVb ? 'font-bold bg-gray-100 px-1' : ''}>
+                    t<sub>{ln.num}</sub> ({ln.label}) = {fmtTrim(internalConditions.t_v, 1)} − [({fmtTrim(internalConditions.t_v, 1)} − {fmtNum(basement.crawlSpaceTemp_t_p, 2)})/{fmtNum(basement.R_ptp, 2)}] · ({ln.rExpr}) = <b>{fmtNum(ln.tHeat, tempDec)} °C</b> → E<sub>{ln.num}</sub> = <b>{fmtNum(ln.E_val, 1)} Па</b>
+                  </li>
+                ))}
+              </ul>
+
+              <FormulaRow num="4.7">
+                R<sub>п.ПТП</sub> = 1/37 + {basementRpExpr} + 1/77 = <b>{fmtNum(basement.total_R_p, 2)} м²·ч·Па/мг</b>; e<sub>п</sub> = ({basement.crawlSpaceRH}/100)·{fmtNum(basement.E_p, 1)} = <b>{fmtNum(basement.e_p, 2)} Па</b>
+              </FormulaRow>
+              <FormulaRow num="4.8">
+                e<sub>x</sub> = e<sub>в</sub> − [(e<sub>в</sub> − e<sub>п</sub>) / R<sub>п.ПТП</sub>] · (1/37 + ΣR<sub>п.i</sub>)
+              </FormulaRow>
+              <ul className="list-disc list-inside text-[11px] font-mono space-y-0.5 pl-2">
+                {basementCalcLines.map((ln) => (
+                  <li key={`be-${ln.num}`} className={ln.isVb ? 'font-bold bg-gray-100 px-1' : ''}>
+                    e<sub>{ln.num}</sub> = {fmtNum(internalConditions.e_v, 2)} − [({fmtNum(internalConditions.e_v, 2)} − {fmtNum(basement.e_p, 2)}) / {fmtNum(basement.total_R_p, 2)}] · ({ln.rpExpr}) = <b>{fmtNum(ln.e_val, 2)} Па</b> ({ln.e_val < ln.E_val ? '< E' : '≥ E'})
+                  </li>
+                ))}
+              </ul>
+
+              {renderHtmlMoistureTable(
+                `Таблица ${isSpK1 ? '4.4' : '4.3'} – Показатели тепловлажностного режима перекрытия над техподпольем (${basement.construction.id})`,
+                basement.crossSectionProfile,
+                !basement.crossSectionProfile.slice(1, -1).some((p) => p.delta_margin < 0),
+                'перекрытия над техподпольем'
+              )}
+
+              <ReportFigure
+                svg={generateMoistureRegimeGraphSvg(calc, 'basement')}
+                caption={`Рисунок 4.3 – График распределения температур t, давлений насыщенного E и водяного пара e по сечению перекрытия ПТП (${basement.construction.id})`}
+                testId="report-drawing-basement-graph"
+              />
+            </GostSheet>
           );
         })()}
 
         {/* ================= ЛИСТ 9: РАЗДЕЛ 5 (ОКНА ПО ШИБЕКО — ТАБЛ. 5.1–5.4) ================= */}
-        <section className="bg-white p-8 sm:p-10 rounded-xl shadow-2xl border-2 border-black space-y-3.5">
+        <GostSheet pageNum={9} docCode={docCode} testId="report-sheet-window">
           <h2 className="text-base font-bold uppercase">
             5. Теплотехнический расчет оконного заполнения ({win.windowDef.id})
           </h2>
@@ -1429,11 +1384,10 @@ export const ReportPreview: React.FC<ReportPreviewProps> = ({
             </tbody>
           </table>
 
-          <EskdFooterStamp pageNum={9} docCode={docCode} />
-        </section>
+        </GostSheet>
 
         {/* ================= ЛИСТ 10: ЗАКЛЮЧЕНИЕ И ИСТОЧНИКИ ================= */}
-        <section className="bg-white p-8 sm:p-10 rounded-xl shadow-2xl border-2 border-black space-y-5">
+        <GostSheet pageNum={10} docCode={docCode} testId="report-sheet-conclusion">
           <div className="space-y-2">
             <h2 className="text-base font-bold uppercase text-center">ЗАКЛЮЧЕНИЕ</h2>
             <p className="indent-6 text-justify text-xs">
@@ -1445,7 +1399,7 @@ export const ReportPreview: React.FC<ReportPreviewProps> = ({
                 {wall.vaporBarrier ? ` Пароизоляция: ${wall.vaporBarrier.name} (${wall.vaporBarrier.placementLabel}).` : ''}
               </li>
               <li>
-                <b>{roof.construction.kind === 'чердачное' ? 'Чердачное перекрытие' : 'Покрытие'} ({roof.construction.id}):</b> R<sub>пл</sub> = {fmtNum(roof.hollowCore.R_slab, 3)}, принята толщина утеплителя δ = <b>{Math.round(roof.delta_insulation_adopted * 1000)} мм</b>, R<sub>0</sub> = <b>{fmtNum(roof.R_total, 2)} м²·°С/Вт</b> ≥ {fmtNum(roof.R_required, 2)}, τ<sub>в</sub> = <b>{fmtNum(roof.tau_v_min, 2)} °C</b> &gt; t<sub>р</sub>.
+                <b>{roof.construction.kind === 'чердачное' ? 'Чердачное перекрытие' : 'Покрытие'} ({roof.construction.id}, сечение по пустоте):</b> R<sub>пл</sub> = {fmtNum(roof.hollowCore.R_slab, 3)}, принята толщина утеплителя δ = <b>{Math.round(roof.delta_insulation_adopted * 1000)} мм</b>, R<sub>0</sub><sup>ф</sup> = <b>{fmtNum(roofVoidR, 2)} м²·°С/Вт</b> ≥ {fmtNum(roof.R_required, 2)}, τ<sub>в</sub> = <b>{fmtNum(roof.tau_v_min, 2)} °C</b> &gt; t<sub>р</sub>.
                 {roof.vaporBarrier ? ` Пароизоляция: ${roof.vaporBarrier.name} (Rп = ${fmtTrim(roof.vaporBarrier.R_p, 3)}, ${roof.vaporBarrier.placementLabel}).` : ' Дополнительная пароизоляция не требуется.'}
               </li>
               <li>
@@ -1467,9 +1421,7 @@ export const ReportPreview: React.FC<ReportPreviewProps> = ({
               <li>Шибеко А. С. Строительная теплофизика: учебно-методическое пособие для студентов специальности 1-70 04 02 «Теплогазоснабжение, вентиляция и охрана воздушного бассейна». — Минск: БНТУ, 2018.</li>
             </ol>
           </div>
-
-          <EskdFooterStamp pageNum={10} docCode={docCode} />
-        </section>
+        </GostSheet>
       </div>
     </div>
   );

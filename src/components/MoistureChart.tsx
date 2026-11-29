@@ -24,7 +24,7 @@ interface MoisturePlotPoint {
   isInsulationMidpoint?: boolean;
 }
 
-type MoistureConstructionType = 'wall' | 'roof_worst' | 'roof_void' | 'basement';
+type MoistureConstructionType = 'wall' | 'roof_void' | 'basement';
 
 export const MoistureChart: React.FC<MoistureChartProps> = ({
   calc,
@@ -51,22 +51,6 @@ export const MoistureChart: React.FC<MoistureChartProps> = ({
         description: 'Конденсация водяного пара в толще наружной стены отсутствует. Паропроницаемость слоев увеличивается в сторону наружного холодного воздуха.',
       };
     }
-    if (selectedConstruction === 'roof_worst') {
-      const pts: MoisturePlotPoint[] = (calc.roof.worstSection?.crossSectionProfile || calc.roof.crossSectionProfile).map((pt) => ({
-        x: pt.coord_x_mm / 1000,
-        name: pt.planeName,
-        temp: pt.temp_heating,
-        E: pt.E_sat,
-        e: pt.e_partial,
-        isInsulationMidpoint: pt.isInsulationMidpoint,
-      }));
-      return {
-        points: pts,
-        layers: calc.roof.layers,
-        constructionLabel: `Покрытие ${calc.roof.construction.id} (Худшее сечение по ребру плиты)`,
-        description: 'Расчет по участку сплошного бетона ребра плиты перекрытия (Rребро = 0.127). Пароизоляционный слой отсекает влагу.',
-      };
-    }
     if (selectedConstruction === 'roof_void') {
       const pts: MoisturePlotPoint[] = (calc.roof.voidSection?.crossSectionProfile || calc.roof.crossSectionProfile).map((pt) => ({
         x: pt.coord_x_mm / 1000,
@@ -80,7 +64,7 @@ export const MoistureChart: React.FC<MoistureChartProps> = ({
         points: pts,
         layers: calc.roof.layers,
         constructionLabel: `Покрытие ${calc.roof.construction.id} (Сечение по пустоте плиты)`,
-        description: 'Расчет по сечению через круглую невентилируемую воздушную пустоту плиты перекрытия (Rпустота = 0.199).',
+        description: `Расчет по сечению через круглую невентилируемую воздушную пустоту плиты перекрытия (R₀ф = ${calc.roof.voidSection.R_total_section.toFixed(2)} м²·°С/Вт).`,
       };
     }
     // basement
@@ -201,17 +185,6 @@ export const MoistureChart: React.FC<MoistureChartProps> = ({
               Стена {calc.wall.construction.id}
             </button>
             <button
-              onClick={() => setSelectedConstruction('roof_worst')}
-              className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer flex items-center gap-1 ${
-                selectedConstruction === 'roof_worst'
-                  ? 'bg-amber-600 text-white shadow'
-                  : 'text-slate-400 hover:text-white'
-              }`}
-              title="Худшее сечение покрытия по сплошному бетону ребра многопустотной плиты"
-            >
-              <span>★ Покрытие (ребро)</span>
-            </button>
-            <button
               onClick={() => setSelectedConstruction('roof_void')}
               className={`px-2.5 py-1.5 rounded-lg text-xs font-medium transition cursor-pointer ${
                 selectedConstruction === 'roof_void'
@@ -220,7 +193,7 @@ export const MoistureChart: React.FC<MoistureChartProps> = ({
               }`}
               title="Сечение покрытия через круглую пустоту плиты"
             >
-              Покрытие (пустота)
+              Покрытие {calc.roof.construction.id} (пустота)
             </button>
             <button
               onClick={() => setSelectedConstruction('basement')}

@@ -7,7 +7,6 @@
 import React, { useState, useMemo } from 'react';
 import {
   DecodedCipher,
-  DEFAULT_CIPHER,
   PDF_REFERENCE_CIPHER,
   parseTaskCipher,
   formatCipherString,
@@ -167,12 +166,6 @@ export const TaskCipherInput: React.FC<TaskCipherInputProps> = ({
               className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-300 border border-emerald-500/40 transition flex items-center space-x-1.5 cursor-pointer"
             >
               <span>★ Пример PDF: Административное – Верхнедвинск (Г15), 9 эт. (С13-П9-ПТП2-У40-О18)</span>
-            </button>
-            <button
-              onClick={() => loadPreset(DEFAULT_CIPHER)}
-              className="px-3 py-1.5 rounded-lg text-xs font-medium bg-blue-600/20 hover:bg-blue-600/30 text-blue-300 border border-blue-500/30 transition flex items-center space-x-1.5 cursor-pointer"
-            >
-              <span>★ Эталон: Гродно (Г27), 12 эт. (С11-П3-ПТП10-У11-О5)</span>
             </button>
             <button
               onClick={() =>

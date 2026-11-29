@@ -1794,6 +1794,19 @@ export const BasementCalculator: React.FC<BasementCalculatorProps> = ({
         t_n_moisture={basement.crawlSpaceTemp_t_p}
         R_total={basement.R_ptp}
         sectionBadge={`Перекрытие ${basement.construction.id}`}
+        roundTemperaturesToOneDecimal={internalConditions.roundTemperaturesToOneDecimal}
+        onToggleTempRounding={
+          cipher && onChangeCipher
+            ? () =>
+                onChangeCipher({
+                  ...cipher,
+                  overrides: {
+                    ...cipher.overrides,
+                    roundTemperaturesToOneDecimal: !internalConditions.roundTemperaturesToOneDecimal,
+                  },
+                })
+            : undefined
+        }
       />
     </div>
   );

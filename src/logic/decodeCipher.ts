@@ -36,7 +36,7 @@ export interface HollowCoreSlabOverride {
   R_parallel?: number; // м²·°С/Вт
   R_perpendicular?: number; // м²·°С/Вт
   R_slab_override?: number; // м²·°С/Вт
-  airGapMuMode?: 'sp_zero' | 'mu_1'; // 'sp_zero' (Rп.возд = 0 по СП 2.04.01 п.10.5) | 'mu_1' (μвозд = 1 мг/м·ч·Па)
+  airGapMuMode?: 'sp_zero' | 'mu_1'; // по умолчанию 'mu_1' (μвозд = 1 мг/м·ч·Па → Rп.возд = δвозд/1) | 'sp_zero' (Rп.возд = 0 по СП 2.04.01 п.10.5)
 }
 
 export interface CustomPipeSectionOverride {
@@ -185,6 +185,8 @@ export interface CalculationOverrides {
   // Внутренний микроклимат (СП 2.04.01-2020)
   t_indoor?: number; // tв, °C
   phi_indoor?: number; // φв, %
+  // Округление расчетных температур t_x по сечениям до 0,1 °C с пересчетом E_x = E(t_x)
+  roundTemperaturesToOneDecimal?: boolean;
 
   // Нормативные коэффициенты и сопротивления
   n_wall?: number;

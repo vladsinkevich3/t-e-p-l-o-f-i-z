@@ -99,6 +99,8 @@ export interface CrossSectionTemperaturePoint {
   delta_margin: number; // E - e, Па (запас до конденсации)
   isInsulationMidpoint?: boolean;
   isVaporBarrier?: boolean;
+  rTermExpr?: string; // Пошаговая сумма термических сопротивлений до сечения, напр. "1/8,7 + 0,02/0,7 + ..."
+  rpTermExpr?: string; // Пошаговая сумма сопротивлений паропроницанию до сечения, напр. "1/37 + 0,02/0,098 + ..."
 }
 
 export interface RoofSectionProfileData {
@@ -525,6 +527,7 @@ export interface FullCourseworkCalculation {
     operatingConditionMode: 'auto' | 'A' | 'B';
     buildingTypeId: BuildingTypeId;
     buildingTypeName: string;
+    roundTemperaturesToOneDecimal: boolean;
   };
   wall: WallCalculationResult;
   roof: RoofCalculationResult;
@@ -641,6 +644,10 @@ export function calculateCoursework(inputCipher: DecodedCipher | Partial<Decoded
   };
   const baseClimate = getCityClimate(cipher.cityCode || 'Г27');
   const ov = cipher.overrides || {};
+  const roundTempToOne = Boolean(ov.roundTemperaturesToOneDecimal);
+  const roundT = (t: number): number => (roundTempToOne ? +t.toFixed(1) : +t.toFixed(2));
+  const fmtF = (val: number, maxDec = 4): string =>
+    Number(val.toFixed(maxDec)).toString().replace('.', ',');
 
   // Определение нормативного типа здания
   const bTypeLower = cipher.buildingType?.toLowerCase() || '';
@@ -972,13 +979,13 @@ export function calculateCoursework(inputCipher: DecodedCipher | Partial<Decoded
   const t_n_design = wallDesignTempInfo.t_n;
 
   // Расчет температуры внутренней поверхности без коэффициента неравномерности отопления m (m = 0):
-  //   τ_в = t_в - (t_в - t_н) / (R_0 · α_в)
+  //   τ_в = t_в - (t_в - t_н) / (R_0 · α_в), используя округленное до 0,01 R_0
   const heatingM = 0;
   const wallYvInfo = calculateSurfaceHeatAssimilation(wallLayersExactMeta, alpha_n_ext);
   const wallTempCalc = calculateShibekoMinSurfaceTemp(
     t_v,
     t_n_design,
-    R_wall_total_exact,
+    R_wall_total,
     alpha_v_wall,
     wallYvInfo.Y_v,
     heatingM
@@ -988,12 +995,12 @@ export function calculateCoursework(inputCipher: DecodedCipher | Partial<Decoded
   const tau_v_wall = wallTempCalc.tau_v_steady;
 
   // Температуры и парциальные давления по слоям стены (метод К. Ф. Фокина / Шибеко ф. 7.1–7.7)
-  // Используем точные некругленные R_exact, Rp_exact, e_v_exact, e_n_exact во избежание накопленной погрешности
+  // Используем округленные до 0,01 значения R_0 и R_п, а E_x вычисляем строго по округленной температуре t_x
   const R_pv = 1 / 37;
   const R_pn = 1 / 77;
   const t_n_moisture = climate.t_heating_period;
-  const q_wall_heat = (t_v - t_n_moisture) / R_wall_total_exact;
-  const q_wall_winter = (t_v - t_n_design) / R_wall_total_exact;
+  const q_wall_heat = (t_v - t_n_moisture) / R_wall_total;
+  const q_wall_winter = (t_v - t_n_design) / R_wall_total;
 
   const total_R_p_wall_exact = R_pv + wallLayersExactMeta.reduce((sum, m) => sum + m.Rp_exact, 0) + R_pn;
   const total_R_p_wall = +total_R_p_wall_exact.toFixed(2);
@@ -1001,9 +1008,8 @@ export function calculateCoursework(inputCipher: DecodedCipher | Partial<Decoded
   const e_n = +e_n_exact.toFixed(2);
 
   const tau_v_h_exact = t_v - q_wall_heat * (1 / alpha_v_wall);
-  let currentTempExact = tau_v_h_exact;
-  let currentTemp = +currentTempExact.toFixed(2);
-  let current_e = +(e_v_exact - ((e_v_exact - e_n_exact) / total_R_p_wall_exact) * R_pv).toFixed(2);
+  let currentTemp = roundT(tau_v_h_exact);
+  let current_e = +(e_v_exact - ((e_v_exact - e_n_exact) / total_R_p_wall) * R_pv).toFixed(2);
   const wallMoisturePoints: {
     x: number;
     name: string;
@@ -1016,7 +1022,7 @@ export function calculateCoursework(inputCipher: DecodedCipher | Partial<Decoded
       x: 0,
       name: 'Внутренняя поверхность',
       temp: currentTemp,
-      E: getSaturatedVaporPressure(currentTempExact),
+      E: getSaturatedVaporPressure(currentTemp),
       e: current_e,
     },
   ];
@@ -1028,7 +1034,7 @@ export function calculateCoursework(inputCipher: DecodedCipher | Partial<Decoded
     const meta = wallLayersExactMeta[idx];
     l.tempInside = currentTemp;
     l.e_inside = current_e;
-    l.E_inside = getSaturatedVaporPressure(currentTempExact);
+    l.E_inside = getSaturatedVaporPressure(currentTemp);
 
     const isIns = Boolean(
       l.name.toLowerCase().includes('утепл') ||
@@ -1043,9 +1049,9 @@ export function calculateCoursework(inputCipher: DecodedCipher | Partial<Decoded
       const halfR = meta.R_exact / 2;
       const halfRp = meta.Rp_exact / 2;
       const midTempExact = t_v - q_wall_heat * (cumR_m + halfR);
-      const midTemp = +midTempExact.toFixed(2);
-      const mid_e = +(e_v_exact - ((e_v_exact - e_n_exact) / total_R_p_wall_exact) * (cumRp_m + halfRp)).toFixed(2);
-      const mid_E = getSaturatedVaporPressure(midTempExact);
+      const midTemp = roundT(midTempExact);
+      const mid_e = +(e_v_exact - ((e_v_exact - e_n_exact) / total_R_p_wall) * (cumRp_m + halfRp)).toFixed(2);
+      const mid_E = getSaturatedVaporPressure(midTemp);
       wallMoisturePoints.push({
         x: +(cumulativeX + l.thickness / 2).toFixed(3),
         name: `Середина утеплителя (${Math.round((l.thickness * 1000) / 2)} мм)`,
@@ -1058,13 +1064,13 @@ export function calculateCoursework(inputCipher: DecodedCipher | Partial<Decoded
 
     cumR_m += meta.R_exact;
     cumRp_m += meta.Rp_exact;
-    currentTempExact = t_v - q_wall_heat * cumR_m;
-    currentTemp = +currentTempExact.toFixed(2);
-    current_e = +(e_v_exact - ((e_v_exact - e_n_exact) / total_R_p_wall_exact) * cumRp_m).toFixed(2);
+    const nextTempExact = t_v - q_wall_heat * cumR_m;
+    currentTemp = roundT(nextTempExact);
+    current_e = +(e_v_exact - ((e_v_exact - e_n_exact) / total_R_p_wall) * cumRp_m).toFixed(2);
 
     l.tempOutside = currentTemp;
     l.e_outside = current_e;
-    l.E_outside = getSaturatedVaporPressure(currentTempExact);
+    l.E_outside = getSaturatedVaporPressure(currentTemp);
 
     cumulativeX += l.thickness;
     wallMoisturePoints.push({
@@ -1078,7 +1084,7 @@ export function calculateCoursework(inputCipher: DecodedCipher | Partial<Decoded
 
   const wallCondensation = wallMoisturePoints.some((p) => p.e >= p.E);
 
-  // Таблица температур по расчетному сечению наружной стены (точные некругленные R_exact, без дублирования τ_н)
+  // Таблица температур по расчетному сечению наружной стены (с формульными разложениями ΣR и ΣRп)
   const wallCrossSection: CrossSectionTemperaturePoint[] = [];
 
   // Сечение 0: Внутренний воздух
@@ -1100,10 +1106,12 @@ export function calculateCoursework(inputCipher: DecodedCipher | Partial<Decoded
 
   // Сечение 1: Внутренняя поверхность (пограничный слой 1/alpha_v)
   const R_alpha_v_val = +(1 / alpha_v_wall).toFixed(4);
-  const tau_v_w = +(t_v - q_wall_winter * (1 / alpha_v_wall)).toFixed(2);
-  const tau_v_h = +tau_v_h_exact.toFixed(2);
-  const E_tau_v = getSaturatedVaporPressure(tau_v_h_exact);
-  const e_tau_v = +(e_v_exact - ((e_v_exact - e_n_exact) / total_R_p_wall_exact) * R_pv).toFixed(2);
+  const tau_v_w = roundT(t_v - q_wall_winter * (1 / alpha_v_wall));
+  const tau_v_h = roundT(tau_v_h_exact);
+  const E_tau_v = getSaturatedVaporPressure(tau_v_h);
+  const e_tau_v = +(e_v_exact - ((e_v_exact - e_n_exact) / total_R_p_wall) * R_pv).toFixed(2);
+  const wallRTerms: string[] = [`1/${fmtF(alpha_v_wall, 1)}`];
+  const wallRpTerms: string[] = ['1/37'];
   wallCrossSection.push({
     index: 1,
     planeName: 'Внутренняя поверхность τв',
@@ -1118,6 +1126,8 @@ export function calculateCoursework(inputCipher: DecodedCipher | Partial<Decoded
     E_sat: E_tau_v,
     e_partial: e_tau_v,
     delta_margin: +(E_tau_v - e_tau_v).toFixed(1),
+    rTermExpr: wallRTerms.join(' + '),
+    rpTermExpr: wallRpTerms.join(' + '),
   });
 
   let cumWallX = 0;
@@ -1145,11 +1155,12 @@ export function calculateCoursework(inputCipher: DecodedCipher | Partial<Decoded
       const midCumR = cumWallR + halfR;
       const midCumRp = cumWallRp + halfRp;
 
-      const t_w_mid = +(t_v - q_wall_winter * midCumR).toFixed(2);
-      const t_h_mid_exact = t_v - q_wall_heat * midCumR;
-      const t_h_mid = +t_h_mid_exact.toFixed(2);
-      const E_h_mid = getSaturatedVaporPressure(t_h_mid_exact);
-      const e_h_mid = +(e_v_exact - ((e_v_exact - e_n_exact) / total_R_p_wall_exact) * midCumRp).toFixed(2);
+      const t_w_mid = roundT(t_v - q_wall_winter * midCumR);
+      const t_h_mid = roundT(t_v - q_wall_heat * midCumR);
+      const E_h_mid = getSaturatedVaporPressure(t_h_mid);
+      const e_h_mid = +(e_v_exact - ((e_v_exact - e_n_exact) / total_R_p_wall) * midCumRp).toFixed(2);
+      const halfRTerm = `0,5·${fmtF(layer.thickness, 4)}/${fmtF(layer.lambda, 4)}`;
+      const halfRpTerm = layer.mu > 0 ? `0,5·${fmtF(layer.thickness, 4)}/${fmtF(layer.mu, 4)}` : '0';
 
       wallCrossSection.push({
         index: sectionIndex++,
@@ -1166,18 +1177,27 @@ export function calculateCoursework(inputCipher: DecodedCipher | Partial<Decoded
         e_partial: e_h_mid,
         delta_margin: +(E_h_mid - e_h_mid).toFixed(1),
         isInsulationMidpoint: true,
+        rTermExpr: [...wallRTerms, halfRTerm].join(' + '),
+        rpTermExpr: [...wallRpTerms, halfRpTerm].join(' + '),
       });
     }
 
     cumWallX += layer.thickness * 1000;
     cumWallR += meta.R_exact;
     cumWallRp += meta.Rp_exact;
+    wallRTerms.push(`${fmtF(layer.thickness, 4)}/${fmtF(layer.lambda, 4)}`);
+    wallRpTerms.push(
+      layer.isVaporBarrier
+        ? fmtF(layer.R_p, 3)
+        : layer.mu > 0
+        ? `${fmtF(layer.thickness, 4)}/${fmtF(layer.mu, 4)}`
+        : '0'
+    );
 
-    const t_w = +(t_v - q_wall_winter * cumWallR).toFixed(2);
-    const t_h_exact = t_v - q_wall_heat * cumWallR;
-    const t_h = +t_h_exact.toFixed(2);
-    const E_h = getSaturatedVaporPressure(t_h_exact);
-    const e_h = +(e_v_exact - ((e_v_exact - e_n_exact) / total_R_p_wall_exact) * cumWallRp).toFixed(2);
+    const t_w = roundT(t_v - q_wall_winter * cumWallR);
+    const t_h = roundT(t_v - q_wall_heat * cumWallR);
+    const E_h = getSaturatedVaporPressure(t_h);
+    const e_h = +(e_v_exact - ((e_v_exact - e_n_exact) / total_R_p_wall) * cumWallRp).toFixed(2);
 
     const thkMmVal = layer.thickness * 1000;
     const formattedThkMm = thkMmVal < 10 ? +thkMmVal.toFixed(2) : Math.round(thkMmVal);
@@ -1205,6 +1225,8 @@ export function calculateCoursework(inputCipher: DecodedCipher | Partial<Decoded
       e_partial: e_h,
       delta_margin: +(E_h - e_h).toFixed(1),
       isVaporBarrier: Boolean(layer.isVaporBarrier),
+      rTermExpr: wallRTerms.join(' + '),
+      rpTermExpr: wallRpTerms.join(' + '),
     });
   });
 
@@ -1216,8 +1238,8 @@ export function calculateCoursework(inputCipher: DecodedCipher | Partial<Decoded
     coord_x_mm: Math.round(cumWallX),
     thickness_mm: 0,
     R_layer: +(1 / alpha_n_ext).toFixed(4),
-    R_cumulative: +R_wall_total_exact.toFixed(3),
-    R_p_cumulative: +total_R_p_wall_exact.toFixed(3),
+    R_cumulative: R_wall_total,
+    R_p_cumulative: total_R_p_wall,
     temp_winter: t_n_design,
     temp_heating: t_n_moisture,
     E_sat: getSaturatedVaporPressure(t_n_moisture),
@@ -1341,20 +1363,19 @@ export function calculateCoursework(inputCipher: DecodedCipher | Partial<Decoded
     const rpTotExact = R_pv + vMeta.reduce((sum, m) => sum + m.Rp_exact, 0) + R_pn;
     const rpTot = +rpTotExact.toFixed(2);
 
-    const qHeat = (t_v - t_n_moisture) / rTotExact;
-    const qWin = (t_v - t_n_design) / rTotExact;
+    const qHeat = (t_v - t_n_moisture) / rTot;
+    const qWin = (t_v - t_n_design) / rTot;
     const tauVHEx = t_v - qHeat * (1 / alpha_v_wall);
 
-    let curTEx = tauVHEx;
-    let curT = +curTEx.toFixed(2);
-    let curE = +(e_v_exact - ((e_v_exact - e_n_exact) / rpTotExact) * R_pv).toFixed(2);
+    let curT = roundT(tauVHEx);
+    let curE = +(e_v_exact - ((e_v_exact - e_n_exact) / rpTot) * R_pv).toFixed(2);
 
     const mPts: WallMoistureVariantData['moisturePoints'] = [
       {
         x: 0,
         name: 'Внутренняя поверхность',
         temp: curT,
-        E: getSaturatedVaporPressure(curTEx),
+        E: getSaturatedVaporPressure(curT),
         e: curE,
       },
     ];
@@ -1367,7 +1388,7 @@ export function calculateCoursework(inputCipher: DecodedCipher | Partial<Decoded
       const m = vMeta[idx];
       l.tempInside = curT;
       l.e_inside = curE;
-      l.E_inside = getSaturatedVaporPressure(curTEx);
+      l.E_inside = getSaturatedVaporPressure(curT);
 
       const isIns = Boolean(
         l.name.toLowerCase().includes('утепл') ||
@@ -1380,14 +1401,13 @@ export function calculateCoursework(inputCipher: DecodedCipher | Partial<Decoded
       if (isIns) {
         const halfR = m.R_exact / 2;
         const halfRp = m.Rp_exact / 2;
-        const midTEx = t_v - qHeat * (cR + halfR);
-        const midT = +midTEx.toFixed(2);
-        const midE = +(e_v_exact - ((e_v_exact - e_n_exact) / rpTotExact) * (cRp + halfRp)).toFixed(2);
+        const midT = roundT(t_v - qHeat * (cR + halfR));
+        const midE = +(e_v_exact - ((e_v_exact - e_n_exact) / rpTot) * (cRp + halfRp)).toFixed(2);
         mPts.push({
           x: +(cX + l.thickness / 2).toFixed(3),
           name: `Середина утеплителя (${Math.round((l.thickness * 1000) / 2)} мм)`,
           temp: midT,
-          E: getSaturatedVaporPressure(midTEx),
+          E: getSaturatedVaporPressure(midT),
           e: midE,
           isMidpoint: true,
         });
@@ -1395,13 +1415,12 @@ export function calculateCoursework(inputCipher: DecodedCipher | Partial<Decoded
 
       cR += m.R_exact;
       cRp += m.Rp_exact;
-      curTEx = t_v - qHeat * cR;
-      curT = +curTEx.toFixed(2);
-      curE = +(e_v_exact - ((e_v_exact - e_n_exact) / rpTotExact) * cRp).toFixed(2);
+      curT = roundT(t_v - qHeat * cR);
+      curE = +(e_v_exact - ((e_v_exact - e_n_exact) / rpTot) * cRp).toFixed(2);
 
       l.tempOutside = curT;
       l.e_outside = curE;
-      l.E_outside = getSaturatedVaporPressure(curTEx);
+      l.E_outside = getSaturatedVaporPressure(curT);
 
       cX += l.thickness;
       mPts.push({
@@ -1422,6 +1441,7 @@ export function calculateCoursework(inputCipher: DecodedCipher | Partial<Decoded
       thickness_mm: 0,
       R_layer: 0,
       R_cumulative: 0,
+      R_p_cumulative: 0,
       temp_winter: t_v,
       temp_heating: t_v,
       E_sat: getSaturatedVaporPressure(t_v),
@@ -1430,10 +1450,12 @@ export function calculateCoursework(inputCipher: DecodedCipher | Partial<Decoded
     });
 
     const rAlphaV = +(1 / alpha_v_wall).toFixed(4);
-    const tauVW = +(t_v - qWin * (1 / alpha_v_wall)).toFixed(2);
-    const tauVH = +tauVHEx.toFixed(2);
-    const eTauV = +(e_v_exact - ((e_v_exact - e_n_exact) / rpTotExact) * R_pv).toFixed(2);
-    const ETauV = getSaturatedVaporPressure(tauVHEx);
+    const tauVW = roundT(t_v - qWin * (1 / alpha_v_wall));
+    const tauVH = roundT(tauVHEx);
+    const eTauV = +(e_v_exact - ((e_v_exact - e_n_exact) / rpTot) * R_pv).toFixed(2);
+    const ETauV = getSaturatedVaporPressure(tauVH);
+    const vRTerms: string[] = [`1/${fmtF(alpha_v_wall, 1)}`];
+    const vRpTerms: string[] = ['1/37'];
     cs.push({
       index: 1,
       planeName: 'Внутренняя поверхность τв',
@@ -1442,11 +1464,14 @@ export function calculateCoursework(inputCipher: DecodedCipher | Partial<Decoded
       thickness_mm: 0,
       R_layer: rAlphaV,
       R_cumulative: rAlphaV,
+      R_p_cumulative: +R_pv.toFixed(3),
       temp_winter: tauVW,
       temp_heating: tauVH,
       E_sat: ETauV,
       e_partial: eTauV,
       delta_margin: +(ETauV - eTauV).toFixed(1),
+      rTermExpr: vRTerms.join(' + '),
+      rpTermExpr: vRpTerms.join(' + '),
     });
 
     let cwX = 0;
@@ -1472,11 +1497,12 @@ export function calculateCoursework(inputCipher: DecodedCipher | Partial<Decoded
         const midX = cwX + halfX;
         const midR = cwR + halfR;
         const midRp = cwRp + halfRp;
-        const twMid = +(t_v - qWin * midR).toFixed(2);
-        const thMidEx = t_v - qHeat * midR;
-        const thMid = +thMidEx.toFixed(2);
-        const EhMid = getSaturatedVaporPressure(thMidEx);
-        const ehMid = +(e_v_exact - ((e_v_exact - e_n_exact) / rpTotExact) * midRp).toFixed(2);
+        const twMid = roundT(t_v - qWin * midR);
+        const thMid = roundT(t_v - qHeat * midR);
+        const EhMid = getSaturatedVaporPressure(thMid);
+        const ehMid = +(e_v_exact - ((e_v_exact - e_n_exact) / rpTot) * midRp).toFixed(2);
+        const halfRTerm = `0,5·${fmtF(layer.thickness, 4)}/${fmtF(layer.lambda, 4)}`;
+        const halfRpTerm = layer.mu > 0 ? `0,5·${fmtF(layer.thickness, 4)}/${fmtF(layer.mu, 4)}` : '0';
         cs.push({
           index: sIdx++,
           planeName: 'Середина утеплителя (середина слоя)',
@@ -1485,24 +1511,34 @@ export function calculateCoursework(inputCipher: DecodedCipher | Partial<Decoded
           thickness_mm: Math.round(halfX),
           R_layer: +halfR.toFixed(3),
           R_cumulative: +midR.toFixed(3),
+          R_p_cumulative: +midRp.toFixed(3),
           temp_winter: twMid,
           temp_heating: thMid,
           E_sat: EhMid,
           e_partial: ehMid,
           delta_margin: +(EhMid - ehMid).toFixed(1),
           isInsulationMidpoint: true,
+          rTermExpr: [...vRTerms, halfRTerm].join(' + '),
+          rpTermExpr: [...vRpTerms, halfRpTerm].join(' + '),
         });
       }
 
       cwX += layer.thickness * 1000;
       cwR += m.R_exact;
       cwRp += m.Rp_exact;
+      vRTerms.push(`${fmtF(layer.thickness, 4)}/${fmtF(layer.lambda, 4)}`);
+      vRpTerms.push(
+        layer.isVaporBarrier
+          ? fmtF(layer.R_p, 3)
+          : layer.mu > 0
+          ? `${fmtF(layer.thickness, 4)}/${fmtF(layer.mu, 4)}`
+          : '0'
+      );
 
-      const tw = +(t_v - qWin * cwR).toFixed(2);
-      const thEx = t_v - qHeat * cwR;
-      const th = +thEx.toFixed(2);
-      const Eh = getSaturatedVaporPressure(thEx);
-      const eh = +(e_v_exact - ((e_v_exact - e_n_exact) / rpTotExact) * cwRp).toFixed(2);
+      const tw = roundT(t_v - qWin * cwR);
+      const th = roundT(t_v - qHeat * cwR);
+      const Eh = getSaturatedVaporPressure(th);
+      const eh = +(e_v_exact - ((e_v_exact - e_n_exact) / rpTot) * cwRp).toFixed(2);
 
       const thkMmVal = layer.thickness * 1000;
       const formattedThkMm = thkMmVal < 10 ? +thkMmVal.toFixed(2) : Math.round(thkMmVal);
@@ -1521,12 +1557,15 @@ export function calculateCoursework(inputCipher: DecodedCipher | Partial<Decoded
         thickness_mm: formattedThkMm,
         R_layer: layer.R,
         R_cumulative: +cwR.toFixed(3),
+        R_p_cumulative: +cwRp.toFixed(3),
         temp_winter: tw,
         temp_heating: th,
         E_sat: Eh,
         e_partial: eh,
         delta_margin: +(Eh - eh).toFixed(1),
         isVaporBarrier: Boolean(layer.isVaporBarrier),
+        rTermExpr: vRTerms.join(' + '),
+        rpTermExpr: vRpTerms.join(' + '),
       });
     });
 
@@ -1537,7 +1576,8 @@ export function calculateCoursework(inputCipher: DecodedCipher | Partial<Decoded
       coord_x_mm: Math.round(cwX),
       thickness_mm: 0,
       R_layer: +(1 / alpha_n_ext).toFixed(4),
-      R_cumulative: +rTotExact.toFixed(3),
+      R_cumulative: rTot,
+      R_p_cumulative: rpTot,
       temp_winter: t_n_design,
       temp_heating: t_n_moisture,
       E_sat: getSaturatedVaporPressure(t_n_moisture),
@@ -1677,7 +1717,7 @@ export function calculateCoursework(inputCipher: DecodedCipher | Partial<Decoded
   const concreteMu =
     customSlabLayer && customSlabLayer.mu > 0 ? customSlabLayer.mu : 0.03;
   const R_zvp = ov.hollowCoreSlab?.R_zvp ?? 0.15; // сопротивление замкнутой воздушной прослойки
-  const airGapMuMode: 'sp_zero' | 'mu_1' = ov.hollowCoreSlab?.airGapMuMode ?? 'sp_zero';
+  const airGapMuMode: 'sp_zero' | 'mu_1' = ov.hollowCoreSlab?.airGapMuMode ?? 'mu_1';
 
   const h_m = slabH / 1000;
   const d_m = slabVoidD / 1000;
@@ -2055,12 +2095,9 @@ export function calculateCoursework(inputCipher: DecodedCipher | Partial<Decoded
     layersAfterIns.reduce((s, l) => s + l.D, 0)
   ).toFixed(2);
 
-  // Активное сечение: по умолчанию худшее сечение ('worst'), либо 'void'.
-  // Для неоднородных многопустотных покрытий тепловая инерция D_покрытия для назначения t_н
-  // по табл. 6.3 СП 2.04.01-2020 принимается минимальной (по сечению с пустотой, где s_возд = 0),
-  // что обеспечивает более низкую (расчетно-надежную) температуру наружного воздуха t_н.
-  const activeSectionType: 'worst' | 'void' = ov.roofCrossSectionMode === 'void' ? 'void' : 'worst';
-  const D_roof = Math.min(D_roof_void, D_roof_rib);
+  // В покрытии используем ТОЛЬКО сечение по пустоте ('void') с R_0^ф (округленным до 0,01: 6,818 → 6,82)
+  const activeSectionType: 'worst' | 'void' = 'void';
+  const D_roof = D_roof_void;
   const roofDesignTempInfo = getDesignOutTempInfo(D_roof);
   const t_n_roof = roofDesignTempInfo.t_n;
 
@@ -2104,16 +2141,17 @@ export function calculateCoursework(inputCipher: DecodedCipher | Partial<Decoded
 
     const sumLayersR = fullLayersMeta.reduce((sum, m) => sum + m.R_exact, 0);
     const R_total_sec_exact = R_alpha_v_exact + sumLayersR + R_alpha_n_exact;
-    const R_total_sec = +R_total_sec_exact.toFixed(3);
+    // Округляем R_0^ф до 2 знаков (напр. 6,818 → 6,82) и используем далее во всех формулах!
+    const R_total_sec = +R_total_sec_exact.toFixed(2);
     const total_Rp_sec_exact = R_pv + fullLayersMeta.reduce((sum, m) => sum + m.Rp_exact, 0) + R_pn;
     const total_Rp_sec = +total_Rp_sec_exact.toFixed(2);
 
-    // Расчет температуры внутренней поверхности потолка τ_в без коэффициента неравномерности отопления m (m = 0)
+    // Расчет температуры внутренней поверхности потолка τ_в по округленному R_0^ф (m = 0)
     const secYvInfo = calculateSurfaceHeatAssimilation(fullLayersMeta, alpha_n_ext);
     const secTempCalc = calculateShibekoMinSurfaceTemp(
       t_v,
       t_n_sec,
-      R_total_sec_exact,
+      R_total_sec,
       alpha_v_roof,
       secYvInfo.Y_v,
       0
@@ -2122,10 +2160,10 @@ export function calculateCoursework(inputCipher: DecodedCipher | Partial<Decoded
     const tau_v_sec_steady = secTempCalc.tau_v_steady;
     const tau_v_sec_winter = secTempCalc.tau_v_steady;
 
-    const q_heat = (t_v - t_n_moisture) / R_total_sec_exact;
-    const q_winter = (t_v - t_n_sec) / R_total_sec_exact;
+    const q_heat = (t_v - t_n_moisture) / R_total_sec;
+    const q_winter = (t_v - t_n_sec) / R_total_sec;
     const tau_v_sec_heat_exact = t_v - q_heat * R_alpha_v_exact;
-    const tau_v_sec_heat = +tau_v_sec_heat_exact.toFixed(2);
+    const tau_v_sec_heat = roundT(tau_v_sec_heat_exact);
 
     const crossSection: CrossSectionTemperaturePoint[] = [];
     const moisturePoints: {
@@ -2155,8 +2193,10 @@ export function calculateCoursework(inputCipher: DecodedCipher | Partial<Decoded
     });
 
     // Точка 1: Внутренняя поверхность потолка
-    const E_tau_v = getSaturatedVaporPressure(tau_v_sec_heat_exact);
-    const e_tau_v_roof = +(e_v_exact - ((e_v_exact - e_n_exact) / total_Rp_sec_exact) * R_pv).toFixed(2);
+    const E_tau_v = getSaturatedVaporPressure(tau_v_sec_heat);
+    const e_tau_v_roof = +(e_v_exact - ((e_v_exact - e_n_exact) / total_Rp_sec) * R_pv).toFixed(2);
+    const secRTerms: string[] = [`1/${fmtF(alpha_v_roof, 1)}`];
+    const secRpTerms: string[] = ['1/37'];
     crossSection.push({
       index: 1,
       planeName: 'Внутренняя поверхность потолка τв',
@@ -2166,11 +2206,13 @@ export function calculateCoursework(inputCipher: DecodedCipher | Partial<Decoded
       R_layer: R_alpha_v,
       R_cumulative: R_alpha_v,
       R_p_cumulative: +R_pv.toFixed(3),
-      temp_winter: tau_v_sec_steady,
+      temp_winter: roundT(t_v - q_winter * R_alpha_v_exact),
       temp_heating: tau_v_sec_heat,
       E_sat: E_tau_v,
       e_partial: e_tau_v_roof,
       delta_margin: +(E_tau_v - e_tau_v_roof).toFixed(1),
+      rTermExpr: secRTerms.join(' + '),
+      rpTermExpr: secRpTerms.join(' + '),
     });
 
     moisturePoints.push({
@@ -2189,6 +2231,7 @@ export function calculateCoursework(inputCipher: DecodedCipher | Partial<Decoded
     fullLayers.forEach((layer, idx) => {
       const meta = fullLayersMeta[idx];
       const isLastLayer = idx === fullLayers.length - 1;
+      const isAirGapLayer = Boolean(layer.isAirGap || layer.name.toLowerCase().includes('воздушная прослойка'));
       const isIns = Boolean(
         layer.name.toLowerCase().includes('утепл') ||
         layer.materialName.toLowerCase().includes('утепл') ||
@@ -2206,11 +2249,12 @@ export function calculateCoursework(inputCipher: DecodedCipher | Partial<Decoded
         const midCumR = cumR + halfR;
         const midCumRp = cumRp + halfRp;
 
-        const t_w_mid = +(t_v - q_winter * midCumR).toFixed(2);
-        const t_h_mid_exact = t_v - q_heat * midCumR;
-        const t_h_mid = +t_h_mid_exact.toFixed(2);
-        const E_h_mid = getSaturatedVaporPressure(t_h_mid_exact);
-        const e_h_mid = +(e_v_exact - ((e_v_exact - e_n_exact) / total_Rp_sec_exact) * midCumRp).toFixed(2);
+        const t_w_mid = roundT(t_v - q_winter * midCumR);
+        const t_h_mid = roundT(t_v - q_heat * midCumR);
+        const E_h_mid = getSaturatedVaporPressure(t_h_mid);
+        const e_h_mid = +(e_v_exact - ((e_v_exact - e_n_exact) / total_Rp_sec) * midCumRp).toFixed(2);
+        const halfRTerm = `0,5·${fmtF(layer.thickness, 4)}/${fmtF(layer.lambda, 4)}`;
+        const halfRpTerm = layer.mu > 0 ? `0,5·${fmtF(layer.thickness, 4)}/${fmtF(layer.mu, 4)}` : '0';
 
         crossSection.push({
           index: ptIndex++,
@@ -2227,6 +2271,8 @@ export function calculateCoursework(inputCipher: DecodedCipher | Partial<Decoded
           e_partial: e_h_mid,
           delta_margin: +(E_h_mid - e_h_mid).toFixed(1),
           isInsulationMidpoint: true,
+          rTermExpr: [...secRTerms, halfRTerm].join(' + '),
+          rpTermExpr: [...secRpTerms, halfRpTerm].join(' + '),
         });
 
         moisturePoints.push({
@@ -2243,11 +2289,26 @@ export function calculateCoursework(inputCipher: DecodedCipher | Partial<Decoded
       cumR += meta.R_exact;
       cumRp += meta.Rp_exact;
 
-      const t_w = +(t_v - q_winter * cumR).toFixed(2);
-      const t_h_exact = t_v - q_heat * cumR;
-      const t_h = +t_h_exact.toFixed(2);
-      const E_h = getSaturatedVaporPressure(t_h_exact);
-      const e_h = +(e_v_exact - ((e_v_exact - e_n_exact) / total_Rp_sec_exact) * cumRp).toFixed(2);
+      if (isAirGapLayer) {
+        secRTerms.push(fmtF(R_zvp, 2));
+        if (airGapMuMode === 'mu_1') {
+          secRpTerms.push(`${fmtF(layer.thickness, 3)}/1`);
+        }
+      } else {
+        secRTerms.push(`${fmtF(layer.thickness, 4)}/${fmtF(layer.lambda, 4)}`);
+        secRpTerms.push(
+          layer.isVaporBarrier
+            ? fmtF(layer.R_p, 3)
+            : layer.mu > 0
+            ? `${fmtF(layer.thickness, 4)}/${fmtF(layer.mu, 4)}`
+            : '0'
+        );
+      }
+
+      const t_w = roundT(t_v - q_winter * cumR);
+      const t_h = roundT(t_v - q_heat * cumR);
+      const E_h = getSaturatedVaporPressure(t_h);
+      const e_h = +(e_v_exact - ((e_v_exact - e_n_exact) / total_Rp_sec) * cumRp).toFixed(2);
 
       const thkMmVal = layer.thickness * 1000;
       const formattedThkMm = thkMmVal < 10 ? +thkMmVal.toFixed(2) : Math.round(thkMmVal);
@@ -2275,6 +2336,8 @@ export function calculateCoursework(inputCipher: DecodedCipher | Partial<Decoded
         e_partial: e_h,
         delta_margin: +(E_h - e_h).toFixed(1),
         isVaporBarrier: Boolean(layer.isVaporBarrier),
+        rTermExpr: secRTerms.join(' + '),
+        rpTermExpr: secRpTerms.join(' + '),
       });
 
       moisturePoints.push({
@@ -2294,8 +2357,8 @@ export function calculateCoursework(inputCipher: DecodedCipher | Partial<Decoded
       coord_x_mm: Math.round(cumX_mm),
       thickness_mm: 0,
       R_layer: R_alpha_n,
-      R_cumulative: +R_total_sec_exact.toFixed(3),
-      R_p_cumulative: +total_Rp_sec_exact.toFixed(3),
+      R_cumulative: R_total_sec,
+      R_p_cumulative: total_Rp_sec,
       temp_winter: t_n_sec,
       temp_heating: t_n_moisture,
       E_sat: getSaturatedVaporPressure(t_n_moisture),
@@ -2349,9 +2412,9 @@ export function calculateCoursework(inputCipher: DecodedCipher | Partial<Decoded
     D_roof_void
   );
 
-  // Пароизоляция требуется автоматически, если без нее выпадает конденсат (e >= E) в расчетных сечениях.
+  // Пароизоляция требуется автоматически, если без нее выпадает конденсат (e >= E) в сечении по пустоте.
   // Если пользователь явно выбрал материал и толщину пароизоляции в ov.roofVaporBarrier — применяем его выбор!
-  const needsVaporBarrier = worstCheckNoVB.condensationRisk || voidCheckNoVB.condensationRisk;
+  const needsVaporBarrier = voidCheckNoVB.condensationRisk;
   let chosenVbLayer: CalculatedLayer | null = null;
   let roofVaporBarrierInfo: AppliedVaporBarrierInfo | null = null;
   let worstSectionData = worstCheckNoVB;
@@ -2418,14 +2481,14 @@ export function calculateCoursework(inputCipher: DecodedCipher | Partial<Decoded
       roofVaporBarrierInfo = cand.info;
       worstSectionData = wCand;
       voidSectionData = vCand;
-      if (!wCand.condensationRisk && !vCand.condensationRisk) {
+      if (!vCand.condensationRisk) {
         break;
       }
     }
   }
 
   const vaporBarrierAdded = Boolean(chosenVbLayer);
-  const activeSection = activeSectionType === 'void' ? voidSectionData : worstSectionData;
+  const activeSection = voidSectionData;
   const activeRoofVbPlacement: RoofVaporBarrierPlacement =
     (roofVaporBarrierInfo?.placement as RoofVaporBarrierPlacement) || 'before_insulation';
 
@@ -2834,11 +2897,12 @@ export function calculateCoursework(inputCipher: DecodedCipher | Partial<Decoded
   const R_alpha_n_base = +R_alpha_n_base_exact.toFixed(4);
   const total_R_base_exact =
     R_alpha_v_base_exact + baseLayersExactR.reduce((s, r) => s + r, 0) + R_alpha_n_base_exact;
+  const total_R_base = +total_R_base_exact.toFixed(2);
   const total_Rp_base_exact =
     R_pv + baseLayersExactRp.reduce((s, rp) => s + rp, 0) + R_pn;
   const total_R_p_base = +total_Rp_base_exact.toFixed(2);
 
-  const q_base_heat = (t_v - t_p_crawl_space) / total_R_base_exact;
+  const q_base_heat = (t_v - t_p_crawl_space) / total_R_base;
 
   // Точка 0: Воздух 1 этажа
   basementCrossSection.push({
@@ -2859,9 +2923,11 @@ export function calculateCoursework(inputCipher: DecodedCipher | Partial<Decoded
 
   // Точка 1: Поверхность пола
   const tau_floor_exact = t_v - q_base_heat * R_alpha_v_base_exact;
-  const tau_floor = +tau_floor_exact.toFixed(2);
-  const E_tau_floor = getSaturatedVaporPressure(tau_floor_exact);
-  const e_tau_floor = +(e_v_exact - ((e_v_exact - e_p_exact) / total_Rp_base_exact) * R_pv).toFixed(2);
+  const tau_floor = roundT(tau_floor_exact);
+  const E_tau_floor = getSaturatedVaporPressure(tau_floor);
+  const e_tau_floor = +(e_v_exact - ((e_v_exact - e_p_exact) / total_R_p_base) * R_pv).toFixed(2);
+  const baseRTerms: string[] = [`1/${fmtF(alpha_v_floor, 1)}`];
+  const baseRpTerms: string[] = ['1/37'];
   basementCrossSection.push({
     index: 1,
     planeName: 'Поверхность пола 1 этажа τв',
@@ -2876,6 +2942,8 @@ export function calculateCoursework(inputCipher: DecodedCipher | Partial<Decoded
     E_sat: E_tau_floor,
     e_partial: e_tau_floor,
     delta_margin: +(E_tau_floor - e_tau_floor).toFixed(1),
+    rTermExpr: baseRTerms.join(' + '),
+    rpTermExpr: baseRpTerms.join(' + '),
   });
 
   basementMoisturePoints.push({
@@ -2906,10 +2974,11 @@ export function calculateCoursework(inputCipher: DecodedCipher | Partial<Decoded
       const midCumR = cumBaseR + halfR;
       const midCumRp = cumBaseRp + halfRp;
 
-      const t_mid_exact = t_v - q_base_heat * midCumR;
-      const t_mid = +t_mid_exact.toFixed(2);
-      const E_mid = getSaturatedVaporPressure(t_mid_exact);
-      const e_mid = +(e_v_exact - ((e_v_exact - e_p_exact) / total_Rp_base_exact) * midCumRp).toFixed(2);
+      const t_mid = roundT(t_v - q_base_heat * midCumR);
+      const E_mid = getSaturatedVaporPressure(t_mid);
+      const e_mid = +(e_v_exact - ((e_v_exact - e_p_exact) / total_R_p_base) * midCumRp).toFixed(2);
+      const halfRTerm = `0,5·${fmtF(layer.thickness, 4)}/${fmtF(layer.lambda, 4)}`;
+      const halfRpTerm = layer.mu > 0 ? `0,5·${fmtF(layer.thickness, 4)}/${fmtF(layer.mu, 4)}` : '0';
 
       basementCrossSection.push({
         index: basePtIndex++,
@@ -2926,6 +2995,8 @@ export function calculateCoursework(inputCipher: DecodedCipher | Partial<Decoded
         e_partial: e_mid,
         delta_margin: +(E_mid - e_mid).toFixed(1),
         isInsulationMidpoint: true,
+        rTermExpr: [...baseRTerms, halfRTerm].join(' + '),
+        rpTermExpr: [...baseRpTerms, halfRpTerm].join(' + '),
       });
 
       basementMoisturePoints.push({
@@ -2941,11 +3012,18 @@ export function calculateCoursework(inputCipher: DecodedCipher | Partial<Decoded
     cumBaseX_mm += layer.thickness * 1000;
     cumBaseR += rExact;
     cumBaseRp += rpExact;
+    baseRTerms.push(`${fmtF(layer.thickness, 4)}/${fmtF(layer.lambda, 4)}`);
+    baseRpTerms.push(
+      layer.isVaporBarrier
+        ? fmtF(layer.R_p, 3)
+        : layer.mu > 0
+        ? `${fmtF(layer.thickness, 4)}/${fmtF(layer.mu, 4)}`
+        : '0'
+    );
 
-    const t_val_exact = t_v - q_base_heat * cumBaseR;
-    const t_val = +t_val_exact.toFixed(2);
-    const E_val = getSaturatedVaporPressure(t_val_exact);
-    const e_val = +(e_v_exact - ((e_v_exact - e_p_exact) / total_Rp_base_exact) * cumBaseRp).toFixed(2);
+    const t_val = roundT(t_v - q_base_heat * cumBaseR);
+    const E_val = getSaturatedVaporPressure(t_val);
+    const e_val = +(e_v_exact - ((e_v_exact - e_p_exact) / total_R_p_base) * cumBaseRp).toFixed(2);
 
     const thkMmVal = layer.thickness * 1000;
     const formattedThkMm = thkMmVal < 10 ? +thkMmVal.toFixed(2) : Math.round(thkMmVal);
@@ -2973,6 +3051,8 @@ export function calculateCoursework(inputCipher: DecodedCipher | Partial<Decoded
       e_partial: e_val,
       delta_margin: +(E_val - e_val).toFixed(1),
       isVaporBarrier: Boolean(layer.isVaporBarrier),
+      rTermExpr: baseRTerms.join(' + '),
+      rpTermExpr: baseRpTerms.join(' + '),
     });
 
     basementMoisturePoints.push({
@@ -2992,8 +3072,8 @@ export function calculateCoursework(inputCipher: DecodedCipher | Partial<Decoded
     coord_x_mm: Math.round(cumBaseX_mm),
     thickness_mm: 0,
     R_layer: R_alpha_n_base,
-    R_cumulative: +total_R_base_exact.toFixed(3),
-    R_p_cumulative: +total_Rp_base_exact.toFixed(3),
+    R_cumulative: total_R_base,
+    R_p_cumulative: total_R_p_base,
     temp_winter: t_p_crawl_space,
     temp_heating: t_p_crawl_space,
     E_sat: E_p,
@@ -3415,6 +3495,7 @@ export function calculateCoursework(inputCipher: DecodedCipher | Partial<Decoded
       operatingConditionMode: opMode,
       buildingTypeId: bTypeKey,
       buildingTypeName: bTypeDef.name,
+      roundTemperaturesToOneDecimal: roundTempToOne,
     },
     wall: wallResult,
     roof: roofResult,

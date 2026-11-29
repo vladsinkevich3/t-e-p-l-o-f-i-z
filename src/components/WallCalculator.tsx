@@ -438,6 +438,19 @@ export const WallCalculator: React.FC<WallCalculatorProps> = ({
         t_n_moisture={climate.t_heating_period}
         R_total={wall.R_total}
         sectionBadge={`Стена ${wall.construction.id}`}
+        roundTemperaturesToOneDecimal={internalConditions.roundTemperaturesToOneDecimal}
+        onToggleTempRounding={
+          cipher && onChangeCipher
+            ? () =>
+                onChangeCipher({
+                  ...cipher,
+                  overrides: {
+                    ...cipher.overrides,
+                    roundTemperaturesToOneDecimal: !internalConditions.roundTemperaturesToOneDecimal,
+                  },
+                })
+            : undefined
+        }
       />
     </div>
   );

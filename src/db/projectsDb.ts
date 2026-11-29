@@ -5,7 +5,7 @@
  */
 
 import localforage from 'localforage';
-import { DecodedCipher, DEFAULT_CIPHER } from '../logic/decodeCipher';
+import { DecodedCipher, PDF_REFERENCE_CIPHER } from '../logic/decodeCipher';
 
 export interface SavedProject {
   id: string;
@@ -24,12 +24,12 @@ const projectsStorage = localforage.createInstance({
 
 export const PRESET_PROJECTS: SavedProject[] = [
   {
-    id: 'preset-grodno-12',
-    name: 'Эталонный вариант (Гродно, 12 эт., С11-П3-ПТП10-У11-О5, N=6)',
-    cipher: DEFAULT_CIPHER,
+    id: 'preset-verkhnedvinsk-9',
+    name: 'Пример PDF: Верхнедвинск (9 эт., С13-П9-ПТП2-У40-О18)',
+    cipher: PDF_REFERENCE_CIPHER,
     createdAt: 1710000000000,
     updatedAt: 1710000000000,
-    notes: 'Эталонный пример расчета из методических указаний БНТУ',
+    notes: 'Пример расчета административного здания (С13-П9-ПТП2-У40-О18)',
   },
   {
     id: 'preset-minsk-9',

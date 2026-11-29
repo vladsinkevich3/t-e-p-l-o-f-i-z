@@ -811,6 +811,343 @@ export function generateBuildingAirflowDrawingSvg(calc: FullCourseworkCalculatio
 }
 
 /**
+ * 7. Академический график тепловлажностного режима (t, E, e по сечению конструкции)
+ * в стиле примеров БНТУ (1212.pdf с. 3, 7; 0000.pdf с. 1, 12, 16):
+ * пропорциональный разрез слоев со штриховкой, две оси (E/e слева, t справа),
+ * кривые E(x), e(x), t(x), подписи значений в сечениях и штриховка зоны конденсации.
+ */
+export function generateMoistureRegimeGraphSvg(
+  calc: FullCourseworkCalculation,
+  target: 'wall' | 'roof' | 'basement'
+): string {
+  const W = 760;
+  const H = 436;
+  const plotX = 76;
+  const plotY = 72;
+  const plotW = 594;
+  const plotH = 258;
+  const plotRight = plotX + plotW;
+  const plotBottom = plotY + plotH;
+
+  const tempDec = calc.internalConditions.roundTemperaturesToOneDecimal ? 1 : 2;
+
+  let title = '';
+  let profile = calc.wall.crossSectionProfile;
+  let layersForStrips: Array<{ name: string; thicknessMm: number; hatch: string; isVb?: boolean }> = [];
+
+  if (target === 'wall') {
+    title = `График тепловлажностного режима наружной стены ${calc.wall.construction.id} (t, E, e)`;
+    profile = calc.wall.crossSectionProfile;
+    layersForStrips = calc.wall.layers.map((l) => ({
+      name: l.name,
+      thicknessMm: Math.round(l.thickness * 1000 * 10) / 10,
+      hatch: classifyMaterialHatch(
+        `${l.name} ${l.materialName}`,
+        l.isVaporBarrier,
+        l.lambda <= 0.08 && l.thickness >= 0.03
+      ),
+      isVb: l.isVaporBarrier,
+    }));
+  } else if (target === 'roof') {
+    title = `График тепловлажностного режима покрытия ${calc.roof.construction.id} — сечение по пустоте (t, E, e)`;
+    profile = calc.roof.voidSection.crossSectionProfile;
+    const h = calc.roof.hollowCore.height;
+    const d = calc.roof.hollowCore.voidDiameter;
+    const flange = Math.round(((h - d) / 2) * 10) / 10;
+    layersForStrips = [];
+    for (const l of calc.roof.layers) {
+      if (l.isHollowSlab || l.name.toLowerCase().includes('многопустотная')) {
+        layersForStrips.push({ name: 'Полка ж/б', thicknessMm: flange, hatch: 'url(#hatch-concrete)' });
+        layersForStrips.push({ name: 'Возд. пустота', thicknessMm: d, hatch: 'none' });
+        layersForStrips.push({ name: 'Полка ж/б', thicknessMm: flange, hatch: 'url(#hatch-concrete)' });
+      } else {
+        layersForStrips.push({
+          name: l.name,
+          thicknessMm: Math.round(l.thickness * 1000 * 10) / 10,
+          hatch: classifyMaterialHatch(
+            `${l.name} ${l.materialName}`,
+            l.isVaporBarrier,
+            l.lambda <= 0.08 && l.thickness >= 0.03
+          ),
+          isVb: l.isVaporBarrier,
+        });
+      }
+    }
+  } else {
+    title = `График тепловлажностного режима перекрытия над техподпольем ${calc.basement.construction.id} (t, E, e)`;
+    profile = calc.basement.crossSectionProfile;
+    layersForStrips = calc.basement.layers.map((l) => ({
+      name: l.name,
+      thicknessMm: Math.round(l.thickness * 1000 * 10) / 10,
+      hatch: classifyMaterialHatch(
+        `${l.name} ${l.materialName}`,
+        l.isVaporBarrier,
+        l.lambda <= 0.08 && l.thickness >= 0.03
+      ),
+      isVb: l.isVaporBarrier,
+    }));
+  }
+
+  // Рабочие точки сечений (без строк наружного/внутреннего воздуха)
+  const pts = profile.length > 2 ? profile.slice(1, profile.length - 1) : profile;
+  const totalMm = Math.max(1, pts[pts.length - 1]?.coord_x_mm ?? 100);
+
+  // Диапазоны осей
+  const allP = pts.flatMap((p) => [p.E_sat, p.e_partial]);
+  const rawMaxP = Math.max(2000, ...allP);
+  const pStep = rawMaxP > 2600 ? 500 : 400;
+  const maxP = Math.ceil((rawMaxP * 1.1) / pStep) * pStep;
+  const minP = 0;
+
+  const allT = pts.map((p) => p.temp_heating);
+  const rawMinT = Math.min(-4, ...allT);
+  const rawMaxT = Math.max(20, ...allT);
+  const minT = Math.floor((rawMinT - 2) / 2) * 2;
+  const maxT = Math.ceil((rawMaxT + 2) / 2) * 2;
+
+  const mapX = (mm: number) => plotX + (mm / totalMm) * plotW;
+  const mapP = (val: number) => plotBottom - ((val - minP) / (maxP - minP)) * plotH;
+  const mapT = (val: number) => plotBottom - ((val - minT) / (maxT - minT)) * plotH;
+
+  // 1. Полосы слоев конструкции со штриховкой (под кривыми)
+  let accMm = 0;
+  const stripsSvg: string[] = [];
+  const layerCalloutsSvg: string[] = [];
+  layersForStrips.forEach((st, idx) => {
+    const x1 = mapX(accMm);
+    const x2 = mapX(Math.min(totalMm, accMm + st.thicknessMm));
+    const sw = Math.max(1.5, x2 - x1);
+    const fillBg = st.isVb
+      ? '#bae6fd'
+      : st.hatch === 'none'
+        ? '#f8fafc'
+        : idx % 2 === 0
+          ? '#f8fafc'
+          : '#f1f5f9';
+    stripsSvg.push(
+      `<rect x="${x1.toFixed(1)}" y="${plotY}" width="${sw.toFixed(1)}" height="${plotH}" fill="${fillBg}" />`
+    );
+    if (st.hatch !== 'none') {
+      stripsSvg.push(
+        `<rect x="${x1.toFixed(1)}" y="${plotY}" width="${sw.toFixed(1)}" height="${plotH}" fill="${st.hatch}" opacity="0.22" />`
+      );
+    }
+    stripsSvg.push(
+      `<line x1="${x2.toFixed(1)}" y1="${plotY}" x2="${x2.toFixed(1)}" y2="${plotBottom}" stroke="#64748b" stroke-width="0.7" stroke-dasharray="3 2" />`
+    );
+
+    const midX = (x1 + x2) / 2;
+    if (sw >= 22) {
+      layerCalloutsSvg.push(
+        `<text x="${midX.toFixed(1)}" y="${plotY - 12}" text-anchor="middle" font-size="9" font-weight="bold" font-family="Times New Roman, serif" fill="#0f172a">${idx + 1}</text>`
+      );
+      layerCalloutsSvg.push(
+        `<text x="${midX.toFixed(1)}" y="${plotBottom + 13}" text-anchor="middle" font-size="8.5" font-family="Times New Roman, serif" fill="#334155">${esc(fmtComma(st.thicknessMm, st.thicknessMm < 10 ? 1 : 0))}</text>`
+      );
+    }
+    accMm += st.thicknessMm;
+  });
+
+  // 2. Горизонтальная сетка по оси P (слева) и метки оси t (справа)
+  const gridSvg: string[] = [];
+  const pTicksCount = Math.round((maxP - minP) / pStep);
+  for (let i = 0; i <= pTicksCount; i++) {
+    const pv = minP + i * pStep;
+    const py = mapP(pv);
+    gridSvg.push(
+      `<line x1="${plotX}" y1="${py.toFixed(1)}" x2="${plotRight}" y2="${py.toFixed(1)}" stroke="#cbd5e1" stroke-width="0.6" />`
+    );
+    gridSvg.push(
+      `<text x="${plotX - 7}" y="${(py + 3).toFixed(1)}" text-anchor="end" font-size="9.5" font-family="Times New Roman, serif" fill="#1e3a8a">${pv}</text>`
+    );
+  }
+
+  const tRange = maxT - minT;
+  const tStep = tRange > 24 ? 4 : 2;
+  for (let tv = minT; tv <= maxT; tv += tStep) {
+    const ty = mapT(tv);
+    const isZero = tv === 0;
+    if (isZero) {
+      gridSvg.push(
+        `<line x1="${plotX}" y1="${ty.toFixed(1)}" x2="${plotRight}" y2="${ty.toFixed(1)}" stroke="#94a3b8" stroke-width="0.9" stroke-dasharray="5 3" />`
+      );
+    }
+    gridSvg.push(
+      `<line x1="${plotRight}" y1="${ty.toFixed(1)}" x2="${plotRight + 5}" y2="${ty.toFixed(1)}" stroke="#0f766e" stroke-width="0.9" />`
+    );
+    gridSvg.push(
+      `<text x="${plotRight + 8}" y="${(ty + 3).toFixed(1)}" text-anchor="start" font-size="9.5" font-family="Times New Roman, serif" fill="#0f766e">${tv > 0 ? `+${tv}` : tv}</text>`
+    );
+  }
+
+  // 3. Координаты кривых E(x), e(x), t(x) и зона конденсации
+  const coordsE = pts.map((p) => ({ x: mapX(p.coord_x_mm), y: mapP(p.E_sat), val: p.E_sat, p }));
+  const coordsEv = pts.map((p) => ({ x: mapX(p.coord_x_mm), y: mapP(p.e_partial), val: p.e_partial, p }));
+  const coordsT = pts.map((p) => ({ x: mapX(p.coord_x_mm), y: mapT(p.temp_heating), val: p.temp_heating, p }));
+
+  const polyE = coordsE.map((c) => `${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(' ');
+  const polyEv = coordsEv.map((c) => `${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(' ');
+  const polyT = coordsT.map((c) => `${c.x.toFixed(1)},${c.y.toFixed(1)}`).join(' ');
+
+  // Штриховка зоны возможной конденсации (где e >= E)
+  const hasCond = pts.some((p) => p.delta_margin < 0);
+  const condPolygonsSvg: string[] = [];
+  if (hasCond) {
+    for (let i = 0; i < pts.length - 1; i++) {
+      const e1 = pts[i].e_partial;
+      const E1 = pts[i].E_sat;
+      const e2 = pts[i + 1].e_partial;
+      const E2 = pts[i + 1].E_sat;
+      if (e1 >= E1 || e2 >= E2) {
+        const x1 = coordsE[i].x;
+        const x2 = coordsE[i + 1].x;
+        const yE1 = coordsE[i].y;
+        const yE2 = coordsE[i + 1].y;
+        const ye1 = coordsEv[i].y;
+        const ye2 = coordsEv[i + 1].y;
+        const top1 = Math.min(yE1, ye1);
+        const top2 = Math.min(yE2, ye2);
+        const bot1 = Math.max(yE1, ye1);
+        const bot2 = Math.max(yE2, ye2);
+        condPolygonsSvg.push(
+          `<polygon points="${x1.toFixed(1)},${top1.toFixed(1)} ${x2.toFixed(1)},${top2.toFixed(1)} ${x2.toFixed(1)},${bot2.toFixed(1)} ${x1.toFixed(1)},${bot1.toFixed(1)}" fill="#ef4444" fill-opacity="0.24" stroke="#dc2626" stroke-width="0.6" stroke-dasharray="2 2" />`
+        );
+      }
+    }
+  }
+
+  // 4. Точки и подписи сечений с защитой от наложений
+  const markersSvg: string[] = [];
+  let lastLabelX_E = -999;
+  let lastLabelX_e = -999;
+  let lastLabelX_t = -999;
+
+  pts.forEach((pt, idx) => {
+    const cx = coordsE[idx].x;
+    const yE = coordsE[idx].y;
+    const ye = coordsEv[idx].y;
+    const yt = coordsT[idx].y;
+
+    // Вертикальная засечка номера сечения на нижней оси
+    markersSvg.push(
+      `<line x1="${cx.toFixed(1)}" y1="${plotBottom}" x2="${cx.toFixed(1)}" y2="${plotBottom + 4}" stroke="#111" stroke-width="0.9" />`
+    );
+    const showSecNum = idx === 0 || idx === pts.length - 1 || cx - (idx > 0 ? coordsE[idx - 1].x : -100) >= 16;
+    if (showSecNum) {
+      markersSvg.push(
+        `<text x="${cx.toFixed(1)}" y="${plotBottom + 27}" text-anchor="middle" font-size="8.5" font-weight="bold" font-family="Times New Roman, serif" fill="#111">${idx + 1}</text>`
+      );
+    }
+
+    // Маркеры E, e, t
+    markersSvg.push(`<circle cx="${cx.toFixed(1)}" cy="${yE.toFixed(1)}" r="3.2" fill="#1d4ed8" stroke="#fff" stroke-width="0.8" />`);
+    markersSvg.push(`<rect x="${(cx - 2.8).toFixed(1)}" y="${(ye - 2.8).toFixed(1)}" width="5.6" height="5.6" fill="#dc2626" stroke="#fff" stroke-width="0.8" />`);
+    markersSvg.push(`<circle cx="${cx.toFixed(1)}" cy="${yt.toFixed(1)}" r="2.8" fill="#0f766e" stroke="#fff" stroke-width="0.8" />`);
+
+    // Подписи значений (разводим по вертикали и защищаем правый край от наложения на точку n)
+    const isEdge = idx === 0 || idx === pts.length - 1;
+    if (isEdge || (cx - lastLabelX_E >= 46 && plotRight - cx >= 46)) {
+      const dyE = idx % 2 === 0 ? -8 : -16;
+      const lyE = Math.max(plotY + 11, yE + dyE);
+      markersSvg.push(
+        `<text x="${cx.toFixed(1)}" y="${lyE.toFixed(1)}" text-anchor="${idx === 0 ? 'start' : idx === pts.length - 1 ? 'end' : 'middle'}" font-size="8.5" font-weight="bold" font-family="Times New Roman, serif" fill="#1d4ed8">${esc(fmtComma(pt.E_sat, 1))}</text>`
+      );
+      lastLabelX_E = cx;
+    }
+
+    if (isEdge || (cx - lastLabelX_e >= 46 && plotRight - cx >= 46)) {
+      const dye = Math.abs(ye - yE) < 18 ? 14 : 13;
+      const lye = Math.min(plotBottom - 4, ye + dye);
+      markersSvg.push(
+        `<text x="${cx.toFixed(1)}" y="${lye.toFixed(1)}" text-anchor="${idx === 0 ? 'start' : idx === pts.length - 1 ? 'end' : 'middle'}" font-size="8.5" font-weight="bold" font-family="Times New Roman, serif" fill="#b91c1c">${esc(fmtComma(pt.e_partial, 1))}</text>`
+      );
+      lastLabelX_e = cx;
+    }
+
+    if (isEdge || (cx - lastLabelX_t >= 52 && plotRight - cx >= 52)) {
+      const dyt = Math.abs(yt - yE) < 16 ? 13 : -7;
+      const lyt = Math.max(plotY + 11, Math.min(plotBottom - 4, yt + dyt));
+      markersSvg.push(
+        `<text x="${cx.toFixed(1)}" y="${lyt.toFixed(1)}" text-anchor="${idx === 0 ? 'start' : idx === pts.length - 1 ? 'end' : 'middle'}" font-size="8.5" font-family="Times New Roman, serif" fill="#0f766e">${esc(fmtComma(pt.temp_heating, tempDec))}°</text>`
+      );
+      lastLabelX_t = cx;
+    }
+  });
+
+  // 5. Легенда и вывод
+  const legendY = plotBottom + 56;
+  const statusText = hasCond
+    ? 'Обнаружена зона возможной конденсации (e ≥ E) — требуется пароизоляция'
+    : 'Условие e < E выполняется во всех сечениях (конденсат отсутствует)';
+  const statusColor = hasCond ? '#b91c1c' : '#047857';
+
+  // Краткая расшифровка слоев (1..k) без обрыва
+  const shortLayerName = (raw: string) =>
+    raw
+      .replace(/Затирка из сложного раствора/i, 'Затирка')
+      .replace(/Цементно-песчаная стяжка/i, 'ЦП стяжка')
+      .replace(/Утеплитель.*/i, 'Утеплитель')
+      .replace(/Железобетонная плита.*/i, 'Ж/б плита')
+      .replace(/Внутренний отделочный слой/i, 'Штукатурка');
+  const layersLegend = layersForStrips
+    .map((s, i) => `${i + 1}—${shortLayerName(s.name)} (${fmtComma(s.thicknessMm, s.thicknessMm < 10 ? 1 : 0)} мм)`)
+    .join('; ');
+  const layersLegendShort = layersLegend.length > 132 ? `${layersLegend.slice(0, 129)}…` : layersLegend;
+
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}">
+  ${SHARED_HATCH_DEFS}
+  <rect x="0" y="0" width="${W}" height="${H}" fill="#ffffff" />
+  <rect x="6" y="6" width="${W - 12}" height="${H - 12}" fill="none" stroke="#111111" stroke-width="1" />
+
+  <!-- Заголовок -->
+  <text x="${W / 2}" y="26" text-anchor="middle" font-size="12" font-weight="bold" font-family="Times New Roman, serif" fill="#111">${esc(title)}</text>
+  <text x="${plotX}" y="44" font-size="9.5" font-family="Times New Roman, serif" fill="#334155">Внутри (tв = ${esc(fmtComma(calc.internalConditions.t_v, 1))} °C, φв = ${calc.internalConditions.phi_v}%)</text>
+  <text x="${plotRight}" y="44" text-anchor="end" font-size="9.5" font-family="Times New Roman, serif" fill="#334155">${target === 'basement' ? `Техподполье (tп = ${esc(fmtComma(calc.basement.crawlSpaceTemp_t_p, 2))} °C, φп = ${calc.basement.crawlSpaceRH}%)` : `Снаружи (tн.от = ${esc(fmtComma(calc.climate.t_heating_period, 1))} °C, φн.от = ${calc.climate.rh_heating_period}%)`}</text>
+
+  <!-- Полосы конструкции и сетка -->
+  ${stripsSvg.join('\n  ')}
+  ${gridSvg.join('\n  ')}
+  ${condPolygonsSvg.join('\n  ')}
+
+  <!-- Рамка поля графика -->
+  <rect x="${plotX}" y="${plotY}" width="${plotW}" height="${plotH}" fill="none" stroke="#111111" stroke-width="1.3" />
+
+  <!-- Подписи слоев сверху и толщин снизу -->
+  ${layerCalloutsSvg.join('\n  ')}
+
+  <!-- Подписи осей -->
+  <text x="20" y="${(plotY + plotH / 2).toFixed(1)}" text-anchor="middle" font-size="11" font-weight="bold" font-family="Times New Roman, serif" fill="#1e3a8a" transform="rotate(-90 20 ${(plotY + plotH / 2).toFixed(1)})">Давление водяного пара E, e, Па</text>
+  <text x="${W - 18}" y="${(plotY + plotH / 2).toFixed(1)}" text-anchor="middle" font-size="11" font-weight="bold" font-family="Times New Roman, serif" fill="#0f766e" transform="rotate(90 ${W - 18} ${(plotY + plotH / 2).toFixed(1)})">Температура t, °C</text>
+  <text x="${plotX + plotW / 2}" y="${plotBottom + 41}" text-anchor="middle" font-size="9.5" font-family="Times New Roman, serif" fill="#111">Толщины слоев δ (мм) и номера расчетных сечений 1…${pts.length} (Σδ = ${esc(fmtComma(totalMm, 0))} мм)</text>
+
+  <!-- Кривые E(x), e(x), t(x) -->
+  <polyline points="${polyE}" fill="none" stroke="#1d4ed8" stroke-width="2.2" />
+  <polyline points="${polyEv}" fill="none" stroke="#dc2626" stroke-width="2.2" />
+  <polyline points="${polyT}" fill="none" stroke="#0f766e" stroke-width="2" stroke-dasharray="6 3" />
+
+  <!-- Маркеры и подписи точек -->
+  ${markersSvg.join('\n  ')}
+
+  <!-- Легенда -->
+  <line x1="${plotX}" y1="${legendY}" x2="${plotX + 26}" y2="${legendY}" stroke="#1d4ed8" stroke-width="2.2" />
+  <circle cx="${plotX + 13}" cy="${legendY}" r="3" fill="#1d4ed8" />
+  <text x="${plotX + 32}" y="${legendY + 3.5}" font-size="9.5" font-family="Times New Roman, serif" fill="#111">E(x) — насыщенный пар, Па</text>
+
+  <line x1="${plotX + 185}" y1="${legendY}" x2="${plotX + 211}" y2="${legendY}" stroke="#dc2626" stroke-width="2.2" />
+  <rect x="${plotX + 195.5}" y="${legendY - 2.5}" width="5" height="5" fill="#dc2626" />
+  <text x="${plotX + 217}" y="${legendY + 3.5}" font-size="9.5" font-family="Times New Roman, serif" fill="#111">e(x) — парциальное давление, Па</text>
+
+  <line x1="${plotX + 395}" y1="${legendY}" x2="${plotX + 421}" y2="${legendY}" stroke="#0f766e" stroke-width="2" stroke-dasharray="6 3" />
+  <circle cx="${plotX + 408}" cy="${legendY}" r="2.6" fill="#0f766e" />
+  <text x="${plotX + 427}" y="${legendY + 3.5}" font-size="9.5" font-family="Times New Roman, serif" fill="#111">t(x) — температура, °C</text>
+
+  <!-- Статус и расшифровка слоев -->
+  <text x="${plotX}" y="${legendY + 18}" font-size="9.2" font-weight="bold" font-family="Times New Roman, serif" fill="${statusColor}">${esc(statusText)}</text>
+  <text x="${plotX}" y="${legendY + 32}" font-size="8.4" font-family="Times New Roman, serif" fill="#475569">Слои: ${esc(layersLegendShort)}</text>
+</svg>`;
+}
+
+/**
  * Растеризация SVG-чертежа в PNG (Uint8Array) для вставки в Microsoft Word (.docx).
  * В Node-окружении (без DOM Canvas) безопасно возвращает null.
  */
