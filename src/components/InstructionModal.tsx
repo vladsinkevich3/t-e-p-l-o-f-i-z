@@ -29,16 +29,11 @@ import {
   Save,
   HardDrive,
   Download,
-  Upload,
 } from 'lucide-react';
 
 interface InstructionModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onNavigateTab?: (tabId: string) => void;
-  onOpenOverrides?: () => void;
-  onOpenProjects?: () => void;
-  onSaveCurrentProject?: () => void;
 }
 
 type GuideSectionId =
@@ -73,10 +68,6 @@ const SECTIONS: GuideSection[] = [
 export const InstructionModal: React.FC<InstructionModalProps> = ({
   isOpen,
   onClose,
-  onNavigateTab,
-  onOpenOverrides,
-  onOpenProjects,
-  onSaveCurrentProject,
 }) => {
   const [activeSection, setActiveSection] = useState<GuideSectionId>('start');
   const [dontShowAgain, setDontShowAgain] = useState<boolean>(() => {
@@ -116,11 +107,38 @@ export const InstructionModal: React.FC<InstructionModalProps> = ({
     }
   };
 
-  const handleGoToTab = (tabId: string) => {
-    onClose();
-    if (onNavigateTab) {
-      onNavigateTab(tabId);
+  // Порядок разделов для кнопок "Далее"
+  const sectionOrder: GuideSectionId[] = ['start', 'climate', 'sections', 'projects', 'autocad', 'export', 'overrides', 'faq'];
+  
+  const goToNextSection = () => {
+    const currentIndex = sectionOrder.indexOf(activeSection);
+    if (currentIndex >= 0 && currentIndex < sectionOrder.length - 1) {
+      setActiveSection(sectionOrder[currentIndex + 1]);
     }
+  };
+
+  const NextButton: React.FC = () => {
+    const currentIndex = sectionOrder.indexOf(activeSection);
+    if (currentIndex >= sectionOrder.length - 1) return null;
+    const nextId = sectionOrder[currentIndex + 1];
+    const nextSec = SECTIONS.find((s) => s.id === nextId);
+    if (!nextSec) return null;
+
+    return (
+      <div className="pt-6 pb-2 border-t border-slate-800/80 flex flex-col sm:flex-row items-center justify-between gap-3 mt-8">
+        <span className="text-xs text-slate-400">
+          Следующий раздел: <b className="text-slate-200">{nextSec.title}</b>
+        </span>
+        <button
+          type="button"
+          onClick={goToNextSection}
+          className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold bg-blue-600 hover:bg-blue-500 text-white shadow-md transition cursor-pointer"
+        >
+          <span>Далее</span>
+          <ArrowRight className="w-4 h-4" />
+        </button>
+      </div>
+    );
   };
 
   if (!isOpen) return null;
@@ -220,11 +238,11 @@ export const InstructionModal: React.FC<InstructionModalProps> = ({
             <div className="hidden md:block mt-auto pt-3 border-t border-slate-800/80 px-2 space-y-2">
               <div className="bg-slate-900/90 border border-slate-800 rounded-xl p-2.5 text-[11px] text-slate-400 space-y-1">
                 <div className="flex items-center gap-1.5 text-slate-300 font-semibold">
-                  <HardDrive className="w-3.5 h-3.5 text-blue-400" />
-                  <span>Локальная память:</span>
+                  <BookOpen className="w-3.5 h-3.5 text-blue-400" />
+                  <span>Всегда в Меню:</span>
                 </div>
                 <div className="text-[10px] text-slate-300">
-                  Все проекты сохраняются в IndexedDB на вашем ПК.
+                  Инструкция доступна в любой момент в боковом Меню.
                 </div>
               </div>
             </div>
@@ -261,14 +279,6 @@ export const InstructionModal: React.FC<InstructionModalProps> = ({
                         ) или выберите один из готовых типовых вариантов из выпадающего списка.
                       </p>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => handleGoToTab('task')}
-                      className="inline-flex items-center gap-1.5 text-xs text-blue-400 hover:text-blue-300 font-medium pt-2 cursor-pointer"
-                    >
-                      <span>Открыть «Исходные и шифр»</span>
-                      <ArrowRight className="w-3.5 h-3.5" />
-                    </button>
                   </div>
 
                   {/* Шаг 2 */}
@@ -287,7 +297,7 @@ export const InstructionModal: React.FC<InstructionModalProps> = ({
                       onClick={() => setActiveSection('climate')}
                       className="inline-flex items-center gap-1.5 text-xs text-emerald-400 hover:text-emerald-300 font-medium pt-2 cursor-pointer"
                     >
-                      <span>Как проверить климат</span>
+                      <span>Перейти к разделу «Климат и микроклимат»</span>
                       <ArrowRight className="w-3.5 h-3.5" />
                     </button>
                   </div>
@@ -305,10 +315,10 @@ export const InstructionModal: React.FC<InstructionModalProps> = ({
                     </div>
                     <button
                       type="button"
-                      onClick={() => handleGoToTab('report')}
+                      onClick={() => setActiveSection('export')}
                       className="inline-flex items-center gap-1.5 text-xs text-indigo-400 hover:text-indigo-300 font-medium pt-2 cursor-pointer"
                     >
-                      <span>Перейти к разделу отчета</span>
+                      <span>Перейти к разделу «Экспорт и отчеты»</span>
                       <ArrowRight className="w-3.5 h-3.5" />
                     </button>
                   </div>
@@ -365,6 +375,8 @@ export const InstructionModal: React.FC<InstructionModalProps> = ({
                     При изменении любого параметра (шифра, города, толщины слоя, характеристик материалов, типа утеплителя, геометрии подвала или окон) программа мгновенно пересчитывает все связанные теплотехнические уравнения, сопротивления R, тепловой баланс, координаты для AutoCAD и структуру таблиц для выгрузки в Excel и Word без перезагрузки страницы.
                   </p>
                 </div>
+
+                <NextButton />
               </div>
             )}
 
@@ -464,11 +476,11 @@ export const InstructionModal: React.FC<InstructionModalProps> = ({
                 <div className="bg-blue-950/40 border border-blue-800/60 rounded-xl p-4 space-y-3">
                   <div className="flex items-center gap-2 text-blue-300 font-bold text-sm">
                     <Sliders className="w-4 h-4 text-blue-400" />
-                    <span>3. Как проверить и изменить параметры климата и микроклимата:</span>
+                    <span>3. Как проверить и изменить параметры климата и микроклимата в приложении:</span>
                   </div>
                   <ol className="list-decimal list-inside space-y-2 text-xs text-slate-300 leading-normal">
                     <li>
-                      <b className="text-white">Проверка на вкладке «1. Исходные и шифр»:</b> откройте вкладку 1 и взгляните на карточки «Климатические характеристики» и «Параметры микроклимата». Убедитесь, что выбран правильный город и назначение здания.
+                      <b className="text-white">Проверка на вкладке «1. Исходные и шифр»:</b> откройте вкладку 1 в главном окне программы и взгляните на карточки «Климатические характеристики» и «Параметры микроклимата». Убедитесь, что выбран правильный город и назначение здания.
                     </li>
                     <li>
                       <b className="text-white">Смена города:</b> в карточке города воспользуйтесь поисковой строкой или выберите населенный пункт из списка — климатические данные (t_н, t_от, z_от, ветер) обновятся автоматически.
@@ -492,30 +504,19 @@ export const InstructionModal: React.FC<InstructionModalProps> = ({
                     </li>
                   </ol>
 
-                  <div className="flex flex-wrap items-center gap-3 pt-2">
-                    {onOpenOverrides && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          onClose();
-                          onOpenOverrides();
-                        }}
-                        className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold bg-indigo-600 hover:bg-indigo-500 text-white shadow transition cursor-pointer"
-                      >
-                        <Sliders className="w-3.5 h-3.5" />
-                        <span>Открыть окно «Параметры»</span>
-                      </button>
-                    )}
+                  <div className="pt-2">
                     <button
                       type="button"
-                      onClick={() => handleGoToTab('task')}
-                      className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition cursor-pointer"
+                      onClick={() => setActiveSection('overrides')}
+                      className="inline-flex items-center gap-1.5 text-xs text-indigo-400 hover:text-indigo-300 font-medium cursor-pointer"
                     >
-                      <MapPin className="w-3.5 h-3.5 text-sky-400" />
-                      <span>Перейти к разделу «Исходные и шифр»</span>
+                      <span>Подробнее о тонкой настройке в разделе «Параметры»</span>
+                      <ArrowRight className="w-3.5 h-3.5" />
                     </button>
                   </div>
                 </div>
+
+                <NextButton />
               </div>
             )}
 
@@ -535,18 +536,9 @@ export const InstructionModal: React.FC<InstructionModalProps> = ({
                 <div className="space-y-4">
                   {/* Раздел 2: Стена */}
                   <div className="bg-slate-950/60 border border-slate-800 rounded-xl p-4 space-y-2">
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2">
-                        <span className="w-6 h-6 rounded bg-emerald-900/60 text-emerald-300 text-xs font-mono font-bold flex items-center justify-center">2</span>
-                        <h4 className="font-bold text-white text-sm">Теплотехнический расчет наружной стены</h4>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => handleGoToTab('wall')}
-                        className="text-xs text-emerald-400 hover:underline cursor-pointer"
-                      >
-                        Перейти к стене
-                      </button>
+                    <div className="flex items-center gap-2">
+                      <span className="w-6 h-6 rounded bg-emerald-900/60 text-emerald-300 text-xs font-mono font-bold flex items-center justify-center">2</span>
+                      <h4 className="font-bold text-white text-sm">Теплотехнический расчет наружной стены</h4>
                     </div>
                     <p className="text-xs text-slate-300">
                       Выполняется расчет требуемого сопротивления теплопередаче <b>R_тр</b> (по таблице 7.1 СН 2.04.02-2020 в зависимости от D_d) и санитарно-гигиенического минимума <b>R_мин</b> по перепаду температур Δt_н. Вычисляется требуемая толщина утеплителя δ_ут с округлением в большую сторону до кратного 10 мм. Определяется фактическое сопротивление <b>R0ф</b> с учетом коэффициента теплотехнической однородности <b>r</b>.
@@ -555,18 +547,9 @@ export const InstructionModal: React.FC<InstructionModalProps> = ({
 
                   {/* Влажностный режим Фокина */}
                   <div className="bg-slate-950/60 border border-slate-800 rounded-xl p-4 space-y-2">
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2">
-                        <Droplets className="w-4 h-4 text-cyan-400" />
-                        <h4 className="font-bold text-white text-sm">Влажностный режим ограждающих конструкций (метод В. Ф. Фокина)</h4>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => handleGoToTab('moisture')}
-                        className="text-xs text-cyan-400 hover:underline cursor-pointer"
-                      >
-                        Перейти к графику
-                      </button>
+                    <div className="flex items-center gap-2">
+                      <Droplets className="w-4 h-4 text-cyan-400" />
+                      <h4 className="font-bold text-white text-sm">Влажностный режим ограждающих конструкций (метод В. Ф. Фокина)</h4>
                     </div>
                     <p className="text-xs text-slate-300">
                       Послойный расчет температур в сечении, определение максимальной упругости водяного пара <b>E(t)</b> по Таблице Е.1 (с точной линейной интерполяцией на шаге 0,1 °C) и парциального давления <b>e(x)</b> по сопротивлениям паропроницанию R_п. Строится график Фокина. Если линия e(x) не пересекает кривую E(x), конденсация водяного пара в толще ограждения исключена. Поддерживается расчет для Стены, Покрытия и Перекрытия над техподпольем (ПТП).
@@ -575,18 +558,9 @@ export const InstructionModal: React.FC<InstructionModalProps> = ({
 
                   {/* Раздел 3: Покрытие */}
                   <div className="bg-slate-950/60 border border-slate-800 rounded-xl p-4 space-y-2">
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2">
-                        <span className="w-6 h-6 rounded bg-amber-900/60 text-amber-300 text-xs font-mono font-bold flex items-center justify-center">3</span>
-                        <h4 className="font-bold text-white text-sm">Теплотехнический расчет покрытия</h4>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => handleGoToTab('roof')}
-                        className="text-xs text-amber-400 hover:underline cursor-pointer"
-                      >
-                        Перейти к покрытию
-                      </button>
+                    <div className="flex items-center gap-2">
+                      <span className="w-6 h-6 rounded bg-amber-900/60 text-amber-300 text-xs font-mono font-bold flex items-center justify-center">3</span>
+                      <h4 className="font-bold text-white text-sm">Теплотехнический расчет покрытия</h4>
                     </div>
                     <p className="text-xs text-slate-300">
                       Расчет железобетонного перекрытия (многопустотная плита с эквивалентной толщиной или сплошное ребро), уклонообразующего слоя из керамзитового гравия, пароизоляции, эффективного утеплителя и кровельного гидроизоляционного ковра. Нормативное сопротивление теплопередаче покрытия составляет R_тр ≥ 6,0 м²·°С/Вт.
@@ -595,18 +569,9 @@ export const InstructionModal: React.FC<InstructionModalProps> = ({
 
                   {/* Раздел 4: Подполье и ПТП */}
                   <div className="bg-slate-950/60 border border-slate-800 rounded-xl p-4 space-y-2">
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2">
-                        <span className="w-6 h-6 rounded bg-indigo-900/60 text-indigo-300 text-xs font-mono font-bold flex items-center justify-center">4</span>
-                        <h4 className="font-bold text-white text-sm">Перекрытие над техподпольем (ПТП) и тепловой баланс подвала</h4>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => handleGoToTab('basement')}
-                        className="text-xs text-indigo-400 hover:underline cursor-pointer"
-                      >
-                        Перейти к подполью
-                      </button>
+                    <div className="flex items-center gap-2">
+                      <span className="w-6 h-6 rounded bg-indigo-900/60 text-indigo-300 text-xs font-mono font-bold flex items-center justify-center">4</span>
+                      <h4 className="font-bold text-white text-sm">Перекрытие над техподпольем (ПТП) и тепловой баланс подвала</h4>
                     </div>
                     <p className="text-xs text-slate-300">
                       Решение полного уравнения стационарного теплового баланса неотапливаемого техподполья (СП 2.04.01-2020 Приложение К.1): приток тепла от трубопроводов отопления и ГВС, теплопотери через пол 1-й и 2-й зон, цокольные стены и естественную вентиляцию. Программа рассчитывает <b>два баланса</b>: первый с нормативным минимумом R_мин.пер (для определения базовой температуры t_п1), второй — с фактическим утеплением перекрытия R0ф (для реальной эксплуатационной температуры t_п2). Доступно ручное изменение R_мин, геометрии (L × B) и воздухообмена.
@@ -615,28 +580,21 @@ export const InstructionModal: React.FC<InstructionModalProps> = ({
 
                   {/* Раздел 5: Окна */}
                   <div className="bg-slate-950/60 border border-slate-800 rounded-xl p-4 space-y-2">
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2">
-                        <span className="w-6 h-6 rounded bg-sky-900/60 text-sky-300 text-xs font-mono font-bold flex items-center justify-center">5</span>
-                        <h4 className="font-bold text-white text-sm">Расчет оконных заполнений и воздухопроницаемости (Шибеко)</h4>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => handleGoToTab('windows')}
-                        className="text-xs text-sky-400 hover:underline cursor-pointer"
-                      >
-                        Перейти к окнам
-                      </button>
+                    <div className="flex items-center gap-2">
+                      <span className="w-6 h-6 rounded bg-sky-900/60 text-sky-300 text-xs font-mono font-bold flex items-center justify-center">5</span>
+                      <h4 className="font-bold text-white text-sm">Расчет оконных заполнений и воздухопроницаемости (Шибеко)</h4>
                     </div>
                     <p className="text-xs text-slate-300">
                       Поучастковый расчет приведенного сопротивления окна R_т.ок по зонам коробки, створок и стеклопакета (Таблица 6.2). Определение высоты здания H с учетом высоты цоколя h_цок и чердака. Расчет ветрового давления по СН 2.01.05-2019 с автоподбором типа местности (A, B, C) по городу и аэродинамическим коэффициентом c_н − c_п. Поэтажный расчет разности давлений Δp_i, воздухопроницаемости G_i (Таблица 6.3) и требуемого сопротивления воздухопроницанию R_в^тр (Таблица 6.4).
                     </p>
                   </div>
                 </div>
+
+                <NextButton />
               </div>
             )}
 
-            {/* РАЗДЕЛ 4: Локальное сохранение работы и база проектов (НОВЫЙ ПОДРОБНЫЙ ПУНКТ) */}
+            {/* РАЗДЕЛ 4: Локальное сохранение работы и база проектов */}
             {activeSection === 'projects' && (
               <div className="space-y-6" data-testid="instruction-content-projects">
                 <div>
@@ -692,7 +650,7 @@ export const InstructionModal: React.FC<InstructionModalProps> = ({
 
                 {/* Пошаговая инструкция сохранения и загрузки */}
                 <div className="space-y-3">
-                  <h4 className="font-bold text-white text-sm">Инструкция по работе с проектами:</h4>
+                  <h4 className="font-bold text-white text-sm">Инструкция по работе с проектами в программе:</h4>
 
                   {/* Способ 1: Быстрое сохранение */}
                   <div className="bg-slate-950/60 border border-slate-800 rounded-xl p-3.5 space-y-1.5 text-xs">
@@ -701,7 +659,7 @@ export const InstructionModal: React.FC<InstructionModalProps> = ({
                       <span>1. Быстрое сохранение в 1 клик</span>
                     </div>
                     <p className="text-slate-300">
-                      В верхнем правом углу нажмите кнопку <b className="text-white">«Меню»</b> и выберите пункт <b className="text-blue-300">«Сохранить текущий вариант»</b>. Приложение мгновенно запишет снимок расчета в базу данных и подтвердит сохранение анимацией конфетти и всплывающим уведомлением.
+                      В верхнем правом углу главного окна нажмите кнопку <b className="text-white">«Меню»</b> и выберите пункт <b className="text-blue-300">«Сохранить текущий вариант»</b>. Приложение мгновенно запишет снимок расчета в базу данных и подтвердит сохранение анимацией конфетти и всплывающим уведомлением.
                     </p>
                   </div>
 
@@ -733,37 +691,7 @@ export const InstructionModal: React.FC<InstructionModalProps> = ({
                   </div>
                 </div>
 
-                {/* Кнопки быстрых действий */}
-                <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-800">
-                  <div className="text-xs text-slate-400">
-                    Попробуйте сохранить текущий вариант прямо сейчас:
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    {onSaveCurrentProject && (
-                      <button
-                        type="button"
-                        onClick={onSaveCurrentProject}
-                        className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold bg-blue-600 hover:bg-blue-500 text-white shadow transition cursor-pointer"
-                      >
-                        <Save className="w-3.5 h-3.5" />
-                        <span>Сохранить текущий вариант</span>
-                      </button>
-                    )}
-                    {onOpenProjects && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          onClose();
-                          onOpenProjects();
-                        }}
-                        className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-amber-300 border border-slate-700 transition cursor-pointer"
-                      >
-                        <FolderOpen className="w-3.5 h-3.5" />
-                        <span>Открыть базу проектов</span>
-                      </button>
-                    )}
-                  </div>
-                </div>
+                <NextButton />
               </div>
             )}
 
@@ -784,7 +712,7 @@ export const InstructionModal: React.FC<InstructionModalProps> = ({
                   <h4 className="font-bold text-white text-sm">Пошаговый алгоритм переноса в AutoCAD:</h4>
                   <ol className="list-decimal list-inside space-y-2 text-xs text-slate-300">
                     <li>
-                      Откройте вкладку <b className="text-white">«AutoCAD (графики)»</b>.
+                      Откройте вкладку <b className="text-white">«AutoCAD (графики)»</b> в приложении.
                     </li>
                     <li>
                       Выберите целевую конструкцию:{' '}
@@ -826,16 +754,7 @@ export const InstructionModal: React.FC<InstructionModalProps> = ({
                   </div>
                 </div>
 
-                <div className="flex justify-end">
-                  <button
-                    type="button"
-                    onClick={() => handleGoToTab('autocad')}
-                    className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold bg-cyan-600 hover:bg-cyan-500 text-white shadow transition cursor-pointer"
-                  >
-                    <span>Перейти в калькулятор AutoCAD</span>
-                    <ArrowRight className="w-4 h-4" />
-                  </button>
-                </div>
+                <NextButton />
               </div>
             )}
 
@@ -905,6 +824,8 @@ export const InstructionModal: React.FC<InstructionModalProps> = ({
                     </p>
                   </div>
                 </div>
+
+                <NextButton />
               </div>
             )}
 
@@ -939,21 +860,7 @@ export const InstructionModal: React.FC<InstructionModalProps> = ({
                   <b>Подсказка:</b> Если в расчет внесены изменения вручную, кнопка «Параметры» подсвечивается янтарным индикатором, а в отчетах указываются фактически примененные значения. Нажатием одной кнопки «Сбросить параметры» можно в любой момент вернуть расчет к эталонным нормативным значениям по шифру.
                 </div>
 
-                {onOpenOverrides && (
-                  <div className="flex justify-end">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onClose();
-                        onOpenOverrides();
-                      }}
-                      className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold bg-indigo-600 hover:bg-indigo-500 text-white shadow transition cursor-pointer"
-                    >
-                      <Sliders className="w-4 h-4" />
-                      <span>Открыть окно «Параметры»</span>
-                    </button>
-                  </div>
-                )}
+                <NextButton />
               </div>
             )}
 
@@ -1045,35 +952,39 @@ export const InstructionModal: React.FC<InstructionModalProps> = ({
                     </p>
                   </div>
                 </div>
+
+                <div className="pt-6 pb-2 border-t border-slate-800/80 text-center text-xs text-slate-400">
+                  Вы дошли до конца руководства. Нажмите кнопку ниже для закрытия (напоминание: эта инструкция всегда доступна в боковом <b className="text-slate-300">Меню</b>).
+                </div>
               </div>
             )}
           </main>
         </div>
 
-        {/* Нижний колонтитул модального окна */}
+        {/* Нижний колонтитул модального окна с напоминанием */}
         <div className="flex flex-col sm:flex-row items-center justify-between gap-3 px-5 py-3 border-t border-slate-800 bg-slate-950/80 text-xs">
-          <label className="flex items-center gap-2 cursor-pointer select-none text-slate-300 hover:text-white">
-            <input
-              type="checkbox"
-              checked={dontShowAgain}
-              onChange={(e) => handleToggleDontShow(e.target.checked)}
-              data-testid="instruction-dont-show-checkbox"
-              className="w-4 h-4 rounded border-slate-700 bg-slate-900 text-blue-600 focus:ring-blue-500"
-            />
-            <span>Не открывать автоматически при следующем запуске</span>
-          </label>
+          <div className="flex items-center gap-2 text-blue-300 font-medium">
+            <BookOpen className="w-4 h-4 text-blue-400 shrink-0" />
+            <span>Напоминание: эта инструкция всегда доступна в боковом «Меню».</span>
+          </div>
 
           <div className="flex items-center gap-3">
-            <span className="text-[11px] text-slate-400 hidden sm:inline">
-              Кнопка инструкции всегда доступна в боковом «Меню»
-            </span>
+            <label className="hidden lg:flex items-center gap-1.5 cursor-pointer text-slate-400 text-[11px]">
+              <input
+                type="checkbox"
+                checked={dontShowAgain}
+                onChange={(e) => handleToggleDontShow(e.target.checked)}
+                className="w-3.5 h-3.5 rounded border-slate-700 bg-slate-900 text-blue-600"
+              />
+              <span>Не открывать при запуске</span>
+            </label>
             <button
               type="button"
               onClick={onClose}
               data-testid="instruction-modal-understood-btn"
               className="px-4 py-2 rounded-xl text-xs font-semibold bg-blue-600 hover:bg-blue-500 text-white shadow-md shadow-blue-600/30 transition cursor-pointer"
             >
-              Понятно, перейти к расчетам
+              Понятно, закрыть
             </button>
           </div>
         </div>

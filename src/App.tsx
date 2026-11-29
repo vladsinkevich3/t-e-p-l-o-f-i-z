@@ -336,10 +336,6 @@ export default function App() {
       <InstructionModal
         isOpen={isInstructionModalOpen}
         onClose={() => setIsInstructionModalOpen(false)}
-        onNavigateTab={setActiveTab}
-        onOpenOverrides={() => setIsOverridesEditorOpen(true)}
-        onOpenProjects={() => setIsProjectsModalOpen(true)}
-        onSaveCurrentProject={handleQuickSave}
       />
     </div>
   );
