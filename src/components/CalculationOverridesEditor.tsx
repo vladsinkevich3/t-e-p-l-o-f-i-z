@@ -665,11 +665,11 @@ export const CalculationOverridesEditor: React.FC<CalculationOverridesEditorProp
                     <div className="flex items-center gap-2">
                       <NumericInput
                         allowEmpty
-                        min={10}
+                        min={0}
                         max={300}
                         value={currentOverrides.basementInsulationThickness !== undefined ? Math.round(currentOverrides.basementInsulationThickness * 1000) : baseAdoptedMm}
                         onChange={(v) => {
-                          updateOverrideField('basementInsulationThickness', v === undefined ? undefined : +(v / 1000).toFixed(3));
+                          updateOverrideField('basementInsulationThickness', v === undefined ? undefined : +(Math.max(0, v) / 1000).toFixed(3));
                         }}
                         className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white font-mono text-xs focus:ring-1 focus:ring-blue-500 outline-none"
                       />
@@ -720,25 +720,26 @@ export const CalculationOverridesEditor: React.FC<CalculationOverridesEditorProp
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-1 text-[10px] pt-1">
-                    <button
-                      onClick={() => updateOverrideField('basementInsulationThickness', 0.05)}
-                      className="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition cursor-pointer"
-                    >
-                      50 мм
-                    </button>
-                    <button
-                      onClick={() => updateOverrideField('basementInsulationThickness', 0.08)}
-                      className="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition cursor-pointer"
-                    >
-                      80 мм
-                    </button>
-                    <button
-                      onClick={() => updateOverrideField('basementInsulationThickness', 0.10)}
-                      className="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition cursor-pointer"
-                    >
-                      100 мм
-                    </button>
+                  <div className="flex flex-wrap items-center gap-1 text-[10px] pt-1">
+                    {[0, 20, 30, 50, 80, 100].map((mm) => (
+                      <button
+                        key={mm}
+                        type="button"
+                        onClick={() => updateOverrideField('basementInsulationThickness', +(mm / 1000).toFixed(2))}
+                        className="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition cursor-pointer"
+                      >
+                        {mm} мм
+                      </button>
+                    ))}
+                    {currentOverrides.basementInsulationThickness !== undefined && (
+                      <button
+                        type="button"
+                        onClick={() => updateOverrideField('basementInsulationThickness', undefined)}
+                        className="px-2 py-1 rounded bg-rose-950/40 text-rose-300 hover:bg-rose-900/50 border border-rose-800/40 transition cursor-pointer"
+                      >
+                        Авто
+                      </button>
+                    )}
                   </div>
                 </div>
               </div>

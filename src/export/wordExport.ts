@@ -987,7 +987,7 @@ export async function buildCourseworkWordDocument(
   children.push(
     pHeading(`4. ТЕПЛОВОЙ БАЛАНС И ВЛАЖНОСТНЫЙ РЕЖИМ ТЕХНИЧЕСКОГО ПОДПОЛЬЯ (${basement.construction.id})`, 1),
     pText(
-      `Перекрытие над техническим подпольем ${basement.construction.id} (${basement.construction.name}, условия эксплуатации «${internalConditions.basementExploitationConditions}» по Примечанию к табл. 5.2 СП 2.04.01-2020) рассчитывается по методике СП 2.04.01-2020 (Приложение К.1): приведенный прямоугольник плана ${fmtNum(tb.longSide, 1)} × ${fmtNum(tb.shortSide, 2)} м (F_пер = ${fmtNum(tb.floorArea, 1)} м²), 4 зоны пола по грунту (начало 1-й зоны по стене: ${tb.zone1WallHeightLabel}, h_1.ст = ${fmtNum(tb.zone1WallHeight, 2)} м → w_1 = ${fmtNum(tb.zones[0]?.floorStripWidth ?? 0, 2)} м), наружные стены цоколя (h_цок.ср = ${fmtNum(tb.h_plinth_avg, 2)} м, F_цок = ${fmtNum(tb.area_plinth, 2)} м², R_цок = ${fmtNum(tb.R_plinth, 2)} м²·°C/Вт) и цилиндрические инженерные сети подвала (СО, ГВС, ТС).`
+      `Перекрытие над техническим подпольем ${basement.construction.id} (${basement.construction.name}, условия эксплуатации «${internalConditions.basementExploitationConditions}» по Примечанию к табл. 5.2 СП 2.04.01-2020) рассчитывается с коэффициентами теплоотдачи α_в.п = ${fmtTrim(basement.alpha_v, 1)} Вт/(м²·°C) и α_п = ${fmtTrim(basement.alpha_n, 1)} Вт/(м²·°C) (${basement.alpha_n_label}, а не 23, т.к. снизу — воздух техподполья). Тепловой баланс выполнен по СП 2.04.01-2020 (Приложение К.1): приведенный прямоугольник плана ${fmtNum(tb.longSide, 1)} × ${fmtNum(tb.shortSide, 2)} м (F_пер = ${fmtNum(tb.floorArea, 1)} м²), 4 зоны пола по грунту (начало 1-й зоны по стене: ${tb.zone1WallHeightLabel}, h_1.ст = ${fmtNum(tb.zone1WallHeight, 2)} м → w_1 = ${fmtNum(tb.zones[0]?.floorStripWidth ?? 0, 2)} м), наружные стены цоколя (h_цок.ср = ${fmtNum(tb.h_plinth_avg, 2)} м, F_цок = ${fmtNum(tb.area_plinth, 2)} м², R_цок = ${fmtNum(tb.R_plinth, 2)} м²·°C/Вт, α_в.цок = ${fmtTrim(basement.alpha_v_plinth, 1)}, α_н = 23) и цилиндрические инженерные сети подвала (СО, ГВС, ТС).`
     ),
     ...(await makeDrawingBlocks(
       generateBasementSlabDrawingSvg(calc),
@@ -1165,8 +1165,17 @@ export async function buildCourseworkWordDocument(
       '(4.3)'
     ),
     ...pFormula(
-      `${deltaInsSymbolic} = ${deltaInsSubstituted} → принято δ_ут = ${fmtNum(basement.delta_insulation_adopted, 3)} м (${Math.round(basement.delta_insulation_adopted * 1000)} мм)`,
+      `${deltaInsSymbolic} = ${deltaInsSubstituted} → принято δ_ут = ${fmtNum(basement.delta_insulation_adopted, 3)} м (${Math.round(basement.delta_insulation_adopted * 1000)} мм)${basement.isDeltaInsManual ? ' (задано пользователем)' : ''}`,
       '(4.4)'
+    ),
+    ...pFormula(
+      `${basement.R_req_actual_tp_symbolic} = ${basement.R_req_actual_tp_substituted};   ${basement.delta_ins_warm_symbolic.replace(/R_без ут/g, 'R_без.ут')} = ${basement.delta_ins_warm_substituted}`,
+      '(4.4а)',
+      basement.isBasementWarm
+        ? basement.delta_insulation_warm_calc <= 0
+          ? `Так как в подвале тепло (t_п = ${fmtNum(basement.crawlSpaceTemp_t_p, 2)} °C > t_п.мин = ${fmtNum(basement.t_p_min, 1)} °C) и R_без.ут ≥ R_тр.факт, утеплитель можно взять тоньше (вплоть до 0 мм).`
+          : `Так как в подвале тепло (t_п = ${fmtNum(basement.crawlSpaceTemp_t_p, 2)} °C > t_п.мин = ${fmtNum(basement.t_p_min, 1)} °C), толщину утеплителя можно уменьшить до δ_ут ≈ ${Math.round(basement.delta_insulation_warm_recommended * 1000)} мм.`
+        : `При снижении толщины утеплителя увеличивается теплопоступление в техподполье, что повышает расчетную температуру t_п.`
     ),
     ...pFormula(
       `${basement.R_ptp_symbolic} = ${basement.R_ptp_substituted} (≥ R_min.пер = ${fmtNum(basement.R_required, 2)} м²·°C/Вт);   R_п.ПТП = 1/37 + ΣR_пi + 1/77 = ${fmtNum(basement.total_R_p, 2)} м²·ч·Па/мг`,
@@ -1203,8 +1212,11 @@ export async function buildCourseworkWordDocument(
       '(4.9а)'
     ),
     ...pFormula(
-      `${tb.tau_v_plinth_above_symbolic} = ${tb.tau_v_plinth_above_substituted};   ${tb.tau_v_plinth_below_symbolic} = ${tb.tau_v_plinth_below_substituted} (> t_р.п = ${fmtNum(basement.dew_point_basement, 2)} °C, φ_п = ${basement.crawlSpaceRH}%)`,
-      '(4.9б)'
+      `${tb.tau_v_plinth_above_symbolic} = ${tb.tau_v_plinth_above_substituted};   ${tb.tau_v_plinth_below_symbolic} = ${tb.tau_v_plinth_below_substituted}`,
+      '(4.9б)',
+      !basement.isCondensationOnWall
+        ? `Проверка конденсации на цоколе: τ_в^НС и τ_в^НСП > t_р.п = ${fmtNum(basement.dew_point_basement, 2)} °C; e_п = ${fmtNum(basement.e_p, 2)} Па < E(τ_в^НС) = ${fmtNum(basement.E_tau_plinth_above, 1)} Па и E(τ_в^НСП) = ${fmtNum(basement.E_tau_plinth_below, 1)} Па (φ_п = ${basement.crawlSpaceRH}%) — конденсация исключена.`
+        : `ВНИМАНИЕ: риск конденсации на цоколе при φ_п = ${basement.crawlSpaceRH}%! t_р.п = ${fmtNum(basement.dew_point_basement, 2)} °C, e_п = ${fmtNum(basement.e_p, 2)} Па vs E(τ_в^НС) = ${fmtNum(basement.E_tau_plinth_above, 1)} Па, E(τ_в^НСП) = ${fmtNum(basement.E_tau_plinth_below, 1)} Па.`
     ),
     pHeading('4.3. Проверка влажностного режима перекрытия над техподпольем (ПТП)', 2),
     ...pFormula(

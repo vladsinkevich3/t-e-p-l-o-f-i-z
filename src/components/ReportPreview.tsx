@@ -1001,7 +1001,7 @@ export const ReportPreview: React.FC<ReportPreviewProps> = ({
               </h2>
 
               <p className="indent-6 text-justify text-xs">
-                Конструкция перекрытия над техническим подпольем: <b>{basement.construction.name}</b>. Согласно Примечанию к таблице 5.2 СП 2.04.01-2020 для перекрытия над техническим подпольем приняты <b>условия эксплуатации «{internalConditions.basementExploitationConditions}»</b> (λ<sub>ут</sub> = {fmtTrim(basement.insulationLambda, 4)} Вт/(м·°С), α<sub>в.п</sub> = {fmtTrim(basement.alpha_v, 1)} Вт/(м²·°С), α<sub>н.п</sub> = {fmtTrim(basement.alpha_n, 1)} Вт/(м²·°С)). Тепловой баланс технического подполья выполнен по <b>СП 2.04.01-2020 (Приложение К.1 — приведенный прямоугольник плана L × B, 4 зоны пола по грунту, наружные стены цоколя и цилиндрические инженерные сети СО, ГВС, ТС)</b>.
+                Конструкция перекрытия над техническим подпольем: <b>{basement.construction.name}</b>. Согласно Примечанию к таблице 5.2 СП 2.04.01-2020 для перекрытия над техническим подпольем приняты <b>условия эксплуатации «{internalConditions.basementExploitationConditions}»</b> (λ<sub>ут</sub> = {fmtTrim(basement.insulationLambda, 4)} Вт/(м·°С), α<sub>в.п</sub> = {fmtTrim(basement.alpha_v, 1)} Вт/(м²·°С), со стороны подполья принят <b>α<sub>п</sub> = {fmtTrim(basement.alpha_n, 1)} Вт/(м²·°С)</b> — {basement.alpha_n_label}, так как нижняя грань ПТП граничит не с улицей α<sub>н</sub> = 23, а с воздухом техподполья). Тепловой баланс технического подполья выполнен по <b>СП 2.04.01-2020 (Приложение К.1 — приведенный прямоугольник плана L × B, 4 зоны пола по грунту, наружные стены цоколя с α<sub>в.цок</sub> = {fmtTrim(basement.alpha_v_plinth, 1)} / α<sub>н</sub> = 23 и цилиндрические инженерные сети СО, ГВС, ТС)</b>.
               </p>
 
               <ReportFigure
@@ -1172,6 +1172,15 @@ export const ReportPreview: React.FC<ReportPreviewProps> = ({
                 </FormulaRow>
                 <FormulaRow num="4.4">
                   {basement.delta_ins_symbolic} = {basement.delta_ins_substituted} → принято <b>δ<sub>ут</sub> = {fmtNum(basement.delta_insulation_adopted, 3)} м ({Math.round(basement.delta_insulation_adopted * 1000)} мм)</b>
+                  {basement.isDeltaInsManual && ' (задано пользователем)'}
+                </FormulaRow>
+                <FormulaRow num="4.4а">
+                  Уточнение при фактической t<sub>п</sub> = {fmtNum(basement.crawlSpaceTemp_t_p, 2)} °C: {basement.R_req_actual_tp_symbolic} = {basement.R_req_actual_tp_substituted};   {basement.delta_ins_warm_symbolic} = {basement.delta_ins_warm_substituted}
+                  {basement.isBasementWarm
+                    ? basement.delta_insulation_warm_calc <= 0
+                      ? ' — подвал теплый, R_без ут ≥ R_тр.факт (утеплитель можно уменьшить до минимума или до 0 мм).'
+                      : ` — так как подвал теплый (t_п > t_п.мин), утеплитель можно взять тоньше (δ_ут ≈ ${Math.round(basement.delta_insulation_warm_recommended * 1000)} мм).`
+                    : ' — подполье не выше t_п.мин; уменьшение δ_ут повысит теплоприток через ПТП и поднимет t_п.'}
                 </FormulaRow>
                 <FormulaRow num="4.5">
                   {basement.R_ptp_symbolic} = {basement.R_ptp_substituted} (≥ R<sub>min.пер</sub> = {fmtNum(basement.R_required, 2)} м²·°С/Вт);   R<sub>п.ПТП</sub> = 1/37 + Σ(δ<sub>i</sub>/μ<sub>i</sub>) + 1/77 = 0,027 + {basementRpExpr} + 0,013 = <b>{fmtNum(basement.total_R_p, 2)} м²·ч·Па/мг</b>
@@ -1209,7 +1218,16 @@ export const ReportPreview: React.FC<ReportPreviewProps> = ({
                 {basement.delta_t_floor_symbolic} = {basement.delta_t_floor_substituted} ≤ Δt<sub>в.п</sub><sup>норм</sup> = {fmtNum(basement.delta_t_floor_norm, 1)} °C;   τ<sub>в.пол</sub> = t<sub>в</sub> − Δt<sub>в.п</sub> = {fmtTrim(internalConditions.t_v, 1)} − {fmtNum(basement.delta_t_floor, 2)} = <b>{fmtNum(basement.tau_v_floor, 2)} °C</b>
               </FormulaRow>
               <FormulaRow num="4.9б">
-                {tb.tau_v_plinth_above_symbolic} = {tb.tau_v_plinth_above_substituted};   {tb.tau_v_plinth_below_symbolic} = {tb.tau_v_plinth_below_substituted} (&gt; t<sub>р.п</sub> = {fmtNum(basement.dew_point_basement, 2)} °C — конденсация на надземной и подземной частях цоколя исключена)
+                {tb.tau_v_plinth_above_symbolic} = {tb.tau_v_plinth_above_substituted};   {tb.tau_v_plinth_below_symbolic} = {tb.tau_v_plinth_below_substituted}{' '}
+                {!basement.isCondensationOnWall ? (
+                  <>
+                    (&gt; t<sub>р.п</sub> = {fmtNum(basement.dew_point_basement, 2)} °C; e<sub>п</sub> = {fmtNum(basement.e_p, 2)} Па &lt; E(τ<sub>в</sub><sup>НС</sup>) = <b>{fmtNum(basement.E_tau_plinth_above, 1)} Па</b>, E(τ<sub>в</sub><sup>НСП</sup>) = <b>{fmtNum(basement.E_tau_plinth_below, 1)} Па</b> — конденсация на надземной и подземной частях цоколя исключена)
+                  </>
+                ) : (
+                  <>
+                    (<b>ВНИМАНИЕ: риск конденсации!</b> t<sub>р.п</sub> = {fmtNum(basement.dew_point_basement, 2)} °C; e<sub>п</sub> = {fmtNum(basement.e_p, 2)} Па vs E(τ<sub>в</sub><sup>НС</sup>) = {fmtNum(basement.E_tau_plinth_above, 1)} Па, E(τ<sub>в</sub><sup>НСП</sup>) = {fmtNum(basement.E_tau_plinth_below, 1)} Па)
+                  </>
+                )}
               </FormulaRow>
 
               <h3 className="text-sm font-bold pt-1">4.3 Проверка влажностного режима перекрытия над техподпольем (ПТП)</h3>

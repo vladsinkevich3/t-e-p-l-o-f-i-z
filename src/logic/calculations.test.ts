@@ -1911,8 +1911,8 @@ test('Расчет R_min.пер (формула с доски), α_н.п = 11, �
   assert.equal(b2.R_ptp, 2.27);
   assert.equal(b2.isRManual, false);
   assert.ok(b2.R_min_symbolic.includes('t_п.мин') && b2.R_min_substituted.includes('0,6'));
-  assert.ok(b2.R_without_ins_symbolic.includes('α_н.п') && b2.R_without_ins_substituted.includes('0,58'));
-  assert.ok(b2.R_ptp_symbolic.includes('α_н.п') && b2.R_ptp_substituted.includes('2,27'));
+  assert.ok((b2.R_without_ins_symbolic.includes('α_п') || b2.R_without_ins_symbolic.includes('α_н.п')) && b2.R_without_ins_substituted.includes('0,58'));
+  assert.ok((b2.R_ptp_symbolic.includes('α_п') || b2.R_ptp_symbolic.includes('α_н.п')) && b2.R_ptp_substituted.includes('2,27'));
   assert.ok(b2.thermalBalanceMin.R_ptp_used === 0.6 && b2.thermalBalance.R_ptp_used === 2.27);
   assert.ok(b2.thermalBalanceMin.t_p_calculated > b2.thermalBalance.t_p_calculated);
 
@@ -2104,5 +2104,152 @@ test('Инструкция пользователя (руководство пр
   assert.ok(modalCode.includes('11004224'), 'Инструкция должна содержать номер группы автора');
   assert.ok(modalCode.includes('@w_e_r_t_y_1'), 'Инструкция должна содержать Telegram автора');
 });
+
+test('ПТП: выбор α_п (11 гладкое / 17 ребристое), теплый подвал (тонкий утеплитель 0–20 мм), проверка конденсации e_п < E(τ_в) и синхронизация чертежей/Word/Excel', async () => {
+  // 1. Влияние α_п = 11 (гладкое ж/б) vs α_п = 17 (ребристое)
+  const baseSmooth = calculateCoursework({
+    ...parseTaskCipher('Административное – Г27 – 9 – С8 – П12 – ПТП2 – У10 – О18'),
+    overrides: {
+      t_indoor: 18,
+      t_coldest_5days_092: -22,
+      operatingConditionMode: 'A',
+      basementInsulationConductivity: 0.0295,
+      alpha_n_basement: 11,
+    },
+  });
+  const baseRibbed = calculateCoursework({
+    ...parseTaskCipher('Административное – Г27 – 9 – С8 – П12 – ПТП2 – У10 – О18'),
+    overrides: {
+      t_indoor: 18,
+      t_coldest_5days_092: -22,
+      operatingConditionMode: 'A',
+      basementInsulationConductivity: 0.0295,
+      alpha_n_basement: 17,
+    },
+  });
+  assert.ok(
+    baseRibbed.basement.R_without_insulation < baseSmooth.basement.R_without_insulation,
+    'При α_п = 17 сопротивление R_без.ут должно быть меньше, чем при α_п = 11'
+  );
+  assert.ok(
+    baseRibbed.basement.R_ptp < baseSmooth.basement.R_ptp,
+    'При α_п = 17 фактическое R_ПТП должно быть меньше, чем при α_п = 11'
+  );
+  assert.ok(baseSmooth.basement.alpha_n_label.includes('гладкое'));
+  assert.ok(baseRibbed.basement.alpha_n_label.includes('ребристое'));
+
+  // 2. Проверка чертежей ПТП (Рис. 4.1 и Рис. 4.2) — правильные α на схеме
+  const slabSvg17 = generateBasementSlabDrawingSvg(baseRibbed);
+  const planSvg17 = generateBasementPlanZonesSvg(baseRibbed);
+  assert.ok(slabSvg17.includes('αп = 17,0'), 'Рис. 4.1 должен отображать αп = 17,0');
+  assert.ok(slabSvg17.includes('αв.п = 8,7'), 'Рис. 4.1 должен отображать αв.п = 8,7');
+  assert.ok(planSvg17.includes('αн = 23'), 'Рис. 4.2 должен отображать αн = 23 снаружи цоколя');
+  assert.ok(planSvg17.includes('αп = 17'), 'Рис. 4.2 должен отображать αп = 17 в подполье');
+  assert.ok(planSvg17.includes('не 23'), 'Рис. 4.2 должен напоминать, что для ПТП не используется 23');
+
+  // 3. Теплый подвал: расчет R_тр.факт, δ_ут.факт и возможность уменьшения утеплителя до 20 мм и 0 мм
+  assert.equal(baseSmooth.basement.isBasementWarm, true, 'При t_п > t_п.мин = 5 °C подвал теплый');
+  assert.ok(
+    baseSmooth.basement.R_req_actual_tp < baseSmooth.basement.R_required,
+    'При теплом подвале R_тр.факт меньше нормативного R_min.пер'
+  );
+  assert.equal(baseSmooth.basement.canReduceInsulation, true, 'При теплом подвале приложение должно предлагать уменьшить утеплитель');
+
+  const base20mm = calculateCoursework({
+    ...parseTaskCipher('Административное – Г27 – 9 – С8 – П12 – ПТП2 – У10 – О18'),
+    overrides: {
+      t_indoor: 18,
+      t_coldest_5days_092: -22,
+      operatingConditionMode: 'A',
+      basementInsulationConductivity: 0.0295,
+      alpha_n_basement: 11,
+      basementInsulationThickness: 0.02,
+    },
+  });
+  assert.equal(base20mm.basement.isDeltaInsManual, true);
+  assert.equal(base20mm.basement.delta_insulation_adopted, 0.02);
+  assert.ok(
+    base20mm.basement.R_ptp < baseSmooth.basement.R_ptp,
+    'При δ_ут = 20 мм R_ПТП ниже, а подполье получает больше тепла'
+  );
+  assert.ok(
+    base20mm.basement.crawlSpaceTemp_t_p > baseSmooth.basement.crawlSpaceTemp_t_p,
+    'При более тонком утеплителе t_п в подполье становится выше'
+  );
+
+  const base0mm = calculateCoursework({
+    ...parseTaskCipher('Административное – Г27 – 9 – С8 – П12 – ПТП2 – У10 – О18'),
+    overrides: {
+      t_indoor: 18,
+      t_coldest_5days_092: -22,
+      operatingConditionMode: 'A',
+      basementInsulationConductivity: 0.0295,
+      basementInsulationThickness: 0,
+    },
+  });
+  assert.equal(base0mm.basement.delta_insulation_adopted, 0);
+  assert.equal(base0mm.basement.R_ptp, +base0mm.basement.R_without_insulation.toFixed(2));
+
+  // 4. Проверка контрольной точки конденсации на цоколе из ТЗ:
+  //    t_п = 12.18 °C, φ_п = 75 %, t_н = -22 °C, R_цок = 1.00, α_в.цок = 8.7 => τ_в^НС = 8.25 °C, e_п < E(τ_в^НС)
+  const calcPlinthCheck = calculateCoursework({
+    ...parseTaskCipher('Административное – Г27 – 9 – С8 – П12 – ПТП2 – У10 – О18'),
+    overrides: {
+      t_indoor: 18,
+      t_coldest_5days_092: -22,
+      alpha_v_plinth_basement: 8.7,
+      crawlSpacePipes: {
+        crawlSpaceTempOverride: 12.18,
+        crawlSpaceRHOverride: 75,
+      },
+      basementPlan: {
+        R_plinth: 1.0,
+      },
+    },
+  });
+  const bp = calcPlinthCheck.basement;
+  assert.equal(bp.tau_v_basement_wall, 8.25, 'При t_п=12.18, t_н=-22, R_цок=1.0, α=8.7 должно быть τ_в^НС = 8.25 °C');
+  assert.ok(bp.e_p > 1000 && bp.e_p < 1100, `Ожидалось e_п ≈ 1063 Па, получено ${bp.e_p}`);
+  assert.ok(bp.E_tau_plinth_above > bp.e_p, 'Для τ_в^НС = 8.25 °C должно выполняться E(τ_в^НС) > e_п');
+  assert.ok(bp.E_tau_plinth_below > bp.e_p, 'Для τ_в^НСП должно выполняться E(τ_в^НСП) > e_п');
+  assert.equal(bp.isCondensationOnWall, false);
+
+  // При высокой влажности φ_п = 90 % на том же цоколе должна фиксироваться конденсация
+  const calcPlinthWet = calculateCoursework({
+    ...parseTaskCipher('Административное – Г27 – 9 – С8 – П12 – ПТП2 – У10 – О18'),
+    overrides: {
+      t_indoor: 18,
+      t_coldest_5days_092: -22,
+      crawlSpacePipes: {
+        crawlSpaceTempOverride: 12.18,
+        crawlSpaceRHOverride: 90,
+      },
+      basementPlan: {
+        R_plinth: 1.0,
+      },
+    },
+  });
+  assert.ok(calcPlinthWet.basement.e_p > calcPlinthWet.basement.E_tau_plinth_above);
+  assert.equal(calcPlinthWet.basement.isCondensationOnWall, true, 'При e_п > E(τ_в^НС) должен ставиться флаг конденсации');
+
+  // 5. Проверка Excel (Подполье_ПТП!C15 = 0.02 при ручном выборе, F16 = 17, F19..F24) и Word (4.4а и E(τ_в))
+  const wb20 = await buildCourseworkWorkbook(base20mm);
+  const wsPtp20 = wb20.getWorksheet('Подполье_ПТП')!;
+  assert.equal(wsPtp20.getCell('C15').value, 0.02, 'При ручной толщине утеплителя 20 мм ячейка C15 должна хранить 0.02');
+  assert.equal(wsPtp20.getCell('F19').value, 8.7, 'Ячейка F19 должна хранить α_в.цок');
+  assert.ok(wsPtp20.getCell('F20').value && typeof wsPtp20.getCell('F20').value === 'object', 'F20 должна содержать формулу R_тр.факт');
+  assert.ok(wsPtp20.getCell('F21').value && typeof wsPtp20.getCell('F21').value === 'object', 'F21 должна содержать формулу δ_ут.факт');
+  assert.ok(wsPtp20.getCell('F22').value && typeof wsPtp20.getCell('F22').value === 'object', 'F22 должна содержать формулу e_п');
+  assert.ok(wsPtp20.getCell('F23').value && typeof wsPtp20.getCell('F23').value === 'object', 'F23 должна содержать формулу E(τ_в^НС)');
+
+  const docx20 = await buildCourseworkDocxBuffer(base20mm);
+  const zip20 = await JSZip.loadAsync(docx20);
+  const xml20 = await zip20.file('word/document.xml')!.async('string');
+  const plainWord20 = xml20.replace(/<[^>]+>/g, '');
+  assert.ok(plainWord20.includes('Rтр.факт'), 'В Word должна присутствовать формула уточнения R_тр.факт при теплом подвале');
+  assert.ok(plainWord20.includes('δут.факт'), 'В Word должна присутствовать формула δ_ут.факт');
+  assert.ok(plainWord20.includes('конденсация исключена') && plainWord20.includes('E(τ_в^НС)'), 'В Word должна присутствовать проверка давления E(τ_в^НС) > e_п');
+});
+
 
 

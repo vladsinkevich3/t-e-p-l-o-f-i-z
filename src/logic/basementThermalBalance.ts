@@ -20,6 +20,7 @@ import {
   BasementPlanOverride,
   Zone1WallHeightMode,
 } from './decodeCipher';
+import { getSaturatedVaporPressure } from '../data/normative';
 
 export const DEFAULT_BASEMENT_ACTIVE_WALLS: BasementActiveWalls = {
   top: true,
@@ -176,8 +177,11 @@ export interface BasementThermalBalanceResult {
   balanceLinearSubstituted: string; // Полное развернутое уравнение баланса с неизвестной t_п
   balanceReducedEquation: string; // Приведенное уравнение A·t_п = B → t_п = B / A
   t_p_calculated: number; // вычисленная температура воздуха в подвале t_п, °C
+  alpha_v_plinth: number; // α_в.цок (по умолч. 8,7 Вт/(м²·°C))
   tau_v_plinth_above: number; // τ_в^НС (надземная часть цоколя), °C
   tau_v_plinth_below: number; // τ_в^НСП (подземная заглубленная часть цоколя, R_1=2.1), °C
+  E_tau_plinth_above: number; // E(τ_в^НС), Па
+  E_tau_plinth_below: number; // E(τ_в^НСП), Па
   tau_v_plinth_above_symbolic: string;
   tau_v_plinth_above_substituted: string;
   tau_v_plinth_below_symbolic: string;
@@ -206,6 +210,7 @@ export function calculateBasementThermalBalance(params: {
   t_v: number;
   t_out_design: number; // t_х.5(0.92)
   R_ptp: number;
+  alpha_v_plinth?: number;
 }): BasementThermalBalanceResult {
   const { plan, t_v, t_out_design, R_ptp } = params;
 
@@ -591,7 +596,7 @@ export function calculateBasementThermalBalance(params: {
 
   // Проверка конденсации на внутренней поверхности надземной (τ_в^НС) и подземной (τ_в^НСП) частей цоколя
   // α_в.цок = 8.7 Вт/(м²·°C) по СП 2.04.01 табл. 6.4 (стены)
-  const alpha_v_plinth = 8.7;
+  const alpha_v_plinth = Math.max(1, Number(params.alpha_v_plinth ?? 8.7));
   const tau_v_plinth_above = +(
     t_p_calculated -
     (t_p_calculated - t_out_design) / (alpha_v_plinth * R_plinth)
@@ -600,11 +605,13 @@ export function calculateBasementThermalBalance(params: {
     t_p_calculated -
     (t_p_calculated - t_out_design) / (alpha_v_plinth * FLOOR_ZONE_RESISTANCES[0])
   ).toFixed(2);
+  const E_tau_plinth_above = getSaturatedVaporPressure(tau_v_plinth_above);
+  const E_tau_plinth_below = getSaturatedVaporPressure(tau_v_plinth_below);
 
-  const tau_v_plinth_above_symbolic = 'τ_в^НС = tп − (tп − tн) / (α_в · R_цок)';
-  const tau_v_plinth_above_substituted = `${fTp(t_p_calculated)} − (${fTp(t_p_calculated)} − ${fT(t_out_design)}) / (8,7 · ${fN(R_plinth, 2)}) = ${fN(tau_v_plinth_above, 2)} °C`;
-  const tau_v_plinth_below_symbolic = 'τ_в^НСП = tп − (tп − tн) / (α_в · R_1)';
-  const tau_v_plinth_below_substituted = `${fTp(t_p_calculated)} − (${fTp(t_p_calculated)} − ${fT(t_out_design)}) / (8,7 · ${fN(FLOOR_ZONE_RESISTANCES[0], 1)}) = ${fN(tau_v_plinth_below, 2)} °C`;
+  const tau_v_plinth_above_symbolic = 'τ_в^НС = tп − (tп − tн) / (α_в.цок · R_цок)';
+  const tau_v_plinth_above_substituted = `${fTp(t_p_calculated)} − (${fTp(t_p_calculated)} − ${fT(t_out_design)}) / (${fN(alpha_v_plinth, 1)} · ${fN(R_plinth, 2)}) = ${fN(tau_v_plinth_above, 2)} °C`;
+  const tau_v_plinth_below_symbolic = 'τ_в^НСП = tп − (tп − tн) / (α_в.цок · R_1)';
+  const tau_v_plinth_below_substituted = `${fTp(t_p_calculated)} − (${fTp(t_p_calculated)} − ${fT(t_out_design)}) / (${fN(alpha_v_plinth, 1)} · ${fN(FLOOR_ZONE_RESISTANCES[0], 1)}) = ${fN(tau_v_plinth_below, 2)} °C`;
 
   return {
     balanceMode,
@@ -652,8 +659,11 @@ export function calculateBasementThermalBalance(params: {
     balanceLinearSubstituted,
     balanceReducedEquation,
     t_p_calculated,
+    alpha_v_plinth,
     tau_v_plinth_above,
     tau_v_plinth_below,
+    E_tau_plinth_above,
+    E_tau_plinth_below,
     tau_v_plinth_above_symbolic,
     tau_v_plinth_above_substituted,
     tau_v_plinth_below_symbolic,

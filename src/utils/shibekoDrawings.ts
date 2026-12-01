@@ -375,8 +375,8 @@ export function generateBasementSlabDrawingSvg(calc: FullCourseworkCalculation):
   const { basement, internalConditions } = calc;
   const W = 680;
   const H = 265;
-  const x0 = 90;
-  const drawW = 340;
+  const x0 = 86;
+  const drawW = 295;
   const topY = 58;
 
   // Слои ПТП идут сверху вниз (от пола 1-го этажа к подполью), при этом ж/б плита снизу или по порядку слоев
@@ -390,7 +390,7 @@ export function generateBasementSlabDrawingSvg(calc: FullCourseworkCalculation):
   const shapes: string[] = [];
   const dims: string[] = [];
   const legendItems: string[] = [];
-  const dimX = x0 + drawW + 24;
+  const dimX = x0 + drawW + 20;
 
   // В массиве basement.layers слои идут от внутренней стороны (пол 1 этажа) к подполью
   basement.layers.forEach((l, idx) => {
@@ -441,15 +441,15 @@ export function generateBasementSlabDrawingSvg(calc: FullCourseworkCalculation):
       <text x="${x0 - 32}" y="${(cy + 3.5).toFixed(1)}" text-anchor="end" font-size="11" font-weight="bold" font-family="Times New Roman, serif" fill="#111">${esc(numLabel)}</text>
     `);
 
-    const shortMat = (l.materialName || l.name).length > 31
-      ? `${(l.materialName || l.name).slice(0, 30)}…`
+    const shortMat = (l.materialName || l.name).length > 26
+      ? `${(l.materialName || l.name).slice(0, 25)}…`
       : (l.materialName || l.name);
     legendItems.push(`${numLabel} – ${shortMat} (${mmText} мм)`);
     curY = y1;
   });
 
   const bottomY = curY;
-  const legendX = dimX + 42;
+  const legendX = dimX + 38;
   const legendSvg = legendItems
     .map(
       (txt, i) =>
@@ -466,8 +466,8 @@ export function generateBasementSlabDrawingSvg(calc: FullCourseworkCalculation):
   <line x1="28" y1="${topY + 6}" x2="28" y2="${bottomY - 6}" stroke="#111" stroke-width="1.3" marker-end="url(#arrow-black)" />
   <text x="16" y="${((topY + bottomY) / 2).toFixed(1)}" font-size="11" font-style="italic" font-family="Times New Roman, serif" fill="#111">q</text>
 
-  <text x="${x0 + drawW / 2}" y="${topY - 10}" text-anchor="middle" font-size="10.5" font-weight="bold" font-family="Times New Roman, serif" fill="#111">Помещение 1-го этажа (tв = ${esc(fmtComma(internalConditions.t_v, 1))} °C)</text>
-  <text x="${x0 + drawW / 2}" y="${bottomY + 20}" text-anchor="middle" font-size="10.5" font-weight="bold" font-family="Times New Roman, serif" fill="#111">Техническое подполье (tп = ${esc(fmtComma(basement.crawlSpaceTemp_t_p, 2))} °C, φп = ${basement.crawlSpaceRH}%)</text>
+  <text x="${x0 + drawW / 2}" y="${topY - 10}" text-anchor="middle" font-size="10" font-weight="bold" font-family="Times New Roman, serif" fill="#111">(+) Помещение 1-го этажа (tв = ${esc(fmtComma(internalConditions.t_v, 1))} °C, αв.п = ${esc(fmtComma(basement.alpha_v, 1))})</text>
+  <text x="${x0 + drawW / 2}" y="${bottomY + 20}" text-anchor="middle" font-size="10" font-weight="bold" font-family="Times New Roman, serif" fill="#111">(+) Техподполье (tп = ${esc(fmtComma(basement.crawlSpaceTemp_t_p, 2))} °C, φп = ${basement.crawlSpaceRH}%, αп = ${esc(fmtComma(basement.alpha_n, 1))})</text>
 
   ${shapes.join('\n')}
   <line x1="${dimX}" y1="${topY - 6}" x2="${dimX}" y2="${bottomY + 6}" stroke="#111" stroke-width="0.9" />
@@ -519,9 +519,9 @@ export function generateBasementPlanZonesSvg(calc: FullCourseworkCalculation): s
   const b3 = insetBox(w1 + w2 + w3);
 
   // Правая часть: разрез стены цоколя и начала 1-й зоны
-  const secX = 450;
-  const secTop = 64;
-  const wallH = 112;
+  const secX = 446;
+  const secTop = 68;
+  const wallH = 108;
   const groundY = secTop + Math.min(wallH - 18, Math.max(18, (tb.h_plinth_avg / Math.max(0.5, tb.basementHeight)) * wallH));
   const floorY = secTop + wallH;
 
@@ -560,29 +560,35 @@ export function generateBasementPlanZonesSvg(calc: FullCourseworkCalculation): s
   ${b3 ? `<text x="${(b3.x + b3.w / 2).toFixed(1)}" y="${(b3.y + b3.h / 2 + 4).toFixed(1)}" text-anchor="middle" font-size="11" font-weight="bold" font-family="Times New Roman, serif" fill="#111">IV</text>` : ''}
 
   <!-- Разрез цоколя и начала I зоны справа -->
-  <text x="${secX + 95}" y="48" text-anchor="middle" font-size="10" font-weight="bold" font-family="Times New Roman, serif" fill="#111">Разрез цоколя и I зоны</text>
+  <text x="${secX + 108}" y="38" text-anchor="middle" font-size="10" font-weight="bold" font-family="Times New Roman, serif" fill="#111">Разрез цоколя и I зоны (α)</text>
+  <!-- Обозначения (+) и (-) и коэффициенты теплоотдачи α как на расчетной схеме -->
+  <text x="${secX + 18}" y="${secTop + 14}" text-anchor="middle" font-size="9.5" font-weight="bold" font-family="Times New Roman, serif" fill="#111">(−)</text>
+  <text x="${secX + 20}" y="${secTop + 28}" text-anchor="middle" font-size="8.5" font-family="Times New Roman, serif" fill="#111">αн = 23</text>
+  <text x="${secX + 128}" y="${secTop - 15}" text-anchor="middle" font-size="8.5" font-weight="bold" font-family="Times New Roman, serif" fill="#111">(+) αв.п = ${esc(fmtComma(calc.basement.alpha_v, 1))}</text>
+  <text x="${secX + 128}" y="${secTop + 12}" text-anchor="middle" font-size="8.5" font-weight="bold" font-family="Times New Roman, serif" fill="#111">(+) αп = ${esc(fmtComma(calc.basement.alpha_n, 1))}</text>
   <!-- Грунт -->
   <rect x="${secX}" y="${groundY.toFixed(1)}" width="46" height="${(floorY - groundY + 26).toFixed(1)}" fill="url(#hatch-soil)" stroke="none" />
   <line x1="${secX - 4}" y1="${groundY.toFixed(1)}" x2="${secX + 46}" y2="${groundY.toFixed(1)}" stroke="#111" stroke-width="1.3" />
   <text x="${secX + 20}" y="${(groundY - 5).toFixed(1)}" text-anchor="middle" font-size="8.5" font-family="Times New Roman, serif" fill="#111">ур. земли</text>
   <!-- Стена цоколя -->
-  <rect x="${secX + 46}" y="${secTop}" width="24" height="${wallH + 14}" fill="url(#hatch-concrete)" stroke="#111" stroke-width="1.2" />
+  <rect x="${secX + 46}" y="${secTop}" width="22" height="${wallH + 14}" fill="url(#hatch-concrete)" stroke="#111" stroke-width="1.2" />
+  <text x="${secX + 72}" y="${(secTop + 26).toFixed(1)}" text-anchor="start" font-size="7.8" font-family="Times New Roman, serif" fill="#333">αв.цок=${esc(fmtComma(calc.basement.alpha_v_plinth, 1))}</text>
   <!-- Перекрытие ПТП сверху и пол подвала снизу -->
-  <rect x="${secX + 46}" y="${secTop - 12}" width="150" height="12" fill="url(#hatch-concrete)" stroke="#111" stroke-width="1.1" />
-  <rect x="${secX + 70}" y="${floorY}" width="126" height="14" fill="url(#hatch-plaster)" stroke="#111" stroke-width="1.1" />
+  <rect x="${secX + 46}" y="${secTop - 10}" width="154" height="10" fill="url(#hatch-concrete)" stroke="#111" stroke-width="1.1" />
+  <rect x="${secX + 68}" y="${floorY}" width="132" height="14" fill="url(#hatch-plaster)" stroke="#111" stroke-width="1.1" />
   <!-- Подписи высот Hпод, hцок, h1.ст, w1 -->
-  <text x="${secX + 135}" y="${secTop + 26}" text-anchor="middle" font-size="9.5" font-family="Times New Roman, serif" fill="#111">Hпод = ${esc(fmtComma(tb.basementHeight, 2))} м</text>
-  <text x="${secX + 135}" y="${secTop + 42}" text-anchor="middle" font-size="9.5" font-family="Times New Roman, serif" fill="#111">hцок.ср = ${esc(fmtComma(tb.h_plinth_avg, 2))} м</text>
-  <text x="${secX + 135}" y="${secTop + 58}" text-anchor="middle" font-size="9.5" font-weight="bold" font-family="Times New Roman, serif" fill="#111">h₁.ст = ${esc(fmtComma(tb.zone1WallHeight, 2))} м</text>
-  <text x="${secX + 135}" y="${secTop + 74}" text-anchor="middle" font-size="9.5" font-weight="bold" font-family="Times New Roman, serif" fill="#111">w₁ = ${esc(fmtComma(w1, 2))} м</text>
+  <text x="${secX + 156}" y="${secTop + 28}" text-anchor="middle" font-size="9" font-family="Times New Roman, serif" fill="#111">Hпод = ${esc(fmtComma(tb.basementHeight, 2))} м</text>
+  <text x="${secX + 156}" y="${secTop + 44}" text-anchor="middle" font-size="9" font-family="Times New Roman, serif" fill="#111">hцок.ср = ${esc(fmtComma(tb.h_plinth_avg, 2))} м</text>
+  <text x="${secX + 156}" y="${secTop + 60}" text-anchor="middle" font-size="9" font-weight="bold" font-family="Times New Roman, serif" fill="#111">h₁.ст = ${esc(fmtComma(tb.zone1WallHeight, 2))} м</text>
+  <text x="${secX + 156}" y="${secTop + 76}" text-anchor="middle" font-size="9" font-weight="bold" font-family="Times New Roman, serif" fill="#111">w₁ = ${esc(fmtComma(w1, 2))} м</text>
   <!-- Зона 1 на полу -->
-  <line x1="${secX + 70}" y1="${floorY + 26}" x2="${secX + 130}" y2="${floorY + 26}" stroke="#111" stroke-width="1" />
-  ${dimTick(secX + 70, floorY + 26)}
-  ${dimTick(secX + 130, floorY + 26)}
-  <text x="${secX + 100}" y="${floorY + 38}" text-anchor="middle" font-size="9" font-family="Times New Roman, serif" fill="#111">w₁ = ${esc(fmtComma(w1, 2))} м</text>
-  <text x="${secX + 162}" y="${floorY + 38}" text-anchor="middle" font-size="9" font-family="Times New Roman, serif" fill="#111">w₂ = 2,0 м →</text>
+  <line x1="${secX + 68}" y1="${floorY + 26}" x2="${secX + 128}" y2="${floorY + 26}" stroke="#111" stroke-width="1" />
+  ${dimTick(secX + 68, floorY + 26)}
+  ${dimTick(secX + 128, floorY + 26)}
+  <text x="${secX + 98}" y="${floorY + 38}" text-anchor="middle" font-size="9" font-family="Times New Roman, serif" fill="#111">w₁ = ${esc(fmtComma(w1, 2))} м</text>
+  <text x="${secX + 166}" y="${floorY + 38}" text-anchor="middle" font-size="9" font-family="Times New Roman, serif" fill="#111">w₂ = 2,0 м →</text>
 
-  <text x="16" y="${H - 8}" font-size="9" font-family="Times New Roman, serif" fill="#333">Примечание: сплошной толстой линией показаны наружные несущие стены (учитываются в Fцок и зонах I–IV); пунктирной — смежные (исключены).</text>
+  <text x="16" y="${H - 8}" font-size="9" font-family="Times New Roman, serif" fill="#333">Примечание: сплошной толстой линией показаны наружные несущие стены (учитываются в Fцок и зонах I–IV); αп = 11 (гладкое) / 17 (ребристое), не 23!</text>
 </svg>`;
 }
 

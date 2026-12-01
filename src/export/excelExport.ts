@@ -2254,7 +2254,7 @@ export async function buildCourseworkWorkbook(
       false,
     ],
     [14, 'Расчетная толщина утеплителя δ_ут.расч = (R_min.пер − R_без.ут)·λ_ут, м', `ROUND((C13-(1/$F$14+1/$F$16+${baseNonInsRTerms}+E12))*'Ввод_и_Итоги'!$F$50,3)`, '0.000', 'м', false, false],
-    [15, 'Принятая толщина утеплителя δ_ут.прин, м', 'MAX(0.05,ROUNDUP(C14,2))', '0.00', 'м', true, true],
+    [15, 'Принятая толщина утеплителя δ_ут.прин, м', calc.cipher.overrides?.basementInsulationThickness !== undefined ? calc.basement.delta_insulation_adopted : 'MAX(0.05,ROUNDUP(C14,2))', '0.00', 'м', true, true],
     [16, 'Принятое сопротивление перекрытия R_ПТП, м²·°C/Вт', 'IF($F$18="",ROUND(1/$F$14+SUM(E7:E12)+1/$F$16,2),$F$18)', '0.00', 'м²·°C/Вт', true, true],
     [17, 'Суммарное сопротивление паропроницанию R_п.ПТП = 1/37 + ΣR_п.i + 1/77', 'ROUND(1/37+SUM(I7:I12)+1/77,2)', '0.00', 'м²·ч·Па/мг', true, true],
     [18, 'Температура воздуха в подполье t_п, °C (из теплового баланса)', `IF(${spRefs.balTpManualCell}="",${spRefs.balTpAutoCell},${spRefs.balTpManualCell})`, '0.00', '°C', true, true],
@@ -2264,7 +2264,7 @@ export async function buildCourseworkWorkbook(
     [22, 'Температура поверхности пола 1 этажа τ_в.пол, °C', `ROUND('Ввод_и_Итоги'!$C$26-C21,2)`, '0.00', '°C', true, false],
     [23, 'Температура внутренней поверхности надземного цоколя τ_в^НС, °C', `${spRefs.balTauAboveCell}`, '0.00', '°C', false, false],
     [24, 'Суммарное тепловыделение сетей Σ(t·F/R_из) (СП Прил. К.1), Вт', `ROUND(I${rNetTot},2)`, '0.00', 'Вт', true, false],
-    [25, 'Заключение по техническому подполью', `IF(AND(C16>=C13,C18>=$F$15,C21<=INDEX('Справ_ТипыЗданий'!$I$2:$I$${bTypesEndRow},MATCH('Ввод_и_Итоги'!$C$5,'Справ_ТипыЗданий'!$B$2:$B$${bTypesEndRow},0)),C23>C20,${spRefs.balTauBelowCell}>C20),"СООТВЕТСТВУЕТ ✓","ПРОВЕРИТЬ ✗")`, '@', 'СП 2.04.01-2020', true, true],
+    [25, 'Заключение по техническому подполью', `IF(AND(C16>=C13,C18>=$F$15,C21<=INDEX('Справ_ТипыЗданий'!$I$2:$I$${bTypesEndRow},MATCH('Ввод_и_Итоги'!$C$5,'Справ_ТипыЗданий'!$B$2:$B$${bTypesEndRow},0)),C23>C20,${spRefs.balTauBelowCell}>C20,F23>F22,F24>F22),"СООТВЕТСТВУЕТ ✓","ПРОВЕРИТЬ ✗")`, '@', 'СП 2.04.01-2020', true, true],
   ];
 
   baseCalcRows.forEach(([r, lbl, valOrF, fmt, unit, bold, accent]) => {
@@ -2285,11 +2285,11 @@ export async function buildCourseworkWorkbook(
     styleLabelCell(wsBasement.getCell(`D${r}`));
   });
 
-  // Редактируемые параметры ПТП (F14 = α_в.п, F15 = t_п.мин, F16 = α_н.п, F17 = n, F18 = ручное R_ПТП)
+  // Редактируемые параметры ПТП (F14 = α_в.п, F15 = t_п.мин, F16 = α_п, F17 = n, F18 = ручное R_ПТП, F19 = α_в.цок)
   wsBasement.getCell('F14').value = calc.basement.alpha_v;
   styleInputCell(wsBasement.getCell('F14'), '0.0');
   wsBasement.mergeCells('G14:I14');
-  wsBasement.getCell('G14').value = 'α_в.п, Вт/(м²·°C) (внутр.)';
+  wsBasement.getCell('G14').value = 'α_в.п, Вт/(м²·°C) (внутр. верх)';
   styleLabelCell(wsBasement.getCell('G14'));
 
   wsBasement.getCell('F15').value = calc.basement.t_p_min;
@@ -2301,7 +2301,7 @@ export async function buildCourseworkWorkbook(
   wsBasement.getCell('F16').value = calc.basement.alpha_n;
   styleInputCell(wsBasement.getCell('F16'), '0.0');
   wsBasement.mergeCells('G16:I16');
-  wsBasement.getCell('G16').value = 'α_н.п, Вт/(м²·°C) (подполье, редактир.)';
+  wsBasement.getCell('G16').value = 'α_п, Вт/(м²·°C) (подполье: 11 гладк./17 ребр., НЕ 23!)';
   styleLabelCell(wsBasement.getCell('G16'));
 
   wsBasement.getCell('F17').value = calc.basement.n_crawl_space;
@@ -2315,6 +2315,52 @@ export async function buildCourseworkWorkbook(
   wsBasement.mergeCells('G18:I18');
   wsBasement.getCell('G18').value = 'Ручное R_ПТП, м²·°C/Вт (пусто = авто)';
   styleLabelCell(wsBasement.getCell('G18'));
+
+  wsBasement.getCell('F19').value = calc.basement.alpha_v_plinth;
+  styleInputCell(wsBasement.getCell('F19'), '0.0');
+  wsBasement.mergeCells('G19:I19');
+  wsBasement.getCell('G19').value = 'α_в.цок, Вт/(м²·°C) (внутр. поверхн. цоколя)';
+  styleLabelCell(wsBasement.getCell('G19'));
+
+  wsBasement.getCell('F20').value = {
+    formula: `ROUND(MAX(0,$F$17*('Ввод_и_Итоги'!$C$26-C18)/(INDEX('Справ_ТипыЗданий'!$I$2:$I$${bTypesEndRow},MATCH('Ввод_и_Итоги'!$C$5,'Справ_ТипыЗданий'!$B$2:$B$${bTypesEndRow},0))*$F$14)),2)`,
+  };
+  styleFormulaCell(wsBasement.getCell('F20'), '0.00');
+  wsBasement.mergeCells('G20:I20');
+  wsBasement.getCell('G20').value = 'R_тр.факт при факт. t_п, м²·°C/Вт';
+  styleLabelCell(wsBasement.getCell('G20'));
+
+  wsBasement.getCell('F21').value = {
+    formula: `ROUND((F20-(1/$F$14+1/$F$16+${baseNonInsRTerms}+E12))*'Ввод_и_Итоги'!$F$50,3)`,
+  };
+  styleFormulaCell(wsBasement.getCell('F21'), '0.000', true);
+  wsBasement.mergeCells('G21:I21');
+  wsBasement.getCell('G21').value = 'δ_ут.факт при теплом подвале, м (можно меньше!)';
+  styleLabelCell(wsBasement.getCell('G21'));
+
+  wsBasement.getCell('F22').value = {
+    formula: `ROUND((C19/100)*${excelInterpE('C18', e1EndRow)},2)`,
+  };
+  styleFormulaCell(wsBasement.getCell('F22'), '0.00', true);
+  wsBasement.mergeCells('G22:I22');
+  wsBasement.getCell('G22').value = 'e_п — парц. давление пара в подвале, Па';
+  styleLabelCell(wsBasement.getCell('G22'));
+
+  wsBasement.getCell('F23').value = { formula: excelInterpE('C23', e1EndRow) };
+  styleFormulaCell(wsBasement.getCell('F23'), '0.0', true);
+  wsBasement.mergeCells('G23:I23');
+  wsBasement.getCell('G23').value = 'E(τ_в^НС) — нас. давление надз. цоколя (> e_п), Па';
+  styleLabelCell(wsBasement.getCell('G23'));
+
+  wsBasement.getCell('F24').value = { formula: excelInterpE(spRefs.balTauBelowCell, e1EndRow) };
+  styleFormulaCell(wsBasement.getCell('F24'), '0.0', true);
+  wsBasement.mergeCells('G24:I24');
+  wsBasement.getCell('G24').value = 'E(τ_в^НСП) — нас. давление подз. цоколя (> e_п), Па';
+  styleLabelCell(wsBasement.getCell('G24'));
+
+  wsBasement.mergeCells('F25:I25');
+  wsBasement.getCell('F25').value = 'При теплом подполье (t_п > t_п.мин) δ_ут в C15 можно уменьшить!';
+  styleLabelCell(wsBasement.getCell('F25'));
 
   // =========================================================================
   // 7.3. РАЗДЕЛ 2 НА ЛИСТЕ «Подполье_ПТП»: ПОЛНЫЙ РАСЧЕТ ПО СП 2.04.01-2020 (ПРИЛ. К.1)
@@ -2750,8 +2796,8 @@ export async function buildCourseworkWorkbook(
     ],
     [
       rBalStart + 8,
-      'Температура внутренней поверхности надземного цоколя τ_в^НС (α_в=8,7, R_цок)',
-      `ROUND(C18-(C18-${spRefs.tOutCell})/(8.7*${spRefs.rPlinthCell}),2)`,
+      'Температура внутренней поверхности надземного цоколя τ_в^НС (α_в.цок=F19, R_цок)',
+      `ROUND(C18-(C18-${spRefs.tOutCell})/($F$19*${spRefs.rPlinthCell}),2)`,
       '0.00',
       '°C (> t_р.п)',
       true,
@@ -2759,8 +2805,8 @@ export async function buildCourseworkWorkbook(
     ],
     [
       rBalStart + 9,
-      'Температура внутренней поверхности подземной части τ_в^НСП (α_в=8,7, R_1=2,1)',
-      `ROUND(C18-(C18-${spRefs.tOutCell})/(8.7*2.1),2)`,
+      'Температура внутренней поверхности подземной части τ_в^НСП (α_в.цок=F19, R_1=2,1)',
+      `ROUND(C18-(C18-${spRefs.tOutCell})/($F$19*2.1),2)`,
       '0.00',
       '°C (> t_р.п)',
       true,
@@ -2822,8 +2868,10 @@ export async function buildCourseworkWorkbook(
       styleLabelCell(wsBasement.getCell(`G${rr}`));
     } else {
       wsBasement.mergeCells(`F${rr}:I${rr}`);
-      wsBasement.getCell(`F${rr}`).value = rr === rBalStart + 8 || rr === rBalStart + 9
-        ? { formula: `IF(C${rr}>C20,"Конденсат исключен ✓","Риск конденсата ✗")` }
+      wsBasement.getCell(`F${rr}`).value = rr === rBalStart + 8
+        ? { formula: `IF(AND(C${rr}>C20,F23>F22),"Конденсат исключен ✓ (e_п="&ROUND(F22,1)&"<E="&ROUND(F23,1)&")","Риск конденсата ✗")` }
+        : rr === rBalStart + 9
+        ? { formula: `IF(AND(C${rr}>C20,F24>F22),"Конденсат исключен ✓ (e_п="&ROUND(F22,1)&"<E="&ROUND(F24,1)&")","Риск конденсата ✗")` }
         : '';
       styleLabelCell(wsBasement.getCell(`F${rr}`));
     }
@@ -4703,7 +4751,7 @@ function populateReportTablesSheet(
   styleResultCell(ws.getCell(`G${r}`), '@', 'center');
   ws.mergeCells(`I${r}:K${r}`);
   ws.getCell(`I${r}`).value = {
-    formula: `"τв.НС="&ROUND(Подполье_ПТП!${ctx.spRefs.balTauAboveCell},2)&"; τв.НСП="&ROUND(Подполье_ПТП!${ctx.spRefs.balTauBelowCell},2)&" > tр.п="&ROUND(Подполье_ПТП!C20,2)&" °C"`,
+    formula: `"τв.НС="&ROUND(Подполье_ПТП!${ctx.spRefs.balTauAboveCell},2)&"; τв.НСП="&ROUND(Подполье_ПТП!${ctx.spRefs.balTauBelowCell},2)&" (>tр.п="&ROUND(Подполье_ПТП!C20,2)&"), eп="&ROUND(Подполье_ПТП!F22,1)&"<E="&ROUND(Подполье_ПТП!F23,1)`,
   };
   styleResultCell(ws.getCell(`I${r}`), '@', 'center');
   r += 2;
@@ -5191,17 +5239,26 @@ function populateFormulasSheet(
 
   addFormulaRow(
     '(4.0а)',
-    'Сопротивление без утеплителя R_без.ут и требуемая толщина утеплителя δ_ут.расч',
-    'R_без.ут = 1/α_в.п + Σ(δ_i/λ_i) + 1/α_н.п;   δ_ут.расч = (R_min.пер − R_без.ут) · λ_ут',
-    `"R_без.ут = "&ROUND(${calc.basement.R_without_insulation},3)&" м²·°C/Вт (условия "&'Ввод_и_Итоги'!$C$51&"); δ_ут.расч = ("&ROUND(Подполье_ПТП!C13,2)&" − "&ROUND(${calc.basement.R_without_insulation},3)&")·"&ROUND('Ввод_и_Итоги'!$F$50,4)&" = "&ROUND(Подполье_ПТП!C14,3)&" м → δ_ут.прин = "&ROUND(Подполье_ПТП!C15,2)&" м"`,
+    'Сопротивление без утеплителя R_без.ут и требуемая толщина утеплителя δ_ут.расч (при α_п из F16, НЕ 23)',
+    'R_без.ут = 1/α_в.п + Σ(δ_i/λ_i) + 1/α_п;   δ_ут.расч = (R_min.пер − R_без.ут) · λ_ут',
+    `"R_без.ут = "&ROUND(${calc.basement.R_without_insulation},3)&" м²·°C/Вт (α_п="&ROUND(Подполье_ПТП!$F$16,1)&", усл. "&'Ввод_и_Итоги'!$C$51&"); δ_ут.расч = ("&ROUND(Подполье_ПТП!C13,2)&" − "&ROUND(${calc.basement.R_without_insulation},3)&")·"&ROUND('Ввод_и_Итоги'!$F$50,4)&" = "&ROUND(Подполье_ПТП!C14,3)&" м → δ_ут.прин = "&ROUND(Подполье_ПТП!C15,2)&" м"`,
     'м²·°C/Вт / м',
-    'СП 2.04.01-2020, табл. 5.2 (Прим.)'
+    'СП 2.04.01-2020, табл. 5.2, 6.4'
+  );
+
+  addFormulaRow(
+    '(4.0б)',
+    'Уточнение толщины утеплителя при теплом подвале t_п > t_п.мин',
+    'R_тр.факт = [n·(t_в − t_п)] / (Δt_в.п^норм·α_в.п);   δ_ут.факт = (R_тр.факт − R_без.ут)·λ_ут',
+    `"R_тр.факт = "&ROUND(Подполье_ПТП!F20,2)&" м²·°C/Вт → δ_ут.факт = "&ROUND(Подполье_ПТП!F21,3)&" м (при t_п="&ROUND(Подполье_ПТП!C18,2)&"°C утеплитель можно брать тоньше)"`,
+    'м²·°C/Вт / м',
+    'СП 2.04.01-2020, табл. 6.5'
   );
 
   addFormulaRow(
     '(4.1)',
     'Сопротивление теплопередаче перекрытия над техподпольем R_ПТП',
-    'R_ПТП = 1/α_в.п + Σ(δ_i / λ_i) + 1/α_н.п (α_в.п и α_н.п задаются на листе Подполье_ПТП!F14, F16)',
+    'R_ПТП = 1/α_в.п + Σ(δ_i / λ_i) + 1/α_п (α_п задается на листе Подполье_ПТП!F16: 11 гладк. / 17 ребр.)',
     `"R_ПТП = 1/"&ROUND(Подполье_ПТП!$F$14,1)&" + "&ROUND(SUM(Подполье_ПТП!E7:E12),3)&" + 1/"&ROUND(Подполье_ПТП!$F$16,1)&" = "&ROUND(Подполье_ПТП!C16,2)&" ≥ R_min.пер = "&ROUND(Подполье_ПТП!C13,2)`,
     'м²·°C/Вт',
     'СП 2.04.01-2020, табл. 6.4'
@@ -5272,10 +5329,10 @@ function populateFormulasSheet(
 
   addFormulaRow(
     '(4.5)',
-    'Проверка невыпадения конденсата на надземной (τ_в^НС) и подземной (τ_в^НСП) частях цоколя',
-    'τ_в^НС = t_п − (t_п − t_н)/(8,7·R_цок) > t_р.п;   τ_в^НСП = t_п − (t_п − t_н)/(8,7·2,1) > t_р.п',
-    `"τ_в^НС = "&ROUND(Подполье_ПТП!C18,2)&" − ("&ROUND(Подполье_ПТП!C18,2)&" − ("&ROUND(Подполье_ПТП!${sp.tOutCell},1)&"))/(8,7·"&ROUND(Подполье_ПТП!${sp.rPlinthCell},2)&") = "&ROUND(Подполье_ПТП!${sp.balTauAboveCell},2)&" °C; τ_в^НСП = "&ROUND(Подполье_ПТП!${sp.balTauBelowCell},2)&" °C > t_р.п = "&ROUND(Подполье_ПТП!C20,2)&" °C"`,
-    '°C',
+    'Проверка невыпадения конденсата на цоколе (τ_в^НС, τ_в^НСП > t_р.п и e_п < E(τ_в))',
+    'τ_в = t_п − (t_п − t_н)/(α_в.цок·R);   e_п = (φ_п/100)·E(t_п) < E(τ_в)',
+    `"τ_в^НС = "&ROUND(Подполье_ПТП!C18,2)&" − ("&ROUND(Подполье_ПТП!C18,2)&" − ("&ROUND(Подполье_ПТП!${sp.tOutCell},1)&"))/("&ROUND(Подполье_ПТП!$F$19,1)&"·"&ROUND(Подполье_ПТП!${sp.rPlinthCell},2)&") = "&ROUND(Подполье_ПТП!${sp.balTauAboveCell},2)&" °C (E="&ROUND(Подполье_ПТП!F23,1)&" Па); τ_в^НСП = "&ROUND(Подполье_ПТП!${sp.balTauBelowCell},2)&" °C (E="&ROUND(Подполье_ПТП!F24,1)&" Па); e_п = "&ROUND(Подполье_ПТП!F22,2)&" Па; t_р.п = "&ROUND(Подполье_ПТП!C20,2)&" °C"`,
+    '°C / Па',
     'СП 2.04.01-2020, табл. 6.4'
   );
 
