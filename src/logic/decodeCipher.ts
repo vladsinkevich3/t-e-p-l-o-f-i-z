@@ -108,7 +108,7 @@ export interface BasementPlanOverride {
   zone1WallHeightCustom?: number; // Своя высота 1-й зоны по стене h_1.ст (0..2.0 м), если mode === 'custom'
   R_plinth?: number; // Сопротивление цоколя R_ц: 1.5 (мало труб) | 2.5 (много труб) | свое значение
   airExchangeRate?: number; // Кратность воздухообмена n_а, 1/ч (по умолч. 0.5)
-  balanceMode?: 'sp_k1' | 'shibeko_o'; // Режим теплового баланса: СП 2.04.01 Прил. К.1 (сети СО/ГВС/ТС) или Прил. О Шибеко
+  balanceMode?: 'sp_k1'; // Методика теплового баланса: СП 2.04.01-2020 Прил. К.1 (сети СО/ГВС/ТС)
   networks?: BasementNetworkConfig[]; // Инженерные сети (СО, ГВС, ТС)
 }
 
@@ -182,6 +182,8 @@ export interface CalculationOverrides {
   buildingTypeId?: BuildingTypeId;
   operatingConditionMode?: 'auto' | 'A' | 'B';
   operatingConditionOverride?: 'A' | 'B';
+  // Отдельные условия эксплуатации для перекрытия над техподпольем (Примечание к табл. 5.2 СП 2.04.01-2020)
+  basementOperatingConditionMode?: 'auto' | 'A' | 'B';
 
   // Внутренний микроклимат (СП 2.04.01-2020)
   t_indoor?: number; // tв, °C
@@ -193,6 +195,8 @@ export interface CalculationOverrides {
   n_wall?: number;
   n_roof?: number;
   n_basement?: number;
+  basement_t_p_min?: number; // Минимально допустимая температура воздуха в техподполье t_п.мин, °C (по умолч. 5.0)
+  basementROverride?: number; // Прямое ручное переопределение фактического сопротивления перекрытия R_пер (R_ПТП), м²·°C/Вт
   alpha_v?: number;
   alpha_v_wall?: number;
   alpha_v_roof?: number;

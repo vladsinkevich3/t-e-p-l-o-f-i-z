@@ -35,7 +35,7 @@ import {
   DELTA_C_AERODYNAMIC,
   getLeewardAerodynamicCoeff,
   WindTerrainType,
-  getPipeLinearHeatLoss,
+  T_P_MIN_CRAWL_SPACE,
 } from '../data/normative';
 import {
   resolveVaporBarrier,
@@ -58,6 +58,7 @@ import {
   determineHumidityRegime,
   getHumidityRegimeName,
   determineOperatingCondition,
+  determineBasementOperatingCondition,
 } from '../data/buildingTypes';
 
 export interface CalculatedLayer {
@@ -388,40 +389,48 @@ export interface RoofCalculationResult {
 export interface BasementCalculationResult {
   construction: BasementConstructionDef;
   insulation: InsulationDef;
+  insulationLambda: number; // λ_ут с учетом условий эксплуатации ПТП (А/Б) и ручных правок
+  insulationS: number; // s_ут с учетом условий эксплуатации ПТП (А/Б)
   layers: CalculatedLayer[];
   R_without_insulation: number;
+  R_without_ins_symbolic: string;
+  R_without_ins_substituted: string;
   delta_insulation_calc: number;
+  delta_ins_symbolic: string;
+  delta_ins_substituted: string;
   delta_insulation_adopted: number;
-  R_ptp: number;
+  R_ptp_calculated: number; // Расчетное по слоям 1/α_в + Σδ/λ + 1/α_н
+  R_ptp: number; // Итоговое принятое R_пер (R_ПТП) — расчетное или отредактированное пользователем
+  isRManual: boolean; // Флаг ручного редактирования R_ПТП
+  R_ptp_symbolic: string;
+  R_ptp_substituted: string;
   R_required: number;
   R_ptp_min: number; // Минимальное требуемое сопротивление перекрытия R_min.пер
-  R_sanitary_req: number; // R_0.сг^тр по СП 2.04.01-2020 п. 6.1 (формула 6.1)
-  R_norm_table: number; // Нормативное R_т.норм.птп по СН 2.04.02-2020 табл. 7.1
-  n_crawl_space: number; // Коэффициент n = 0.6 (табл. 6.2 СП 2.04.01-2020)
+  R_sanitary_req: number; // Расчетное R_min.пер = [n·(tв − tп.мин)]/(Δt·αв)
+  R_norm_table: number; // Справочное значение из таблицы 7.1 СН 2.04.02-2020 (для справки)
+  n_crawl_space: number; // Коэффициент положения n = 1,0 (внутреннее ограждение при tп.мин = +5 °C)
+  t_p_min: number; // Минимально допустимая температура воздуха в техподполье t_п.мин, °C (по умолч. 5.0)
   delta_t_norm_sanitary: number; // Нормативный перепад Δt_в.п^норм
   isRMinManual: boolean; // Флаг ручного задания пользователем
+  R_min_symbolic: string; // Общая символьная формула R_min.пер
+  R_min_substituted: string; // Подстановка чисел в формулу R_min.пер
   R_min_formula_expr: string; // Формула и подстановка для R_min.пер
-  R_min_sanitary_formula: string; // Формула и подстановка для R_0.сг^тр
+  R_min_sanitary_formula: string; // Полная формула + подстановка для R_min.пер
   alpha_v: number; // α_в.п (по умолч. 8.7 Вт/(м²·°C))
-  alpha_n: number; // α_н.п (по умолч. 8.7 Вт/(м²·°C), редактируется пользователем)
+  alpha_n: number; // α_н.п (по умолч. 11.0 Вт/(м²·°C) для гладкого ж/б, редактируется пользователем)
   total_R_p: number; // суммарное сопротивление паропроницанию перекрытия Rп (1/37 + ΣRпi + 1/77)
   vaporBarrier: AppliedVaporBarrierInfo | null;
-  pipeHeatGains_total: number; // Вт (суммарные тепловыделения от труб)
-  pipesDetails: {
-    temp: number;
-    dy: number;
-    length: number;
-    q_heat_loss: number; // Вт/м
-    q_total: number; // Вт
-  }[];
   crawlSpaceTemp_t_p: number; // температура воздуха в подполье, °C
   crawlSpaceRH: number; // влажность в подполье, %
   E_p: number; // максимальная упругость пара в подполье E(tп), Па
   e_p: number; // действительная упругость пара в подполье eп, Па
   delta_t_floor: number; // перепад на полу первого этажа
-  delta_t_floor_norm: number; // 0.8 °C
+  delta_t_floor_symbolic: string;
+  delta_t_floor_substituted: string;
+  delta_t_floor_norm: number; // Δt_в.п^норм (2.5 / 2.0 °C)
   tau_v_floor: number;
-  tau_v_basement_wall: number;
+  tau_v_basement_wall: number; // τ_в^НС (надземная часть цоколя)
+  tau_v_plinth_below: number; // τ_в^НСП (подземная часть цоколя, R_1 = 2.1)
   dew_point_basement: number;
   isCondensationOnWall: boolean;
   isRCompliant: boolean;
@@ -437,8 +446,8 @@ export interface BasementCalculationResult {
     isInsulationMidpoint?: boolean;
   }[];
   crossSectionProfile: CrossSectionTemperaturePoint[];
-  thermalBalanceMin: BasementThermalBalanceResult; // Баланс №1 (предварительный с R_min.пер = R_required)
-  thermalBalance: BasementThermalBalanceResult; // Баланс №2 (окончательный с учетом утеплителя R_пер.ф = R_ptp)
+  thermalBalanceMin: BasementThermalBalanceResult; // Баланс №1 (предварительный с R_min.пер)
+  thermalBalance: BasementThermalBalanceResult; // Баланс №2 (окончательный с учетом утеплителя R_ПТП)
 }
 
 export interface WindowZoneRow {
@@ -539,6 +548,8 @@ export interface FullCourseworkCalculation {
     humidityRegimeName: string;
     exploitationConditions: 'А' | 'Б';
     operatingConditionMode: 'auto' | 'A' | 'B';
+    basementExploitationConditions: 'А' | 'Б'; // Условия эксплуатации ПТП по Примечанию к табл. 5.2 СП 2.04.01-2020
+    basementOperatingConditionMode: 'auto' | 'A' | 'B';
     buildingTypeId: BuildingTypeId;
     buildingTypeName: string;
     roundTemperaturesToOneDecimal: boolean;
@@ -724,6 +735,17 @@ export function calculateCoursework(inputCipher: DecodedCipher | Partial<Decoded
             ? 'Б'
             : (autoCondition === 'A' ? 'А' : 'Б');
 
+  // Примечание к таблице 5.2 СП 2.04.01-2020 для перекрытий над техподпольями и подвалами (ПТП):
+  // при сухом И нормальном влажностных режимах принимаются условия эксплуатации А
+  const autoBasementCondition = determineBasementOperatingCondition(humidityRegime);
+  const basementOpMode: 'auto' | 'A' | 'B' = ov.basementOperatingConditionMode || 'auto';
+  const basementExpCond: 'А' | 'Б' =
+    basementOpMode === 'A'
+      ? 'А'
+      : basementOpMode === 'B'
+        ? 'Б'
+        : (autoBasementCondition === 'A' ? 'А' : 'Б');
+
   // Коэффициенты теплоотдачи
   const alpha_v_wall = ov.alpha_v ?? bTypeDef.alpha_v;
   const alpha_v_roof = ov.alpha_v ?? bTypeDef.alpha_v;
@@ -735,13 +757,13 @@ export function calculateCoursework(inputCipher: DecodedCipher | Partial<Decoded
   const insS = expCond === 'А' ? insDef.s_A : insDef.s_B;
 
   // Вспомогательная функция получения теплопроводности λ, плотности ρ и паропроницаемости μ
-  const getMaterialData = (matId?: string, isInsulation?: boolean) => {
+  const getMaterialData = (matId?: string, isInsulation?: boolean, cond: 'А' | 'Б' = expCond) => {
     if (isInsulation || matId === 'insulation') {
       return {
         name: insDef.name,
         density: insDef.density,
-        lambda: insLambda,
-        s: insS,
+        lambda: cond === expCond ? insLambda : (cond === 'А' ? insDef.lambda_A : insDef.lambda_B),
+        s: cond === 'А' ? insDef.s_A : insDef.s_B,
         mu: insDef.mu,
       };
     }
@@ -750,8 +772,8 @@ export function calculateCoursework(inputCipher: DecodedCipher | Partial<Decoded
       return {
         name: mat.name,
         density: mat.density,
-        lambda: expCond === 'А' ? mat.lambda_A : mat.lambda_B,
-        s: expCond === 'А' ? mat.s_A : mat.s_B,
+        lambda: cond === 'А' ? mat.lambda_A : mat.lambda_B,
+        s: cond === 'А' ? mat.s_A : mat.s_B,
         mu: mat.mu,
       };
     }
@@ -2696,81 +2718,46 @@ export function calculateCoursework(inputCipher: DecodedCipher | Partial<Decoded
         customMu: undefined as number | undefined,
       }));
 
-  // Расчет теплопотерь трубопроводов по Приложению О пособия А. С. Шибеко (2018, стр. 108, табл. 8.2–8.3 стр. 78–79)
-  const overrideP = ov.crawlSpacePipes;
-  const sourcePipes =
-    overrideP?.customPipes && overrideP.customPipes.length > 0
-      ? overrideP.customPipes.map((cp) => ({
-          temp: Number(cp.temp) || 70,
-          dy: Number(cp.dy) || 25,
-          length: Math.max(0, Number(cp.length) || 0),
-        }))
-      : baseDef.pipes.map((p, idx) => ({
-          temp:
-            (idx === 0 && overrideP?.pipe1_temp) ||
-            (idx === 1 && overrideP?.pipe2_temp) ||
-            (idx === 2 && overrideP?.pipe3_temp) ||
-            p.temp,
-          dy:
-            (idx === 0 && overrideP?.pipe1_dy) ||
-            (idx === 1 && overrideP?.pipe2_dy) ||
-            (idx === 2 && overrideP?.pipe3_dy) ||
-            p.dy,
-          length:
-            (idx === 0 && overrideP?.pipe1_length !== undefined ? overrideP.pipe1_length : undefined) ??
-            (idx === 1 && overrideP?.pipe2_length !== undefined ? overrideP.pipe2_length : undefined) ??
-            (idx === 2 && overrideP?.pipe3_length !== undefined ? overrideP.pipe3_length : undefined) ??
-            p.length,
-        }));
-
-  let totalPipeHeatWatts = 0;
-  const pipesDetails = sourcePipes.map((p) => {
-    const q_m = getPipeLinearHeatLoss(p.temp, p.dy);
-    const q_tot = +(q_m * p.length).toFixed(1);
-    totalPipeHeatWatts += q_tot;
-    return {
-      temp: p.temp,
-      dy: p.dy,
-      length: p.length,
-      q_heat_loss: q_m,
-      q_total: q_tot,
-    };
-  });
-  totalPipeHeatWatts = +totalPipeHeatWatts.toFixed(1);
-
-  // Термическое сопротивление перекрытия без утеплителя
+  // Термическое сопротивление перекрытия без утеплителя (используются условия эксплуатации ПТП по Прим. к табл. 5.2)
   const alpha_v_floor = ov.alpha_v_basement ?? ALPHA_V.floor_crawl_space;
   const alpha_n_crawl = ov.alpha_n_basement ?? ALPHA_N.crawl_space_interior;
   let R_ptp_without_ins = 1 / alpha_v_floor + 1 / alpha_n_crawl;
+  const rWithoutInsTerms: string[] = [`1/${fmtF(alpha_v_floor, 1)}`];
   for (const l of baseLayersConfig) {
     if (!l.isInsulation && l.materialId !== 'insulation') {
-      const lambda = l.customLambda ?? getMaterialData(l.materialId).lambda;
+      const lambda = l.customLambda ?? getMaterialData(l.materialId, false, basementExpCond).lambda;
       R_ptp_without_ins += l.thickness / lambda;
+      rWithoutInsTerms.push(`${fmtF(l.thickness, 4)}/${fmtF(lambda, 4)}`);
     }
   }
+  rWithoutInsTerms.push(`1/${fmtF(alpha_n_crawl, 1)}`);
 
-  // Расчет минимального требуемого сопротивления перекрытия над техподпольем R_min.пер (R_required):
-  // 1) Санитарно-гигиеническое требование (СП 2.04.01-2020 п. 6.1, ф-ла 6.1):
-  //    R_0.сг^тр = [n · (t_в - t_н)] / (Δt_в.п^норм · α_в.п)
-  const n_crawl_space = 0.6; // СП 2.04.01-2020 табл. 6.2 для перекрытий над техподпольями
+  const R_without_ins_symbolic = 'R_без ут = 1/α_в.п + Σ(δ_i / λ_i) + 1/α_н.п';
+  const R_without_ins_substituted = `${rWithoutInsTerms.join(' + ')} = ${fmtF(R_ptp_without_ins, 3)} м²·°C/Вт`;
+
+  // Расчет минимального требуемого сопротивления перекрытия над техподпольем R_min.пер:
+  // Перекрытие моделируется как внутреннее ограждение (n = 1) между 1-м этажом (t_в) и техподпольем
+  // с минимально допустимой температурой t_п.мин = +5 °C:
+  //   R_min.пер = [n · (t_в - t_п.мин)] / (Δt_в.п^норм · α_в)
+  const n_crawl_space = ov.n_basement ?? 1.0;
+  const t_p_min = ov.basement_t_p_min ?? T_P_MIN_CRAWL_SPACE;
   const delta_t_norm_sanitary = ov.delta_t_norm_basement ?? bTypeDef.delta_t_norm_floor;
-  const t_n_crawl_design = climate.t_coldest_5days_092;
   const R_sanitary_req_calc =
-    (n_crawl_space * (t_v - t_n_crawl_design)) / (delta_t_norm_sanitary * alpha_v_floor);
+    (n_crawl_space * (t_v - t_p_min)) / (delta_t_norm_sanitary * alpha_v_floor);
   const R_sanitary_req = +R_sanitary_req_calc.toFixed(2);
 
-  // 2) Нормативное сопротивление теплопередаче по энергосбережению (СН 2.04.02-2020 табл. 7.1):
-  //    R_т.норм.птп = R_т.норм · n = 2.5 · 0.6 = 1.50 м²·°С/Вт (или 2.0 / 1.2 по типу здания)
   const R_norm_table = bTypeDef.R_norm_basement;
-  const R_min_auto = +Math.max(R_sanitary_req, R_norm_table).toFixed(2);
+  const R_min_auto = R_sanitary_req;
   const isRMinManual = ov.R_norm_basement !== undefined;
   const R_ptp_min = isRMinManual ? ov.R_norm_basement! : R_min_auto;
 
-  const R_min_sanitary_formula = `[${fmtF(n_crawl_space, 1)} · (${fmtF(t_v, 1)} − (${fmtF(t_n_crawl_design, 1)}))] / (${fmtF(delta_t_norm_sanitary, 1)} · ${fmtF(alpha_v_floor, 1)}) = ${fmtF(R_sanitary_req, 2)} м²·°C/Вт`;
-  let R_min_formula_expr = `max(R_0.сг^тр = ${fmtF(R_sanitary_req, 2)}; R_т.норм.птп = ${fmtF(R_norm_table, 2)}) = ${fmtF(R_min_auto, 2)} м²·°C/Вт`;
-  if (isRMinManual) {
-    R_min_formula_expr += ` → принято пользователем: ${fmtF(R_ptp_min, 2)} м²·°C/Вт`;
-  }
+  const R_min_symbolic = 'R_min.пер = [n · (t_в − t_п.мин)] / (Δt_в.п^норм · α_в)';
+  const R_min_substituted = `[${fmtF(n_crawl_space, 1)} · (${fmtF(t_v, 1)} − ${fmtF(t_p_min, 1)})] / (${fmtF(delta_t_norm_sanitary, 1)} · ${fmtF(alpha_v_floor, 1)}) = ${fmtF(R_sanitary_req_calc, 4)} ≈ ${fmtF(R_sanitary_req, 2)} м²·°C/Вт`;
+  const R_min_sanitary_formula = `${R_min_symbolic} = ${R_min_substituted}`;
+  const R_min_formula_expr = isRMinManual
+    ? `${R_min_substituted} → принято вручную: ${fmtF(R_ptp_min, 2)} м²·°C/Вт`
+    : R_min_substituted;
+
   const customBaseInsLayer =
     filteredBaseCustomLayers.length > 0
       ? filteredBaseCustomLayers.find(
@@ -2781,16 +2768,22 @@ export function calculateCoursework(inputCipher: DecodedCipher | Partial<Decoded
     ov.basementInsulationConductivity ??
     (customBaseInsLayer && customBaseInsLayer.lambda > 0
       ? customBaseInsLayer.lambda
-      : expCond === 'А'
+      : basementExpCond === 'А'
       ? insDef.lambda_A
       : insDef.lambda_B);
+  const baseInsS = basementExpCond === 'А' ? insDef.s_A : insDef.s_B;
+
   const delta_base_ins_calc = (R_ptp_min - R_ptp_without_ins) * baseInsLambda;
+  const delta_ins_symbolic = 'δ_ут.расч = (R_min.пер − R_без ут) · λ_ут';
+  const delta_ins_substituted = `(${fmtF(R_ptp_min, 2)} − ${fmtF(R_ptp_without_ins, 3)}) · ${fmtF(baseInsLambda, 4)} = ${fmtF(delta_base_ins_calc, 4)} м (${fmtF(delta_base_ins_calc * 1000, 1)} мм)`;
+
   const delta_base_ins_adopted =
     ov.basementInsulationThickness !== undefined
       ? ov.basementInsulationThickness
       : customBaseInsLayer && customBaseInsLayer.thickness > 0
       ? customBaseInsLayer.thickness
       : +(Math.max(0.05, Math.ceil(delta_base_ins_calc * 100) / 100)).toFixed(2);
+
   // Пароизоляция перекрытия над техподпольем (опциональная, с редактированием всех параметров)
   let baseVaporBarrierLayer: CalculatedLayer | null = null;
   let baseVaporBarrierInfo: AppliedVaporBarrierInfo | null = null;
@@ -2839,42 +2832,68 @@ export function calculateCoursework(inputCipher: DecodedCipher | Partial<Decoded
     };
   }
 
-  const R_ptp_total = +(R_ptp_without_ins + delta_base_ins_adopted / baseInsLambda + baseVbRExact).toFixed(2);
+  const R_ptp_calculated_exact =
+    R_ptp_without_ins + delta_base_ins_adopted / baseInsLambda + baseVbRExact;
+  const R_ptp_calculated = +R_ptp_calculated_exact.toFixed(2);
+  const isRManual =
+    ov.basementROverride !== undefined &&
+    Number.isFinite(ov.basementROverride) &&
+    ov.basementROverride > 0;
+  const R_ptp_total = isRManual ? +ov.basementROverride!.toFixed(2) : R_ptp_calculated;
 
-  // Полный тепловой баланс технического подполья / подвала (СП 2.04.01-2020 Прил. К.1 / Прил. О):
-  // 1) Предварительный баланс №1 — с минимальным нормативным сопротивлением R_min.пер (R_ptp_min)
+  const rPtpTerms: string[] = [`1/${fmtF(alpha_v_floor, 1)}`];
+  for (const l of baseLayersConfig) {
+    const isIns = Boolean(l.isInsulation || l.materialId === 'insulation');
+    const d = isIns ? delta_base_ins_adopted : l.thickness;
+    const lambda = isIns
+      ? (l.customLambda ?? baseInsLambda)
+      : (l.customLambda ?? getMaterialData(l.materialId, false, basementExpCond).lambda);
+    rPtpTerms.push(`${fmtF(d, 4)}/${fmtF(lambda, 4)}`);
+  }
+  if (baseVbRExact > 0 && baseVaporBarrierLayer) {
+    rPtpTerms.push(`${fmtF(baseVaporBarrierLayer.thickness, 4)}/${fmtF(baseVaporBarrierLayer.lambda, 4)}`);
+  }
+  rPtpTerms.push(`1/${fmtF(alpha_n_crawl, 1)}`);
+
+  const R_ptp_symbolic = 'R_ПТП = 1/α_в.п + Σ(δ_i / λ_i) + 1/α_н.п';
+  const R_ptp_substituted = isRManual
+    ? `${rPtpTerms.join(' + ')} = ${fmtF(R_ptp_calculated_exact, 3)} ≈ ${fmtF(R_ptp_calculated, 2)} → принято вручную: ${fmtF(R_ptp_total, 2)} м²·°C/Вт`
+    : `${rPtpTerms.join(' + ')} = ${fmtF(R_ptp_calculated_exact, 3)} ≈ ${fmtF(R_ptp_total, 2)} м²·°C/Вт`;
+
+  // Полный тепловой баланс технического подполья / подвала (СП 2.04.01-2020 Прил. К.1):
+  // 1) Предварительный баланс №1 — с минимальным требуемым сопротивлением R_min.пер (R_ptp_min)
   const basementThermalBalanceMin = calculateBasementThermalBalance({
     plan: ov.basementPlan,
     t_v,
     t_out_design: climate.t_coldest_5days_092,
     R_ptp: R_ptp_min,
-    shibekoPipeWatts: totalPipeHeatWatts,
   });
 
-  // 2) Окончательный баланс №2 — с фактическим сопротивлением перекрытия с учетом утеплителя R_пер.ф (R_ptp_total)
+  // 2) Окончательный баланс №2 — с фактическим сопротивлением перекрытия R_пер (R_ptp_total)
   const basementThermalBalance = calculateBasementThermalBalance({
     plan: ov.basementPlan,
     t_v,
     t_out_design: climate.t_coldest_5days_092,
     R_ptp: R_ptp_total,
-    shibekoPipeWatts: totalPipeHeatWatts,
   });
 
+  const overrideP = ov.crawlSpacePipes;
   const t_p_crawl_space =
-    ov.crawlSpacePipes?.crawlSpaceTempOverride ?? basementThermalBalance.t_p_calculated;
-  const phi_p_crawl_space = ov.crawlSpacePipes?.crawlSpaceRHOverride ?? 75;
+    overrideP?.crawlSpaceTempOverride ?? basementThermalBalance.t_p_calculated;
+  const phi_p_crawl_space = overrideP?.crawlSpaceRHOverride ?? 75;
   const E_p = getSaturatedVaporPressure(t_p_crawl_space);
   const e_p_exact = (phi_p_crawl_space / 100) * E_p;
   const e_p = +e_p_exact.toFixed(2);
   const dew_point_basement = getDewPoint(e_p_exact);
 
-  const delta_t_floor = +((t_v - t_p_crawl_space) / (R_ptp_total * alpha_v_floor)).toFixed(2);
+  const delta_t_floor_exact = (t_v - t_p_crawl_space) / (R_ptp_total * alpha_v_floor);
+  const delta_t_floor = +delta_t_floor_exact.toFixed(2);
+  const delta_t_floor_symbolic = 'Δt_в.п = (t_в − t_п) / (R_ПТП · α_в.п)';
+  const delta_t_floor_substituted = `(${fmtF(t_v, 1)} − ${fmtF(t_p_crawl_space, 2)}) / (${fmtF(R_ptp_total, 2)} · ${fmtF(alpha_v_floor, 1)}) = ${fmtF(delta_t_floor, 2)} °C`;
   const tau_v_floor = +(t_v - delta_t_floor).toFixed(2);
 
-  const tau_v_basement_wall = +(
-    t_p_crawl_space -
-    (t_p_crawl_space - climate.t_coldest_5days_092) / (8.7 * basementThermalBalance.R_plinth)
-  ).toFixed(2);
+  const tau_v_basement_wall = basementThermalBalance.tau_v_plinth_above;
+  const tau_v_plinth_below = basementThermalBalance.tau_v_plinth_below;
 
   const baseLayersExactR: number[] = [];
   const baseLayersExactRp: number[] = [];
@@ -2906,9 +2925,9 @@ export function calculateCoursework(inputCipher: DecodedCipher | Partial<Decoded
     }
     const isIns = Boolean(l.isInsulation || l.materialId === 'insulation');
     const d = isIns ? delta_base_ins_adopted : l.thickness;
-    const baseMat = getMaterialData(l.materialId, isIns);
+    const baseMat = getMaterialData(l.materialId, isIns, basementExpCond);
     const lambda = isIns ? (l.customLambda ?? baseInsLambda) : (l.customLambda ?? baseMat.lambda);
-    const s = l.customS ?? baseMat.s;
+    const s = isIns ? (l.customS ?? baseInsS) : (l.customS ?? baseMat.s);
     const mu = l.customMu ?? baseMat.mu;
     const rExact = d / lambda;
     const rpExact = mu > 0 ? d / mu : 0;
@@ -2954,8 +2973,9 @@ export function calculateCoursework(inputCipher: DecodedCipher | Partial<Decoded
   const R_alpha_n_base_exact = 1 / alpha_n_crawl;
   const R_alpha_v_base = +R_alpha_v_base_exact.toFixed(4);
   const R_alpha_n_base = +R_alpha_n_base_exact.toFixed(4);
-  const total_R_base_exact =
-    R_alpha_v_base_exact + baseLayersExactR.reduce((s, r) => s + r, 0) + R_alpha_n_base_exact;
+  const total_R_base_exact = isRManual
+    ? R_ptp_total
+    : R_alpha_v_base_exact + baseLayersExactR.reduce((s, r) => s + r, 0) + R_alpha_n_base_exact;
   const total_R_base = +total_R_base_exact.toFixed(2);
   const total_Rp_base_exact =
     R_pv + baseLayersExactRp.reduce((s, rp) => s + rp, 0) + R_pn;
@@ -3142,49 +3162,63 @@ export function calculateCoursework(inputCipher: DecodedCipher | Partial<Decoded
 
   const baseMoistureRisk = basementMoisturePoints.some((p) => p.e >= p.E);
   const delta_t_floor_norm = ov.delta_t_norm_basement ?? bTypeDef.delta_t_norm_floor;
-  const baseRCompliant = isRMinManual
-    ? R_ptp_total >= R_ptp_min
-    : R_ptp_total >= R_ptp_min && R_ptp_total >= bTypeDef.R_norm_basement;
+  const baseRCompliant = R_ptp_total >= R_ptp_min;
+  const isCondensationOnWall =
+    tau_v_basement_wall <= dew_point_basement || tau_v_plinth_below <= dew_point_basement;
 
   const baseResult: BasementCalculationResult = {
     construction: baseDef,
     insulation: insDef,
+    insulationLambda: baseInsLambda,
+    insulationS: baseInsS,
     layers: baseLayersCalculated,
     R_without_insulation: +R_ptp_without_ins.toFixed(3),
-    delta_insulation_calc: +delta_base_ins_calc.toFixed(3),
+    R_without_ins_symbolic,
+    R_without_ins_substituted,
+    delta_insulation_calc: +delta_base_ins_calc.toFixed(4),
+    delta_ins_symbolic,
+    delta_ins_substituted,
     delta_insulation_adopted: delta_base_ins_adopted,
+    R_ptp_calculated,
     R_ptp: R_ptp_total,
+    isRManual,
+    R_ptp_symbolic,
+    R_ptp_substituted,
     R_required: R_ptp_min,
     R_ptp_min: R_ptp_min,
     R_sanitary_req: R_sanitary_req,
     R_norm_table: R_norm_table,
     n_crawl_space: n_crawl_space,
+    t_p_min,
     delta_t_norm_sanitary: delta_t_norm_sanitary,
     isRMinManual: isRMinManual,
+    R_min_symbolic,
+    R_min_substituted,
     R_min_formula_expr: R_min_formula_expr,
     R_min_sanitary_formula: R_min_sanitary_formula,
     alpha_v: alpha_v_floor,
     alpha_n: alpha_n_crawl,
     total_R_p: total_R_p_base,
     vaporBarrier: baseVaporBarrierInfo,
-    pipeHeatGains_total: totalPipeHeatWatts,
-    pipesDetails,
     crawlSpaceTemp_t_p: t_p_crawl_space,
     crawlSpaceRH: phi_p_crawl_space,
     E_p,
     e_p,
     delta_t_floor,
+    delta_t_floor_symbolic,
+    delta_t_floor_substituted,
     delta_t_floor_norm,
     tau_v_floor,
     tau_v_basement_wall,
+    tau_v_plinth_below,
     dew_point_basement,
-    isCondensationOnWall: tau_v_basement_wall <= dew_point_basement,
+    isCondensationOnWall,
     isRCompliant: baseRCompliant,
     isCompliant:
       baseRCompliant &&
       delta_t_floor <= delta_t_floor_norm &&
-      t_p_crawl_space >= 5.0 &&
-      tau_v_basement_wall > dew_point_basement,
+      t_p_crawl_space >= t_p_min &&
+      !isCondensationOnWall,
     moistureCondensationRisk: baseMoistureRisk,
     moisturePoints: basementMoisturePoints,
     crossSectionProfile: basementCrossSection,
@@ -3456,14 +3490,12 @@ export function calculateCoursework(inputCipher: DecodedCipher | Partial<Decoded
   const roofMinDeltaMm = Math.ceil(((roofReqEffective - R_roof_without_ins) * roofInsLambda) * 100) * 10;
   const roofSurfaceOk = roofResult.tau_v_min > roofResult.dew_point && roofResult.delta_t_actual <= roofResult.delta_t_norm;
 
-  const baseReqEffective = baseResult.isRMinManual
-    ? baseResult.R_required
-    : Math.max(baseResult.R_required, bTypeDef.R_norm_basement);
+  const baseReqEffective = baseResult.R_required;
   const baseDeficit = +Math.max(0, baseReqEffective - baseResult.R_ptp).toFixed(2);
   const baseMinDeltaMm = Math.max(50, Math.ceil(((baseReqEffective - R_ptp_without_ins) * baseInsLambda) * 100) * 10);
   const baseSurfaceOk =
     baseResult.delta_t_floor <= baseResult.delta_t_floor_norm &&
-    baseResult.crawlSpaceTemp_t_p >= 5.0 &&
+    baseResult.crawlSpaceTemp_t_p >= t_p_min &&
     !baseResult.isCondensationOnWall;
 
   const winReqEffective = Math.max(winResult.R_norm, bTypeDef.R_norm_window);
@@ -3521,16 +3553,16 @@ export function calculateCoursework(inputCipher: DecodedCipher | Partial<Decoded
       constructionCode: baseResult.construction.id,
       R_actual: baseResult.R_ptp,
       R_required: baseReqEffective,
-      R_norm_base: bTypeDef.R_norm_basement,
+      R_norm_base: baseReqEffective,
       deficit: baseDeficit,
       isRCompliant: baseResult.isRCompliant,
       isSurfaceTempCompliant: baseSurfaceOk,
       isFullyCompliant: baseResult.isCompliant,
-      normReference: `СН 2.04.02-2020, табл. 7.1; СП 2.04.01-2020 (Rт.ПТП ≥ ${baseReqEffective}, Δtв.п ≤ ${baseResult.delta_t_floor_norm} °C)`,
+      normReference: `СП 2.04.01-2020 (R_min.пер = ${baseReqEffective} м²·°С/Вт, Δt_в.п ≤ ${baseResult.delta_t_floor_norm} °C, t_п ≥ ${t_p_min} °C)`,
       warningMessage: !baseResult.isRCompliant
-        ? `Сопротивление теплопередаче перекрытия над техподпольем Rт.ПТП = ${baseResult.R_ptp} м²·°С/Вт ниже требуемого Rт.тр = ${baseReqEffective} м²·°С/Вт (дефицит ${baseDeficit} м²·°С/Вт).`
+        ? `Сопротивление теплопередаче перекрытия над техподпольем R_ПТП = ${baseResult.R_ptp} м²·°С/Вт ниже требуемого R_min.пер = ${baseReqEffective} м²·°С/Вт (дефицит ${baseDeficit} м²·°С/Вт).`
         : !baseSurfaceOk
-        ? `Нарушен тепловой режим техподполья: Δtв.п = ${baseResult.delta_t_floor} °C (норма ≤ ${baseResult.delta_t_floor_norm} °C), tп = ${baseResult.crawlSpaceTemp_t_p} °C (норма ≥ 5 °C).`
+        ? `Нарушен тепловой режим техподполья: Δt_в.п = ${baseResult.delta_t_floor} °C (норма ≤ ${baseResult.delta_t_floor_norm} °C), t_п = ${baseResult.crawlSpaceTemp_t_p} °C (норма ≥ ${t_p_min} °C), τ_в^НС = ${baseResult.tau_v_basement_wall} °C, τ_в^НСП = ${baseResult.tau_v_plinth_below} °C (t_р.п = ${baseResult.dew_point_basement} °C).`
         : null,
       recommendation: !baseResult.isRCompliant
         ? `Увеличьте толщину утеплителя перекрытия над подпольем до ${baseMinDeltaMm} мм.`
@@ -3580,6 +3612,8 @@ export function calculateCoursework(inputCipher: DecodedCipher | Partial<Decoded
       humidityRegimeName: getHumidityRegimeName(humidityRegime, t_v),
       exploitationConditions: expCond,
       operatingConditionMode: opMode,
+      basementExploitationConditions: basementExpCond,
+      basementOperatingConditionMode: basementOpMode,
       buildingTypeId: bTypeKey,
       buildingTypeName: bTypeDef.name,
       roundTemperaturesToOneDecimal: roundTempToOne,

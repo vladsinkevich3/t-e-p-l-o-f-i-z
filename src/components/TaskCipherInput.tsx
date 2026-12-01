@@ -436,13 +436,23 @@ export const TaskCipherInput: React.FC<TaskCipherInputProps> = ({
 
               <span className="text-slate-500">|</span>
 
-              <span className="text-slate-400">Расчетные условия (табл. 5.2):</span>
+              <span className="text-slate-400">Условия экспл. (табл. 5.2):</span>
               <span className={`px-2 py-0.5 rounded text-xs font-bold ${
                 calc.internalConditions.exploitationConditions === 'А'
                   ? 'bg-amber-400/20 text-amber-300 border border-amber-400/40'
                   : 'bg-blue-400/20 text-blue-300 border border-blue-400/40'
               }`}>
-                Условия {calc.internalConditions.exploitationConditions}
+                Стены/покр.: {calc.internalConditions.exploitationConditions}
+              </span>
+              <span
+                className={`px-2 py-0.5 rounded text-xs font-bold ${
+                  calc.internalConditions.basementExploitationConditions === 'А'
+                    ? 'bg-teal-400/20 text-teal-300 border border-teal-400/40'
+                    : 'bg-indigo-400/20 text-indigo-300 border border-indigo-400/40'
+                }`}
+                title="Примечание к табл. 5.2 СП 2.04.01-2020: при сухом и нормальном режимах для перекрытий над техподпольями (ПТП) принимаются условия А"
+              >
+                ПТП (прим. 5.2): {calc.internalConditions.basementExploitationConditions}
               </span>
             </div>
           </div>
@@ -727,7 +737,7 @@ export const TaskCipherInput: React.FC<TaskCipherInputProps> = ({
             ))}
           </select>
           <p className="text-[11px] text-slate-500 mt-2">
-            Трубопроводов: {calc.basement.pipesDetails.length} типоразмеров
+            Активных сетей (СП Прил. К.1): {calc.basement.thermalBalance.networks.filter((n) => n.config.enabled).length} • R_min={calc.basement.R_required}
           </p>
         </div>
 
@@ -756,6 +766,9 @@ export const TaskCipherInput: React.FC<TaskCipherInputProps> = ({
             {calc.internalConditions.exploitationConditions === 'А'
               ? `λА = ${calc.wall.insulation.lambda_A} Вт/(м·°С), sА = ${calc.wall.insulation.s_A}`
               : `λБ = ${calc.wall.insulation.lambda_B} Вт/(м·°С), sБ = ${calc.wall.insulation.s_B}`}
+            {calc.internalConditions.basementExploitationConditions !== calc.internalConditions.exploitationConditions
+              ? ` | ПТП (${calc.internalConditions.basementExploitationConditions}): λ = ${calc.basement.insulationLambda}`
+              : ''}
           </p>
         </div>
 

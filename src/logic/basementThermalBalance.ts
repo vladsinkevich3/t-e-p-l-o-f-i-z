@@ -131,7 +131,7 @@ export interface BasementNetworkCalcResult {
 }
 
 export interface BasementThermalBalanceResult {
-  balanceMode: 'sp_k1' | 'shibeko_o';
+  balanceMode: 'sp_k1';
   dimensionInputMode: 'area_long' | 'two_sides';
   floorArea: number; // F_пол, м²
   longSide: number; // L, м
@@ -168,7 +168,6 @@ export interface BasementThermalBalanceResult {
   activeBranches: BasementNetworkBranchResult[];
   sum_U_pipes: number; // Σ(F_труб / R_из), Вт/°C
   sum_Q_pipes_num: number; // Σ(t_i · F_труб / R_из), Вт
-  shibekoPipeWatts: number; // Σ(q_i^5 · l_i), Вт (для режима shibeko_o)
   balanceNumerator: number; // числитель формулы t_п
   balanceDenominator: number; // знаменатель формулы t_п
   balanceEquationSymbolic: string; // Полное символьное уравнение баланса (Q_приход = Q_расход)
@@ -179,6 +178,10 @@ export interface BasementThermalBalanceResult {
   t_p_calculated: number; // вычисленная температура воздуха в подвале t_п, °C
   tau_v_plinth_above: number; // τ_в^НС (надземная часть цоколя), °C
   tau_v_plinth_below: number; // τ_в^НСП (подземная заглубленная часть цоколя, R_1=2.1), °C
+  tau_v_plinth_above_symbolic: string;
+  tau_v_plinth_above_substituted: string;
+  tau_v_plinth_below_symbolic: string;
+  tau_v_plinth_below_substituted: string;
 }
 
 export function normalizeBasementNetworks(
@@ -203,11 +206,10 @@ export function calculateBasementThermalBalance(params: {
   t_v: number;
   t_out_design: number; // t_х.5(0.92)
   R_ptp: number;
-  shibekoPipeWatts: number;
 }): BasementThermalBalanceResult {
-  const { plan, t_v, t_out_design, R_ptp, shibekoPipeWatts } = params;
+  const { plan, t_v, t_out_design, R_ptp } = params;
 
-  const balanceMode: 'sp_k1' | 'shibeko_o' = plan?.balanceMode === 'shibeko_o' ? 'shibeko_o' : 'sp_k1';
+  const balanceMode = 'sp_k1' as const;
   const longSide = Math.max(2, Number(plan?.longSide ?? 25.3));
   const useTwoSides =
     plan?.dimensionInputMode === 'two_sides' &&
@@ -544,25 +546,13 @@ export function calculateBasementThermalBalance(params: {
   const U_floor_exact = sum_F_over_R_floor_exact;
   const U_ceiling_exact = floorArea / Math.max(0.1, R_ptp);
 
-  let balanceNumeratorExact: number;
-  let balanceDenominatorExact: number;
-
-  if (balanceMode === 'shibeko_o') {
-    // Режим по Приложению О (Шибеко): теплопоступления труб заданы в Вт (Σq_i^5 · l_i)
-    balanceNumeratorExact =
-      t_out_design * (U_plinth_exact + U_floor_exact + G_vent_exact) +
-      t_v * U_ceiling_exact +
-      shibekoPipeWatts;
-    balanceDenominatorExact = U_plinth_exact + U_floor_exact + G_vent_exact + U_ceiling_exact;
-  } else {
-    // Режим СП 2.04.01-2020 Прил. К.1 (как в примере 0000.pdf): через площади и сопротивления изоляции сетей СО, ГВС, ТС
-    balanceNumeratorExact =
-      t_out_design * (U_plinth_exact + U_floor_exact + G_vent_exact) +
-      t_v * U_ceiling_exact +
-      sum_Q_pipes_num_exact;
-    balanceDenominatorExact =
-      U_plinth_exact + U_floor_exact + G_vent_exact + U_ceiling_exact + sum_U_pipes_exact;
-  }
+  // Методика СП 2.04.01-2020 Прил. К.1: через площади и сопротивления изоляции сетей СО, ГВС, ТС
+  const balanceNumeratorExact =
+    t_out_design * (U_plinth_exact + U_floor_exact + G_vent_exact) +
+    t_v * U_ceiling_exact +
+    sum_Q_pipes_num_exact;
+  const balanceDenominatorExact =
+    U_plinth_exact + U_floor_exact + G_vent_exact + U_ceiling_exact + sum_U_pipes_exact;
 
   const t_p_calculated =
     balanceDenominatorExact > 0
@@ -572,47 +562,32 @@ export function calculateBasementThermalBalance(params: {
   // Формирование полного уравнения теплового баланса с подстановкой всех чисел
   const fN = (v: number, d = 2) => v.toFixed(d).replace('.', ',');
   const fT = (t: number) => (t < 0 ? `(${fN(t, 1)})` : fN(t, 1));
+  const fTp = (t: number) => (t < 0 ? `(${fN(t, 2)})` : fN(t, 2));
   const rPtpShow = fN(Math.max(0.1, R_ptp), 2);
   const ventCoeffExpr = `0,28·${fN(volume, 2)}·${fN(airExchangeRate, 2)}·1,0·${fN(rho_out, 2)}`;
 
-  let balanceEquationSymbolic: string;
-  let balanceNumeratorSubstituted: string;
-  let balanceDenominatorSubstituted: string;
-  let balanceLinearSubstituted: string;
+  const pipeSymTerms = activeBranches.length > 0
+    ? activeBranches.map((b) => `(t[${b.label}] − tп)·F/Rиз`).join(' + ')
+    : '0';
+  const pipeNumTerms = activeBranches.length > 0
+    ? activeBranches.map((b) => `(${fN(b.temp, 0)}·${fN(b.area, 2)})/${fN(b.R_ins, 2)}`).join(' + ')
+    : '0';
+  const pipeDenTerms = activeBranches.length > 0
+    ? activeBranches.map((b) => `${fN(b.area, 2)}/${fN(b.R_ins, 2)}`).join(' + ')
+    : '0';
+  const pipeLinearTerms = activeBranches.length > 0
+    ? activeBranches.map((b) => `(${fN(b.temp, 0)} − tп)·(${fN(b.area, 2)}/${fN(b.R_ins, 2)})`).join(' + ')
+    : '0';
+
+  const balanceEquationSymbolic =
+    `Qпер + ΣQтруб = Qцок + Qпол + Qинф  ⇔  (tв − tп)·Fпер/Rпер + ${pipeSymTerms} = (tп − tн)·Fцок/Rцок + (tп − tн)·Fпол/Rпол + 0,28·Vп·nа·cв·ρн·(tп − tн)`;
+  const balanceNumeratorSubstituted =
+    `(${fT(t_out_design)}·${fN(area_plinth, 2)})/${fN(R_plinth, 2)} + (${fT(t_out_design)}·${fN(totalFloorGroundArea, 2)})/${fN(R_floor_eq, 2)} + (${ventCoeffExpr}·${fT(t_out_design)}) + (${fN(t_v, 1)}·${fN(floorArea, 1)})/${rPtpShow} + ${pipeNumTerms}`;
+  const balanceDenominatorSubstituted =
+    `${fN(area_plinth, 2)}/${fN(R_plinth, 2)} + ${fN(totalFloorGroundArea, 2)}/${fN(R_floor_eq, 2)} + (${ventCoeffExpr}) + ${fN(floorArea, 1)}/${rPtpShow} + ${pipeDenTerms}`;
+  const balanceLinearSubstituted =
+    `(${fN(t_v, 1)} − tп)·(${fN(floorArea, 1)}/${rPtpShow}) + ${pipeLinearTerms} = (tп − ${fT(t_out_design)})·(${fN(area_plinth, 2)}/${fN(R_plinth, 2)}) + (tп − ${fT(t_out_design)})·(${fN(totalFloorGroundArea, 2)}/${fN(R_floor_eq, 2)}) + ${ventCoeffExpr}·(tп − ${fT(t_out_design)})`;
   const balanceReducedEquation = `${fN(balanceDenominatorExact, 2)} · tп = ${fN(balanceNumeratorExact, 2)}  ⇒  tп = ${fN(balanceNumeratorExact, 2)} / ${fN(balanceDenominatorExact, 2)} = ${fN(t_p_calculated, 2)} °C`;
-
-  if (balanceMode === 'shibeko_o') {
-    balanceEquationSymbolic =
-      'Qпер + ΣQтруб = Qцок + Qпол + Qинф  ⇔  (tв − tп)·Fпер/Rпер + Σ(qᵢ⁵·lᵢ) = (tп − tн)·Fцок/Rцок + (tп − tн)·Fпол/Rпол + 0,28·Vп·nа·cв·ρн·(tп − tн)';
-    balanceNumeratorSubstituted =
-      `(${fT(t_out_design)}·${fN(area_plinth, 2)})/${fN(R_plinth, 2)} + (${fT(t_out_design)}·${fN(totalFloorGroundArea, 2)})/${fN(R_floor_eq, 2)} + (${ventCoeffExpr}·${fT(t_out_design)}) + (${fN(t_v, 1)}·${fN(floorArea, 1)})/${rPtpShow} + ${fN(shibekoPipeWatts, 1)}`;
-    balanceDenominatorSubstituted =
-      `${fN(area_plinth, 2)}/${fN(R_plinth, 2)} + ${fN(totalFloorGroundArea, 2)}/${fN(R_floor_eq, 2)} + (${ventCoeffExpr}) + ${fN(floorArea, 1)}/${rPtpShow}`;
-    balanceLinearSubstituted =
-      `(${fN(t_v, 1)} − tп)·(${fN(floorArea, 1)}/${rPtpShow}) + ${fN(shibekoPipeWatts, 1)} = (tп − ${fT(t_out_design)})·(${fN(area_plinth, 2)}/${fN(R_plinth, 2)}) + (tп − ${fT(t_out_design)})·(${fN(totalFloorGroundArea, 2)}/${fN(R_floor_eq, 2)}) + ${ventCoeffExpr}·(tп − ${fT(t_out_design)})`;
-  } else {
-    const pipeSymTerms = activeBranches.length > 0
-      ? activeBranches.map((b) => `(t[${b.label}] − tп)·F/Rиз`).join(' + ')
-      : '0';
-    const pipeNumTerms = activeBranches.length > 0
-      ? activeBranches.map((b) => `(${fN(b.temp, 0)}·${fN(b.area, 2)})/${fN(b.R_ins, 2)}`).join(' + ')
-      : '0';
-    const pipeDenTerms = activeBranches.length > 0
-      ? activeBranches.map((b) => `${fN(b.area, 2)}/${fN(b.R_ins, 2)}`).join(' + ')
-      : '0';
-    const pipeLinearTerms = activeBranches.length > 0
-      ? activeBranches.map((b) => `(${fN(b.temp, 0)} − tп)·(${fN(b.area, 2)}/${fN(b.R_ins, 2)})`).join(' + ')
-      : '0';
-
-    balanceEquationSymbolic =
-      `Qпер + ΣQтруб = Qцок + Qпол + Qинф  ⇔  (tв − tп)·Fпер/Rпер + ${pipeSymTerms} = (tп − tн)·Fцок/Rцок + (tп − tн)·Fпол/Rпол + 0,28·Vп·nа·cв·ρн·(tп − tн)`;
-    balanceNumeratorSubstituted =
-      `(${fT(t_out_design)}·${fN(area_plinth, 2)})/${fN(R_plinth, 2)} + (${fT(t_out_design)}·${fN(totalFloorGroundArea, 2)})/${fN(R_floor_eq, 2)} + (${ventCoeffExpr}·${fT(t_out_design)}) + (${fN(t_v, 1)}·${fN(floorArea, 1)})/${rPtpShow} + ${pipeNumTerms}`;
-    balanceDenominatorSubstituted =
-      `${fN(area_plinth, 2)}/${fN(R_plinth, 2)} + ${fN(totalFloorGroundArea, 2)}/${fN(R_floor_eq, 2)} + (${ventCoeffExpr}) + ${fN(floorArea, 1)}/${rPtpShow} + ${pipeDenTerms}`;
-    balanceLinearSubstituted =
-      `(${fN(t_v, 1)} − tп)·(${fN(floorArea, 1)}/${rPtpShow}) + ${pipeLinearTerms} = (tп − ${fT(t_out_design)})·(${fN(area_plinth, 2)}/${fN(R_plinth, 2)}) + (tп − ${fT(t_out_design)})·(${fN(totalFloorGroundArea, 2)}/${fN(R_floor_eq, 2)}) + ${ventCoeffExpr}·(tп − ${fT(t_out_design)})`;
-  }
 
   // Проверка конденсации на внутренней поверхности надземной (τ_в^НС) и подземной (τ_в^НСП) частей цоколя
   // α_в.цок = 8.7 Вт/(м²·°C) по СП 2.04.01 табл. 6.4 (стены)
@@ -625,6 +600,11 @@ export function calculateBasementThermalBalance(params: {
     t_p_calculated -
     (t_p_calculated - t_out_design) / (alpha_v_plinth * FLOOR_ZONE_RESISTANCES[0])
   ).toFixed(2);
+
+  const tau_v_plinth_above_symbolic = 'τ_в^НС = tп − (tп − tн) / (α_в · R_цок)';
+  const tau_v_plinth_above_substituted = `${fTp(t_p_calculated)} − (${fTp(t_p_calculated)} − ${fT(t_out_design)}) / (8,7 · ${fN(R_plinth, 2)}) = ${fN(tau_v_plinth_above, 2)} °C`;
+  const tau_v_plinth_below_symbolic = 'τ_в^НСП = tп − (tп − tн) / (α_в · R_1)';
+  const tau_v_plinth_below_substituted = `${fTp(t_p_calculated)} − (${fTp(t_p_calculated)} − ${fT(t_out_design)}) / (8,7 · ${fN(FLOOR_ZONE_RESISTANCES[0], 1)}) = ${fN(tau_v_plinth_below, 2)} °C`;
 
   return {
     balanceMode,
@@ -664,7 +644,6 @@ export function calculateBasementThermalBalance(params: {
     activeBranches,
     sum_U_pipes: +sum_U_pipes_exact.toFixed(3),
     sum_Q_pipes_num: +sum_Q_pipes_num_exact.toFixed(2),
-    shibekoPipeWatts: +shibekoPipeWatts.toFixed(1),
     balanceNumerator: +balanceNumeratorExact.toFixed(2),
     balanceDenominator: +balanceDenominatorExact.toFixed(3),
     balanceEquationSymbolic,
@@ -675,5 +654,9 @@ export function calculateBasementThermalBalance(params: {
     t_p_calculated,
     tau_v_plinth_above,
     tau_v_plinth_below,
+    tau_v_plinth_above_symbolic,
+    tau_v_plinth_above_substituted,
+    tau_v_plinth_below_symbolic,
+    tau_v_plinth_below_substituted,
   };
 }

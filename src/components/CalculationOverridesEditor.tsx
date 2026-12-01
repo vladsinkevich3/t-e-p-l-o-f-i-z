@@ -17,9 +17,13 @@ import {
   DecodedCipher, 
   CalculationOverrides, 
   CustomLayerOverride, 
-  CustomPipeSectionOverride
+  BasementNetworkConfig
 } from '../logic/decodeCipher';
 import { FullCourseworkCalculation } from '../logic/calculations';
+import {
+  DEFAULT_BASEMENT_NETWORKS,
+  normalizeBasementNetworks,
+} from '../logic/basementThermalBalance';
 import { getCityClimate } from '../data/climate';
 import { BuildingTypeId, BUILDING_TYPES } from '../data/buildingTypes';
 import {
@@ -120,6 +124,8 @@ export const CalculationOverridesEditor: React.FC<CalculationOverridesEditorProp
 
   const sortedMaterials = getSortedMaterialsList();
   const activeExpCond = calc.internalConditions.exploitationConditions;
+  const activeBasementExpCond = calc.internalConditions.basementExploitationConditions;
+  const layerTargetCond = selectedLayersTarget === 'basement' ? activeBasementExpCond : activeExpCond;
   const tColdest3Days092 = +(
     (calc.climate.t_coldest_day_092 + calc.climate.t_coldest_5days_092) /
     2
@@ -650,7 +656,7 @@ export const CalculationOverridesEditor: React.FC<CalculationOverridesEditorProp
                   <div className="flex items-center justify-between">
                     <span className="font-bold text-slate-200 text-sm">Подполье ({cipher.basementCode})</span>
                     <span className="text-[11px] text-slate-500 font-mono">
-                      принято: {baseAdoptedMm} мм
+                      принято: {baseAdoptedMm} мм (расч. {(calc.basement.delta_insulation_calc * 1000).toFixed(1)} мм)
                     </span>
                   </div>
 
@@ -673,7 +679,7 @@ export const CalculationOverridesEditor: React.FC<CalculationOverridesEditorProp
 
                   <div>
                     <label className="text-[11px] text-slate-400 block mb-1">
-                      Теплопроводность λут (усл. {activeExpCond}), Вт/(м·°C):
+                      Теплопроводность λут (ПТП усл. {activeBasementExpCond}), Вт/(м·°C):
                     </label>
                     <NumericInput
                       allowEmpty
@@ -681,11 +687,37 @@ export const CalculationOverridesEditor: React.FC<CalculationOverridesEditorProp
                       max={2}
                       value={
                         currentOverrides.basementInsulationConductivity ??
-                        (activeExpCond === 'А' ? calc.basement.insulation.lambda_A : calc.basement.insulation.lambda_B)
+                        calc.basement.insulationLambda
                       }
                       onChange={(v) => updateOverrideField('basementInsulationConductivity', v)}
                       className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white font-mono text-xs outline-none"
                     />
+                  </div>
+
+                  <div>
+                    <label className="text-[11px] text-slate-400 block mb-1">
+                      Сопротивление R_ПТП (пусто = авто {calc.basement.R_ptp_calculated.toFixed(2)}), м²·°C/Вт:
+                    </label>
+                    <div className="flex items-center gap-1.5">
+                      <NumericInput
+                        allowEmpty
+                        min={0.2}
+                        max={20}
+                        placeholder={calc.basement.R_ptp_calculated.toFixed(2)}
+                        value={currentOverrides.basementROverride}
+                        onChange={(v) => updateOverrideField('basementROverride', v)}
+                        className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-teal-300 font-mono text-xs outline-none"
+                      />
+                      {currentOverrides.basementROverride !== undefined && (
+                        <button
+                          type="button"
+                          onClick={() => updateOverrideField('basementROverride', undefined)}
+                          className="px-2 py-1 rounded bg-rose-950/40 text-rose-300 hover:bg-rose-900/50 border border-rose-800/40 text-[10px] cursor-pointer"
+                        >
+                          Сброс
+                        </button>
+                      )}
+                    </div>
                   </div>
 
                   <div className="flex items-center gap-1 text-[10px] pt-1">
@@ -810,8 +842,8 @@ export const CalculationOverridesEditor: React.FC<CalculationOverridesEditorProp
                               handleUpdateLayer(idx, {
                                 materialId: mat.id,
                                 materialName: mat.name,
-                                lambda: activeExpCond === 'А' ? mat.lambda_A : mat.lambda_B,
-                                s: activeExpCond === 'А' ? mat.s_A : mat.s_B,
+                                lambda: layerTargetCond === 'А' ? mat.lambda_A : mat.lambda_B,
+                                s: layerTargetCond === 'А' ? mat.s_A : mat.s_B,
                                 mu: mat.mu,
                                 isInsulation: layer.isHollowSlab ? false : mat.category === 'insulation',
                               });
@@ -819,14 +851,14 @@ export const CalculationOverridesEditor: React.FC<CalculationOverridesEditorProp
                             className="w-full bg-slate-950 border border-slate-800 rounded px-1.5 py-1 text-[10px] text-cyan-300 outline-none focus:border-cyan-500 cursor-pointer"
                             title="Подставить характеристики материала из СП 2.04.01-2020 (табл. Д.1)"
                           >
-                            <option value="">↳ Выбрать материал из СП 2.04.01-2020 (усл. {activeExpCond})...</option>
+                            <option value="">↳ Выбрать материал из СП 2.04.01-2020 (усл. {layerTargetCond})...</option>
                             {MATERIAL_CATEGORY_ORDER.map((cat) => (
                               <optgroup key={cat} label={MATERIAL_CATEGORY_LABELS[cat]}>
                                 {sortedMaterials
                                   .filter((m) => m.category === cat)
                                   .map((m) => (
                                     <option key={m.id} value={m.id}>
-                                      {m.name} (λ={activeExpCond === 'А' ? m.lambda_A : m.lambda_B}, s={activeExpCond === 'А' ? m.s_A : m.s_B}, μ={m.mu})
+                                      {m.name} (λ={layerTargetCond === 'А' ? m.lambda_A : m.lambda_B}, s={layerTargetCond === 'А' ? m.s_A : m.s_B}, μ={m.mu})
                                     </option>
                                   ))}
                               </optgroup>
@@ -1356,7 +1388,52 @@ export const CalculationOverridesEditor: React.FC<CalculationOverridesEditorProp
                     </div>
                     <div className="text-[10px] text-slate-400 mt-1 flex items-center justify-between">
                       <span>Режим: <strong>{calc.internalConditions.humidityRegimeName}</strong></span>
-                      <span>Фактически: <strong>Условия {calc.internalConditions.exploitationConditions}</strong></span>
+                      <span>Стены/покр.: <strong>Условия {calc.internalConditions.exploitationConditions}</strong></span>
+                    </div>
+
+                    <div className="mt-3 pt-3 border-t border-slate-800/80">
+                      <label className="text-[11px] font-semibold text-teal-300 block mb-1">
+                        Условия эксплуатации перекрытия ПТП (Примечание к табл. 5.2):
+                      </label>
+                      <div className="grid grid-cols-3 gap-1.5 text-[11px]">
+                        <button
+                          type="button"
+                          onClick={() => updateOverrideField('basementOperatingConditionMode', undefined)}
+                          className={`p-1.5 rounded-lg border text-center font-medium transition cursor-pointer ${
+                            !currentOverrides.basementOperatingConditionMode || currentOverrides.basementOperatingConditionMode === 'auto'
+                              ? 'bg-teal-950/80 border-teal-500 text-teal-200'
+                              : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-slate-200'
+                          }`}
+                        >
+                          Авто (Прим. 5.2)
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => updateOverrideField('basementOperatingConditionMode', 'A')}
+                          className={`p-1.5 rounded-lg border text-center font-medium transition cursor-pointer ${
+                            currentOverrides.basementOperatingConditionMode === 'A'
+                              ? 'bg-amber-950/80 border-amber-500 text-amber-200'
+                              : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-slate-200'
+                          }`}
+                        >
+                          Условия А
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => updateOverrideField('basementOperatingConditionMode', 'B')}
+                          className={`p-1.5 rounded-lg border text-center font-medium transition cursor-pointer ${
+                            currentOverrides.basementOperatingConditionMode === 'B'
+                              ? 'bg-indigo-950/80 border-indigo-500 text-indigo-200'
+                              : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-slate-200'
+                          }`}
+                        >
+                          Условия Б
+                        </button>
+                      </div>
+                      <div className="text-[10px] text-slate-400 mt-1 flex items-center justify-between">
+                        <span>Для сухого/нормального режима ПТП → А</span>
+                        <span>ПТП: <strong className="text-teal-300">Условия {calc.internalConditions.basementExploitationConditions}</strong></span>
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -1434,8 +1511,20 @@ export const CalculationOverridesEditor: React.FC<CalculationOverridesEditorProp
                   <NumericInput
                     allowEmpty
                     min={0.1}
-                    value={currentOverrides.n_basement ?? 0.6}
+                    value={currentOverrides.n_basement ?? calc.basement.n_crawl_space}
                     onChange={(v) => updateOverrideField('n_basement', v)}
+                    className="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1 text-white text-xs outline-none"
+                  />
+                </div>
+
+                <div className="p-2.5 bg-slate-950 border border-slate-800 rounded-lg">
+                  <label className="text-[11px] text-slate-400 font-sans block mb-1">tп.мин подполья, °C:</label>
+                  <NumericInput
+                    allowEmpty
+                    min={-10}
+                    max={25}
+                    value={currentOverrides.basement_t_p_min ?? calc.basement.t_p_min}
+                    onChange={(v) => updateOverrideField('basement_t_p_min', v)}
                     className="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1 text-white text-xs outline-none"
                   />
                 </div>
@@ -1474,18 +1563,19 @@ export const CalculationOverridesEditor: React.FC<CalculationOverridesEditorProp
                 </div>
 
                 <div className="p-2.5 bg-slate-950 border border-slate-800 rounded-lg">
-                  <label className="text-[11px] text-slate-400 font-sans block mb-1">Rт.норм пола, м²·°С/Вт:</label>
+                  <label className="text-[11px] text-slate-400 font-sans block mb-1">R_min.пер (авто {calc.basement.R_sanitary_req}), м²·°С/Вт:</label>
                   <NumericInput
                     allowEmpty
-                    min={0.5}
-                    value={currentOverrides.R_norm_basement ?? (BUILDING_TYPES[calc.internalConditions.buildingTypeId]?.R_norm_basement ?? 2.5)}
+                    min={0.2}
+                    placeholder={calc.basement.R_sanitary_req.toFixed(2)}
+                    value={currentOverrides.R_norm_basement}
                     onChange={(v) => updateOverrideField('R_norm_basement', v)}
                     className="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1 text-white text-xs outline-none"
                   />
                 </div>
 
                 <div className="p-2.5 bg-slate-950 border border-slate-800 rounded-lg">
-                  <label className="text-[11px] text-slate-400 font-sans block mb-1">Δt пола подполья, °C:</label>
+                  <label className="text-[11px] text-slate-400 font-sans block mb-1">Δtв.п^норм пола, °C:</label>
                   <NumericInput
                     allowEmpty
                     min={0.5}
@@ -1548,181 +1638,134 @@ export const CalculationOverridesEditor: React.FC<CalculationOverridesEditorProp
                 </div>
               </div>
 
-              {/* Crawl space pipes manager */}
+              {/* Crawl space networks manager (СП 2.04.01-2020 Прил. К.1) */}
               <div className="p-4 rounded-xl bg-slate-950/70 border border-slate-800 space-y-4 font-mono">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-800 pb-2.5">
                   <div>
                     <span className="font-semibold text-slate-200 block text-xs font-sans">
-                      Трубопроводы отопления и ГВС в техподполье:
+                      Инженерные сети в техническом подполье (СП 2.04.01-2020 Прил. К.1):
                     </span>
                     <span className="text-[11px] text-slate-400 font-sans">
-                      Добавляйте и редактируйте любое количество участков (tт, dу, lᵢ). Потери qᵢ⁵ рассчитываются по Приложению О.
+                      Настройте сети СО, ГВС и ТС (контур, длина l, внутренний диаметр dвн, толщина и λ изоляции, температуры).
                     </span>
                   </div>
-                  <div className="flex items-center gap-2">
+                  {currentOverrides.basementPlan?.networks && (
                     <button
                       type="button"
-                      onClick={() => {
-                        const currentList: CustomPipeSectionOverride[] =
-                          currentOverrides.crawlSpacePipes?.customPipes &&
-                          currentOverrides.crawlSpacePipes.customPipes.length > 0
-                            ? [...currentOverrides.crawlSpacePipes.customPipes]
-                            : calc.basement.pipesDetails.map((p) => ({
-                                temp: p.temp,
-                                dy: p.dy,
-                                length: p.length,
-                              }));
-                        const last = currentList[currentList.length - 1] || { temp: 70, dy: 25, length: 10 };
-                        currentList.push({
-                          temp: last.temp,
-                          dy: last.dy,
-                          length: 10,
-                        });
-                        updateOverrideField('crawlSpacePipes', {
-                          ...currentOverrides.crawlSpacePipes,
-                          customPipes: currentList,
-                        });
-                      }}
-                      className="flex items-center space-x-1 px-2.5 py-1 rounded bg-teal-600 hover:bg-teal-500 text-white text-xs font-sans font-semibold cursor-pointer transition"
+                      onClick={() =>
+                        updateOverrideField('basementPlan', {
+                          ...currentOverrides.basementPlan,
+                          networks: DEFAULT_BASEMENT_NETWORKS.map((n) => ({ ...n })),
+                        })
+                      }
+                      className="flex items-center space-x-1 px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-sans cursor-pointer transition"
                     >
-                      <Plus className="w-3.5 h-3.5" />
-                      <span>Добавить участок</span>
+                      <RotateCcw className="w-3 h-3" />
+                      <span>Сбросить сети</span>
                     </button>
-                    {currentOverrides.crawlSpacePipes?.customPipes && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          updateOverrideField('crawlSpacePipes', {
-                            ...currentOverrides.crawlSpacePipes,
-                            customPipes: undefined,
-                            pipe1_temp: undefined,
-                            pipe1_dy: undefined,
-                            pipe1_length: undefined,
-                            pipe2_temp: undefined,
-                            pipe2_dy: undefined,
-                            pipe2_length: undefined,
-                            pipe3_temp: undefined,
-                            pipe3_dy: undefined,
-                            pipe3_length: undefined,
-                          });
-                        }}
-                        className="flex items-center space-x-1 px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-sans cursor-pointer transition"
-                      >
-                        <RotateCcw className="w-3 h-3" />
-                        <span>Сбросить</span>
-                      </button>
-                    )}
-                  </div>
+                  )}
                 </div>
 
-                {/* Таблица участков */}
+                {/* Таблица сетей СО/ГВС/ТС */}
                 <div className="overflow-x-auto">
                   <table className="w-full text-left text-xs border-collapse">
                     <thead>
                       <tr className="border-b border-slate-800 text-slate-400 bg-slate-900/50">
-                        <th className="p-1.5 font-sans">№</th>
-                        <th className="p-1.5 font-sans">tт, °C</th>
-                        <th className="p-1.5 font-sans">dу, мм</th>
-                        <th className="p-1.5 font-sans">lᵢ, м</th>
-                        <th className="p-1.5 font-sans">qᵢ⁵, Вт/м</th>
-                        <th className="p-1.5 font-sans">Qᵢ, Вт</th>
-                        <th className="p-1.5 font-sans text-right">Удалить</th>
+                        <th className="p-1.5 font-sans">Вкл</th>
+                        <th className="p-1.5 font-sans">Сеть</th>
+                        <th className="p-1.5 font-sans">Контур</th>
+                        <th className="p-1.5 font-sans">Длина l, м</th>
+                        <th className="p-1.5 font-sans">dвн, мм</th>
+                        <th className="p-1.5 font-sans">δиз, мм</th>
+                        <th className="p-1.5 font-sans">λиз</th>
+                        <th className="p-1.5 font-sans">tпод / tобр, °C</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-800/40">
-                      {(
-                        currentOverrides.crawlSpacePipes?.customPipes ||
-                        calc.basement.pipesDetails.map((p) => ({
-                          temp: p.temp,
-                          dy: p.dy,
-                          length: p.length,
-                        }))
-                      ).map((p, idx, arr) => {
-                        const qLinear = calc.basement.pipesDetails[idx]?.q_heat_loss ?? 15;
-                        const qTot = +(qLinear * (p.length || 0)).toFixed(1);
+                      {normalizeBasementNetworks(currentOverrides.basementPlan?.networks).map((net, idx, arr) => {
+                        const patchNet = (patch: Partial<BasementNetworkConfig>) => {
+                          const nextList = arr.map((item, i) => (i === idx ? { ...item, ...patch } : item));
+                          updateOverrideField('basementPlan', {
+                            ...currentOverrides.basementPlan,
+                            networks: nextList,
+                          });
+                        };
                         return (
-                          <tr key={idx} className="hover:bg-slate-900/30">
-                            <td className="p-1.5 text-slate-400 font-semibold">{idx + 1}</td>
+                          <tr key={net.id} className="hover:bg-slate-900/30">
                             <td className="p-1.5">
-                              <NumericInput
-                                min={20}
-                                max={150}
-                                value={p.temp}
-                                onChange={(v) => {
-                                  if (v === undefined) return;
-                                  const list = [
-                                    ...(currentOverrides.crawlSpacePipes?.customPipes || arr),
-                                  ];
-                                  list[idx] = { ...list[idx], temp: v };
-                                  updateOverrideField('crawlSpacePipes', {
-                                    ...currentOverrides.crawlSpacePipes,
-                                    customPipes: list,
-                                  });
-                                }}
-                                className="w-16 bg-slate-950 border border-slate-700 rounded px-1.5 py-0.5 text-amber-300 font-bold text-xs outline-none"
+                              <input
+                                type="checkbox"
+                                checked={net.enabled}
+                                onChange={(e) => patchNet({ enabled: e.target.checked })}
+                                className="accent-teal-500 cursor-pointer"
                               />
                             </td>
-                            <td className="p-1.5">
+                            <td className="p-1.5 font-sans font-semibold text-slate-200">{net.shortName}</td>
+                            <td className="p-1.5 font-sans">
                               <select
-                                value={p.dy}
-                                onChange={(e) => {
-                                  const list = [
-                                    ...(currentOverrides.crawlSpacePipes?.customPipes || arr),
-                                  ];
-                                  list[idx] = { ...list[idx], dy: Number(e.target.value) || 25 };
-                                  updateOverrideField('crawlSpacePipes', {
-                                    ...currentOverrides.crawlSpacePipes,
-                                    customPipes: list,
-                                  });
-                                }}
+                                value={net.contourMode}
+                                onChange={(e) => patchNet({ contourMode: e.target.value as 'split' | 'single' })}
                                 className="bg-slate-950 border border-slate-700 rounded px-1.5 py-0.5 text-white text-xs outline-none"
                               >
-                                {[15, 20, 25, 32, 40, 50, 65, 70, 80, 100, 125, 150].map((dVal) => (
-                                  <option key={dVal} value={dVal}>
-                                    dвн {dVal}
-                                  </option>
-                                ))}
+                                <option value="split">Подача+обратка</option>
+                                <option value="single">Одиночный</option>
                               </select>
                             </td>
                             <td className="p-1.5">
                               <NumericInput
                                 min={0}
-                                value={p.length}
-                                onChange={(v) => {
-                                  if (v === undefined) return;
-                                  const list = [
-                                    ...(currentOverrides.crawlSpacePipes?.customPipes || arr),
-                                  ];
-                                  list[idx] = { ...list[idx], length: v };
-                                  updateOverrideField('crawlSpacePipes', {
-                                    ...currentOverrides.crawlSpacePipes,
-                                    customPipes: list,
-                                  });
-                                }}
-                                className="w-20 bg-slate-950 border border-slate-700 rounded px-1.5 py-0.5 text-blue-300 font-semibold text-xs outline-none"
+                                value={net.totalLength}
+                                onChange={(v) => v !== undefined && patchNet({ totalLength: v })}
+                                className="w-16 bg-slate-950 border border-slate-700 rounded px-1.5 py-0.5 text-blue-300 font-semibold text-xs outline-none"
                               />
                             </td>
-                            <td className="p-1.5 text-slate-300">{qLinear}</td>
-                            <td className="p-1.5 text-emerald-400 font-semibold">{qTot}</td>
-                            <td className="p-1.5 text-right">
-                              <button
-                                type="button"
-                                disabled={arr.length <= 1}
-                                onClick={() => {
-                                  if (arr.length <= 1) return;
-                                  const list = [
-                                    ...(currentOverrides.crawlSpacePipes?.customPipes || arr),
-                                  ];
-                                  list.splice(idx, 1);
-                                  updateOverrideField('crawlSpacePipes', {
-                                    ...currentOverrides.crawlSpacePipes,
-                                    customPipes: list,
-                                  });
-                                }}
-                                className="p-1 rounded text-slate-400 hover:text-rose-400 hover:bg-rose-950/40 disabled:opacity-20 cursor-pointer transition"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
+                            <td className="p-1.5">
+                              <NumericInput
+                                min={5}
+                                max={300}
+                                value={net.diameterMm}
+                                onChange={(v) => v !== undefined && patchNet({ diameterMm: v })}
+                                className="w-14 bg-slate-950 border border-slate-700 rounded px-1.5 py-0.5 text-white text-xs outline-none"
+                              />
+                            </td>
+                            <td className="p-1.5">
+                              <NumericInput
+                                min={1}
+                                max={200}
+                                value={net.insulationThicknessMm}
+                                onChange={(v) => v !== undefined && patchNet({ insulationThicknessMm: v })}
+                                className="w-14 bg-slate-950 border border-slate-700 rounded px-1.5 py-0.5 text-white text-xs outline-none"
+                              />
+                            </td>
+                            <td className="p-1.5">
+                              <NumericInput
+                                min={0.01}
+                                max={1}
+                                value={net.insulationLambda}
+                                onChange={(v) => v !== undefined && patchNet({ insulationLambda: v })}
+                                className="w-16 bg-slate-950 border border-slate-700 rounded px-1.5 py-0.5 text-white text-xs outline-none"
+                              />
+                            </td>
+                            <td className="p-1.5 flex items-center gap-1">
+                              <NumericInput
+                                min={10}
+                                max={180}
+                                value={net.t_supply}
+                                onChange={(v) => v !== undefined && patchNet({ t_supply: v })}
+                                className="w-14 bg-slate-950 border border-slate-700 rounded px-1.5 py-0.5 text-amber-300 font-bold text-xs outline-none"
+                              />
+                              {net.contourMode === 'split' && (
+                                <>
+                                  <span className="text-slate-500">/</span>
+                                  <NumericInput
+                                    min={10}
+                                    max={150}
+                                    value={net.t_return}
+                                    onChange={(v) => v !== undefined && patchNet({ t_return: v })}
+                                    className="w-14 bg-slate-950 border border-slate-700 rounded px-1.5 py-0.5 text-cyan-300 font-bold text-xs outline-none"
+                                  />
+                                </>
+                              )}
                             </td>
                           </tr>
                         );

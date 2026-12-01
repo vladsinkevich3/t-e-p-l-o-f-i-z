@@ -8,23 +8,18 @@ import React from 'react';
 import { FullCourseworkCalculation } from '../logic/calculations';
 import {
   DecodedCipher,
-  CustomPipeSectionOverride,
   BasementPlanOverride,
   BasementNetworkConfig,
   BasementActiveWalls,
   BasementCornerHeights,
   Zone1WallHeightMode,
 } from '../logic/decodeCipher';
-import { APPENDIX_O_DIAMETERS_MM } from '../data/normative';
 import { BASEMENT_VB_PLACEMENTS } from '../data/vaporBarriers';
 import {
   CheckCircle2,
   AlertTriangle,
-  Flame,
   Droplets,
   Layers,
-  Plus,
-  Trash2,
   RotateCcw,
   Calculator,
   Ruler,
@@ -45,8 +40,6 @@ interface BasementCalculatorProps {
   onOpenAutoCad?: () => void;
 }
 
-const STANDARD_TEMPS_C = [50, 60, 70, 80, 90, 95, 100, 105];
-
 export const BasementCalculator: React.FC<BasementCalculatorProps> = ({
   calc,
   cipher,
@@ -59,13 +52,9 @@ export const BasementCalculator: React.FC<BasementCalculatorProps> = ({
   const tb = basement.thermalBalance;
   const tbMin = basement.thermalBalanceMin;
   const basementCheck = calc.normativeChecks.find((c) => c.id === 'basement');
-  const alphaVFloor = cipher?.overrides?.alpha_v_basement ?? 8.7;
-  const alphaNCrawl = cipher?.overrides?.alpha_n_basement ?? 8.7;
-  const baseInsLambda =
-    cipher?.overrides?.basementInsulationConductivity ??
-    (internalConditions.exploitationConditions === 'А'
-      ? basement.insulation.lambda_A
-      : basement.insulation.lambda_B);
+  const alphaVFloor = basement.alpha_v;
+  const alphaNCrawl = basement.alpha_n;
+  const baseInsLambda = basement.insulationLambda;
   const baseSumRLayers = +basement.layers.reduce((sum, l) => sum + l.R, 0).toFixed(3);
   const baseSumDLayers = +basement.layers.reduce((sum, l) => sum + l.D, 0).toFixed(2);
   const baseSumRpLayers = +basement.layers.reduce((sum, l) => sum + l.R_p, 0).toFixed(3);
@@ -90,6 +79,59 @@ export const BasementCalculator: React.FC<BasementCalculatorProps> = ({
     onChangeCipher({
       ...cipher,
       overrides: nextOverrides,
+    });
+  };
+
+  const handleTPMinChange = (val: number | undefined) => {
+    if (!cipher || !onChangeCipher || val === undefined) return;
+    onChangeCipher({
+      ...cipher,
+      overrides: {
+        ...cipher.overrides,
+        basement_t_p_min: +val.toFixed(1),
+      },
+    });
+  };
+
+  const handleTPMinReset = () => {
+    if (!cipher || !onChangeCipher) return;
+    const nextOverrides = { ...cipher.overrides };
+    delete nextOverrides.basement_t_p_min;
+    onChangeCipher({
+      ...cipher,
+      overrides: nextOverrides,
+    });
+  };
+
+  const handleBasementRChange = (val: number | undefined) => {
+    if (!cipher || !onChangeCipher || val === undefined || val <= 0) return;
+    onChangeCipher({
+      ...cipher,
+      overrides: {
+        ...cipher.overrides,
+        basementROverride: +val.toFixed(2),
+      },
+    });
+  };
+
+  const handleBasementRReset = () => {
+    if (!cipher || !onChangeCipher) return;
+    const nextOverrides = { ...cipher.overrides };
+    delete nextOverrides.basementROverride;
+    onChangeCipher({
+      ...cipher,
+      overrides: nextOverrides,
+    });
+  };
+
+  const handleBasementOpModeChange = (mode: 'auto' | 'A' | 'B') => {
+    if (!cipher || !onChangeCipher) return;
+    onChangeCipher({
+      ...cipher,
+      overrides: {
+        ...cipher.overrides,
+        basementOperatingConditionMode: mode,
+      },
     });
   };
 
@@ -141,83 +183,7 @@ export const BasementCalculator: React.FC<BasementCalculatorProps> = ({
     updateBasementPlan({ networks: nextNetworks });
   };
 
-  const updatePipesList = (nextPipes: CustomPipeSectionOverride[] | undefined) => {
-    if (!cipher || !onChangeCipher) return;
-    onChangeCipher({
-      ...cipher,
-      overrides: {
-        ...cipher.overrides,
-        crawlSpacePipes: {
-          ...cipher.overrides?.crawlSpacePipes,
-          customPipes: nextPipes,
-        },
-      },
-    });
-  };
 
-  const getCurrentPipesForEdit = (): CustomPipeSectionOverride[] =>
-    basement.pipesDetails.map((p) => ({
-      temp: p.temp,
-      dy: p.dy,
-      length: p.length,
-    }));
-
-  const handlePipeFieldChange = (
-    idx: number,
-    field: 'temp' | 'dy' | 'length',
-    rawValue: number
-  ) => {
-    const list = getCurrentPipesForEdit();
-    if (!list[idx]) return;
-    list[idx] = {
-      ...list[idx],
-      [field]: isNaN(rawValue) ? 0 : rawValue,
-    };
-    updatePipesList(list);
-  };
-
-  const handleAddPipeSection = () => {
-    const list = getCurrentPipesForEdit();
-    const last = list[list.length - 1] || { temp: 70, dy: 25, length: 10 };
-    list.push({
-      temp: last.temp,
-      dy: last.dy,
-      length: 10,
-    });
-    updatePipesList(list);
-  };
-
-  const handleRemovePipeSection = (idx: number) => {
-    const list = getCurrentPipesForEdit();
-    if (list.length <= 1) return;
-    list.splice(idx, 1);
-    updatePipesList(list);
-  };
-
-  const handleResetVariantPipes = () => {
-    if (!cipher || !onChangeCipher) return;
-    onChangeCipher({
-      ...cipher,
-      overrides: {
-        ...cipher.overrides,
-        crawlSpacePipes: {
-          ...cipher.overrides?.crawlSpacePipes,
-          pipe1_temp: undefined,
-          pipe1_dy: undefined,
-          pipe1_length: undefined,
-          pipe2_temp: undefined,
-          pipe2_dy: undefined,
-          pipe2_length: undefined,
-          pipe3_temp: undefined,
-          pipe3_dy: undefined,
-          pipe3_length: undefined,
-          customPipes: undefined,
-        },
-      },
-    });
-  };
-
-  const hasCustomPipes = Boolean(cipher?.overrides?.crawlSpacePipes?.customPipes);
 
   // SVG schematic coordinates for equivalent rectangle L x B with 4 zones inset only from active walls
   const svgW = 340;
@@ -362,22 +328,25 @@ export const BasementCalculator: React.FC<BasementCalculatorProps> = ({
                 : 'bg-rose-950/40 border-rose-500/50'
             }`}
           >
-            <span className="text-xs text-slate-400 block">Перекрытие Rт.ПТП</span>
+            <span className="text-xs text-slate-400 block">
+              Перекрытие Rт.ПТП {basement.isRManual ? '(ручное)' : ''}
+            </span>
             <div
+              data-testid="basement-summary-rptp"
               className={`text-xl font-bold font-mono mt-1 ${
                 basement.isRCompliant ? 'text-white' : 'text-rose-400'
               }`}
             >
-              {basement.R_ptp} <span className="text-xs font-sans text-slate-400">м²·°С/Вт</span>
+              {basement.R_ptp.toFixed(2)} <span className="text-xs font-sans text-slate-400">м²·°С/Вт</span>
             </div>
             <span
               className={`text-[11px] block mt-1 ${
-                basement.isRCompliant ? 'text-slate-500' : 'text-rose-300'
+                basement.isRCompliant ? 'text-slate-400' : 'text-rose-300'
               }`}
             >
               {basement.isRCompliant
-                ? `Норма: ≥ ${basement.R_required} | Δtв.п = ${basement.delta_t_floor}°C`
-                : `Ниже нормы (${basement.R_required}) на ${(basement.R_required - basement.R_ptp).toFixed(2)}`}
+                ? `Норма: ≥ ${basement.R_required.toFixed(2)} | Δtв.п = ${basement.delta_t_floor}°C`
+                : `Ниже нормы (${basement.R_required.toFixed(2)}) на ${(basement.R_required - basement.R_ptp).toFixed(2)}`}
             </span>
           </div>
 
@@ -414,130 +383,242 @@ export const BasementCalculator: React.FC<BasementCalculatorProps> = ({
         onOpenOverridesEditor={onOpenOverridesEditor}
       />
 
-      {/* 0. РАСЧЕТ И ИЗМЕНЕНИЕ Rmin.пер (Rтреб) */}
+      {/* 0. УСЛОВИЯ ЭКСПЛУАТАЦИИ ПТП, РАСЧЕТ Rmin.пер И RПТП */}
       <div
         data-testid="basement-rmin-card"
         className="bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-xl space-y-4"
       >
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-800 pb-4">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-slate-800 pb-4">
           <div>
-            <div className="flex items-center space-x-2">
+            <div className="flex flex-wrap items-center gap-2">
               <Scale className="w-5 h-5 text-amber-400" />
               <h3 className="text-base font-semibold text-white">
-                Расчет R<sub>min.пер</sub> (R<sub>треб</sub>) перекрытия над техподпольем
+                Расчет R<sub>min.пер</sub> и сопротивления перекрытия R<sub>ПТП</sub>
               </h3>
               {basement.isRMinManual ? (
                 <span
                   data-testid="basement-rmin-badge-manual"
                   className="text-[11px] font-medium bg-amber-950/80 text-amber-300 border border-amber-500/50 rounded-full px-2.5 py-0.5"
                 >
-                  Ручное значение
+                  Rmin задано вручную
                 </span>
               ) : (
                 <span
                   data-testid="basement-rmin-badge-auto"
                   className="text-[11px] font-medium bg-teal-950/80 text-teal-300 border border-teal-500/50 rounded-full px-2.5 py-0.5"
                 >
-                  Нормативный расчет
+                  Авторасчет Rmin
                 </span>
               )}
+              <span
+                data-testid="basement-exp-cond-badge"
+                className="text-[11px] font-medium bg-blue-950/80 text-blue-300 border border-blue-500/50 rounded-full px-2.5 py-0.5"
+              >
+                ПТП: условия «{internalConditions.basementExploitationConditions}» (λ<sub>ут</sub>={baseInsLambda})
+              </span>
             </div>
             <p className="text-xs text-slate-400 mt-1">
-              Минимальное требуемое сопротивление определяется как максимум из санитарно-гигиенического требования (СП 2.04.01-2020 п. 6.1) и нормы энергосбережения (СН 2.04.02-2020 табл. 7.1). Вы можете изменить его вручную — расчетная толщина утеплителя δ<sub>ут</sub> и Баланс №1 сразу пересчитаются.
+              По примечанию к табл. 5.2 СП 2.04.01-2020 перекрытия над техподпольем для помещений с нормальным влажностным режимом рассчитываются для <b>условий эксплуатации А</b> (тогда как стены и покрытие — Б). Перекрытие рассчитывается как внутреннее ограждение (n = {basement.n_crawl_space}) между t<sub>в</sub> и минимально допустимой t<sub>п.мин</sub> = +{basement.t_p_min} °C.
             </p>
           </div>
 
           {cipher && onChangeCipher && (
-            <div className="flex items-center gap-2.5 shrink-0 bg-slate-950/90 p-2.5 rounded-xl border border-slate-800">
-              <div className="text-right">
-                <label className="text-[11px] text-slate-300 block font-semibold">
-                  R<sub>min.пер</sub> (R<sub>треб</sub>):
-                </label>
-                <span className="text-[10px] text-slate-400 font-mono">
-                  {basement.isRMinManual ? 'задано вручную' : `норма: ${Math.max(basement.R_sanitary_req, basement.R_norm_table).toFixed(2)}`}
-                </span>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              {/* Селектор условий эксплуатации ПТП */}
+              <div
+                data-testid="basement-op-cond-selector"
+                className="inline-flex p-1 bg-slate-950 rounded-xl border border-slate-800 text-[11px]"
+              >
+                {(
+                  [
+                    ['auto', 'Авто (Прим. 5.2)'],
+                    ['A', 'Условия А'],
+                    ['B', 'Условия Б'],
+                  ] as const
+                ).map(([mode, label]) => (
+                  <button
+                    key={mode}
+                    type="button"
+                    data-testid={`basement-op-cond-${mode}`}
+                    onClick={() => handleBasementOpModeChange(mode)}
+                    className={`px-2.5 py-1 rounded-lg font-medium transition cursor-pointer ${
+                      internalConditions.basementOperatingConditionMode === mode
+                        ? 'bg-blue-600 text-white shadow'
+                        : 'text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
               </div>
-              <NumericInput
-                aria-label="Минимальное требуемое сопротивление перекрытия Rmin"
-                data-testid="basement-rmin-input"
-                min={0.1}
-                max={10.0}
-                step={0.01}
-                value={basement.R_required}
-                disabled={!cipher || !onChangeCipher}
-                onChange={handleRMinChange}
-                className="w-24 bg-slate-900 border border-amber-500/50 focus:border-amber-400 rounded-lg px-2.5 py-1.5 text-amber-300 font-mono font-bold text-sm outline-none text-center"
-              />
-              <span className="text-xs text-slate-400 font-sans">м²·°С/Вт</span>
-              {basement.isRMinManual && (
-                <button
-                  type="button"
-                  data-testid="basement-rmin-reset"
-                  onClick={handleRMinReset}
-                  className="flex items-center space-x-1 px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-medium cursor-pointer transition"
-                  title="Сбросить к нормативному значению"
-                >
-                  <RotateCcw className="w-3.5 h-3.5 text-amber-400" />
-                  <span>Сброс</span>
-                </button>
-              )}
             </div>
           )}
         </div>
 
-        {/* 3 карточки с подробным раскрытием вычислений */}
+        {/* Редактируемые параметры: tп.мин, Rmin.пер и фактическое RПТП */}
+        {cipher && onChangeCipher && (
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+            <div className="flex items-center justify-between gap-2 bg-slate-950/90 p-3 rounded-xl border border-slate-800">
+              <div>
+                <label className="text-[11px] text-slate-300 block font-semibold">
+                  t<sub>п.мин</sub> подполья:
+                </label>
+                <span className="text-[10px] text-slate-400 font-mono">
+                  по умолчанию +5,0 °C
+                </span>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <NumericInput
+                  aria-label="Минимально допустимая температура подполья tп.мин"
+                  data-testid="basement-tp-min-input"
+                  min={-20}
+                  max={25}
+                  step={0.5}
+                  value={basement.t_p_min}
+                  onChange={handleTPMinChange}
+                  className="w-20 bg-slate-900 border border-teal-500/50 focus:border-teal-400 rounded-lg px-2 py-1 text-teal-300 font-mono font-bold text-sm outline-none text-center"
+                />
+                <span className="text-xs text-slate-400">°C</span>
+                {cipher.overrides?.basement_t_p_min !== undefined && (
+                  <button
+                    type="button"
+                    data-testid="basement-tp-min-reset"
+                    onClick={handleTPMinReset}
+                    className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 cursor-pointer"
+                    title="Сбросить tп.мин к +5,0 °C"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5 text-teal-400" />
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between gap-2 bg-slate-950/90 p-3 rounded-xl border border-slate-800">
+              <div>
+                <label className="text-[11px] text-slate-300 block font-semibold">
+                  R<sub>min.пер</sub> (требуемое):
+                </label>
+                <span className="text-[10px] text-slate-400 font-mono">
+                  {basement.isRMinManual ? `расчет: ${basement.R_sanitary_req.toFixed(2)}` : 'авторасчет'}
+                </span>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <NumericInput
+                  aria-label="Минимальное требуемое сопротивление перекрытия Rmin"
+                  data-testid="basement-rmin-input"
+                  min={0.1}
+                  max={10.0}
+                  step={0.01}
+                  value={basement.R_required}
+                  onChange={handleRMinChange}
+                  className="w-20 bg-slate-900 border border-amber-500/50 focus:border-amber-400 rounded-lg px-2 py-1 text-amber-300 font-mono font-bold text-sm outline-none text-center"
+                />
+                <span className="text-xs text-slate-400">м²·°С/Вт</span>
+                {basement.isRMinManual && (
+                  <button
+                    type="button"
+                    data-testid="basement-rmin-reset"
+                    onClick={handleRMinReset}
+                    className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 cursor-pointer"
+                    title="Сбросить Rmin к расчетному значению"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5 text-amber-400" />
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between gap-2 bg-slate-950/90 p-3 rounded-xl border border-emerald-500/30">
+              <div>
+                <label className="text-[11px] text-slate-300 block font-semibold">
+                  R<sub>ПТП</sub> (принятое в Балансе №2):
+                </label>
+                <span className="text-[10px] text-slate-400 font-mono">
+                  {basement.isRManual ? `по слоям: ${basement.R_ptp_calculated.toFixed(2)}` : 'по слоям ПТП'}
+                </span>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <NumericInput
+                  aria-label="Сопротивление теплопередаче перекрытия RПТП"
+                  data-testid="basement-rptp-input"
+                  min={0.1}
+                  max={15.0}
+                  step={0.01}
+                  value={basement.R_ptp}
+                  onChange={handleBasementRChange}
+                  className="w-20 bg-slate-900 border border-emerald-500/50 focus:border-emerald-400 rounded-lg px-2 py-1 text-emerald-300 font-mono font-bold text-sm outline-none text-center"
+                />
+                <span className="text-xs text-slate-400">м²·°С/Вт</span>
+                {basement.isRManual && (
+                  <button
+                    type="button"
+                    data-testid="basement-rptp-reset"
+                    onClick={handleBasementRReset}
+                    className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 cursor-pointer"
+                    title="Сбросить RПТП к сумме слоев"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5 text-emerald-400" />
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* 3 карточки с подробным раскрытием символьных формул и числовой подстановки */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs font-mono">
           <div className="bg-slate-950 p-3.5 rounded-xl border border-slate-800/90 space-y-1.5">
             <span className="text-slate-300 font-sans block text-[11px] font-semibold">
-              1. Санитарно-гигиеническое требование (СП 2.04.01-2020 ф-ла 6.1):
+              1. Минимальное требуемое сопротивление R<sub>min.пер</sub>:
             </span>
             <div className="text-teal-300 text-[11px]">
-              R₀.сг<sup>тр</sup> = [n · (t<sub>в</sub> − t<sub>н</sub>)] / (Δt<sub>в.п</sub><sup>норм</sup> · α<sub>в.п</sub>)
+              {basement.R_min_symbolic}
             </div>
-            <div className="text-slate-300 text-[11px]">
-              = [0,6 · ({internalConditions.t_v} − ({climate.t_coldest_5days_092}))] / ({basement.delta_t_norm_sanitary} · {basement.alpha_v})
+            <div className="text-slate-300 text-[11px] break-words">
+              = {basement.R_min_substituted}
             </div>
             <div className="text-teal-300 font-bold text-sm pt-0.5">
-              = {basement.R_sanitary_req.toFixed(2)} <span className="text-xs font-normal text-slate-400">м²·°С/Вт</span>
+              R<sub>min.пер</sub> = {basement.R_required.toFixed(2)} <span className="text-xs font-normal text-slate-400">м²·°С/Вт</span>
             </div>
             <span className="text-[10px] text-slate-400 font-sans block pt-1 border-t border-slate-900">
-              n = 0,6 (табл. 6.2); Δt<sub>в.п</sub><sup>норм</sup> = {basement.delta_t_norm_sanitary}°C; α<sub>в.п</sub> = {basement.alpha_v} Вт/(м²·°С)
+              n = {basement.n_crawl_space}; t<sub>п.мин</sub> = +{basement.t_p_min}°C; Δt<sub>в.п</sub><sup>норм</sup> = {basement.delta_t_norm_sanitary}°C; α<sub>в</sub> = {basement.alpha_v}
             </span>
           </div>
 
           <div className="bg-slate-950 p-3.5 rounded-xl border border-slate-800/90 space-y-1.5">
             <span className="text-slate-300 font-sans block text-[11px] font-semibold">
-              2. Требование энергосбережения (СН 2.04.02-2020 табл. 7.1):
+              2. Без утеплителя R<sub>без ут</sub> и расчет утеплителя δ<sub>ут</sub>:
             </span>
             <div className="text-blue-300 text-[11px]">
-              R<sub>т.норм.птп</sub> = R<sub>т.норм</sub> · n = 2,5 · 0,6
+              {basement.R_without_ins_symbolic}
             </div>
-            <div className="text-blue-300 font-bold text-sm pt-0.5">
-              = {basement.R_norm_table.toFixed(2)} <span className="text-xs font-normal text-slate-400">м²·°С/Вт</span>
+            <div className="text-slate-300 text-[11px] break-words">
+              = {basement.R_without_ins_substituted}
             </div>
-            <span className="text-[10px] text-slate-400 font-sans block pt-1 border-t border-slate-900">
-              Тип здания: «{internalConditions.buildingTypeName}», базовое R<sub>т.норм</sub> = 2,5; с n = 0,6 → {basement.R_norm_table.toFixed(2)} м²·°С/Вт
-            </span>
+            <div className="text-blue-300 text-[11px] pt-1 border-t border-slate-900">
+              {basement.delta_ins_symbolic}
+            </div>
+            <div className="text-slate-200 text-[11px] break-words">
+              = {basement.delta_ins_substituted} → принято <b>{Math.round(basement.delta_insulation_adopted * 1000)} мм</b>
+            </div>
           </div>
 
-          <div className="bg-slate-950 p-3.5 rounded-xl border border-amber-500/40 space-y-1.5">
-            <span className="text-amber-300 font-sans block text-[11px] font-semibold">
-              3. Итоговое R<sub>min.пер</sub> и расчет утеплителя:
+          <div className="bg-slate-950 p-3.5 rounded-xl border border-emerald-500/40 space-y-1.5">
+            <span className="text-emerald-300 font-sans block text-[11px] font-semibold">
+              3. Фактическое R<sub>ПТП</sub> и Баланс №1 (при R<sub>min.пер</sub>):
             </span>
-            <div className="text-amber-200 text-[11px] break-words">
-              R<sub>min.пер</sub> = max(R₀.сг<sup>тр</sup>; R<sub>т.норм.птп</sub>) = max({basement.R_sanitary_req.toFixed(2)}; {basement.R_norm_table.toFixed(2)}) = <b className="text-white">{Math.max(basement.R_sanitary_req, basement.R_norm_table).toFixed(2)}</b>
+            <div className="text-emerald-300 text-[11px]">
+              {basement.R_ptp_symbolic}
             </div>
-            {basement.isRMinManual && (
-              <div className="text-amber-300 text-xs font-bold">
-                → Принято пользователем: R<sub>min.пер</sub> = {basement.R_required.toFixed(2)} м²·°С/Вт
-              </div>
-            )}
-            <div className="text-slate-300 text-[11px] pt-1 border-t border-slate-900 space-y-0.5">
+            <div className="text-slate-300 text-[11px] break-words">
+              = {basement.R_ptp_substituted}
+            </div>
+            <div className="text-amber-300 text-[11px] pt-1 border-t border-slate-900 space-y-0.5">
               <div>
-                • Баланс №1: U<sub>пер(1)</sub> = {tbMin.floorArea} / {basement.R_required.toFixed(2)} = <b>{tbMin.U_ceiling} Вт/°С</b> → <b>t<sub>п(1)</sub> = {tbMin.t_p_calculated}°C</b>
+                Баланс №1: U<sub>пер(1)</sub> = {tbMin.floorArea} / {basement.R_required.toFixed(2)} = <b>{tbMin.U_ceiling} Вт/°С</b> → <b>t<sub>п(1)</sub> = {tbMin.t_p_calculated}°C</b>
               </div>
-              <div>
-                • δ<sub>ут.расч</sub> = ({basement.R_required.toFixed(2)} − {basement.R_without_insulation.toFixed(3)}) · {baseInsLambda} = <b>{basement.delta_insulation_calc} м</b>
+              <div className="text-emerald-300">
+                Баланс №2: U<sub>пер(2)</sub> = {tb.floorArea} / {basement.R_ptp.toFixed(2)} = <b>{tb.U_ceiling} Вт/°С</b> → <b>t<sub>п(2)</sub> = {tb.t_p_calculated}°C</b>
               </div>
             </div>
           </div>
@@ -949,7 +1030,7 @@ export const BasementCalculator: React.FC<BasementCalculatorProps> = ({
                     />
                   </div>
                   <div className="flex items-center gap-1">
-                    {([8.7, 12, 6, 17] as const).map((aVal) => (
+                    {([11, 17, 12, 8.7] as const).map((aVal) => (
                       <button
                         key={aVal}
                         type="button"
@@ -1211,50 +1292,22 @@ export const BasementCalculator: React.FC<BasementCalculatorProps> = ({
         </div>
       </div>
 
-      {/* 2. ИНЖЕНЕРНЫЕ СЕТИ И ТЕПЛОВОЙ БАЛАНС ПОДВАЛА */}
+      {/* 2. ИНЖЕНЕРНЫЕ СЕТИ И ТЕПЛОВОЙ БАЛАНС ПОДВАЛА (СП 2.04.01-2020 Прил. К.1) */}
       <div className="bg-slate-900 border border-slate-800 rounded-2xl p-6 shadow-xl space-y-5">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 border-b border-slate-800 pb-4">
           <div>
             <h3 className="text-base font-semibold text-white flex items-center space-x-2">
               <Network className="w-5 h-5 text-amber-400" />
-              <span>2. Инженерные сети в подвале и тепловой баланс (нахождение tп)</span>
+              <span>2. Инженерные сети в подвале и тепловой баланс (СП 2.04.01-2020, Прил. К.1)</span>
             </h3>
             <p className="text-xs text-slate-400 mt-1">
               Выберите учитываемые сети (СО, ГВС, ТС), введите общую длину контура, укажите одиночный контур или разделенный на подачу и обратку, и температуры теплоносителя.
             </p>
           </div>
-
-          {cipher && onChangeCipher && (
-            <div className="inline-flex p-1 bg-slate-950 rounded-xl border border-slate-800 text-xs shrink-0 self-start">
-              <button
-                type="button"
-                onClick={() => updateBasementPlan({ balanceMode: 'sp_k1' })}
-                className={`px-3 py-1.5 rounded-lg font-semibold transition cursor-pointer ${
-                  tb.balanceMode === 'sp_k1'
-                    ? 'bg-teal-600 text-white shadow'
-                    : 'text-slate-400 hover:text-white'
-                }`}
-              >
-                СП 2.04.01 Прил. К.1 (СО/ГВС/ТС)
-              </button>
-              <button
-                type="button"
-                onClick={() => updateBasementPlan({ balanceMode: 'shibeko_o' })}
-                className={`px-3 py-1.5 rounded-lg font-semibold transition cursor-pointer ${
-                  tb.balanceMode === 'shibeko_o'
-                    ? 'bg-amber-600 text-white shadow'
-                    : 'text-slate-400 hover:text-white'
-                }`}
-              >
-                Прил. О Шибеко (участки)
-              </button>
-            </div>
-          )}
         </div>
 
-        {/* Режим СП 2.04.01 Прил. К.1: Карточки инженерных сетей СО, ГВС, ТС */}
-        {tb.balanceMode === 'sp_k1' ? (
-          <div className="space-y-4">
+        {/* Карточки инженерных сетей СО, ГВС, ТС */}
+        <div className="space-y-4">
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
               {tb.networks.map((net) => {
                 const cfg = net.config;
@@ -1492,166 +1545,7 @@ export const BasementCalculator: React.FC<BasementCalculatorProps> = ({
                 </table>
               </div>
             )}
-          </div>
-        ) : (
-          /* Режим Прил. О Шибеко: интерактивная таблица участков трубопроводов */
-          <div className="space-y-4">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-              <p className="text-xs text-slate-400">
-                Режим Приложения О (А. С. Шибеко): добавляйте и редактируйте участки трубопроводов (tт, dу, lᵢ).
-              </p>
-              {cipher && onChangeCipher && (
-                <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={handleAddPipeSection}
-                    className="flex items-center space-x-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-teal-600 hover:bg-teal-500 text-white shadow transition cursor-pointer"
-                  >
-                    <Plus className="w-3.5 h-3.5" />
-                    <span>Добавить участок</span>
-                  </button>
-                  {hasCustomPipes && (
-                    <button
-                      type="button"
-                      onClick={handleResetVariantPipes}
-                      className="flex items-center space-x-1.5 px-3 py-1.5 rounded-xl text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition cursor-pointer"
-                    >
-                      <RotateCcw className="w-3.5 h-3.5" />
-                      <span>Сбросить по варианту ({basement.construction.id})</span>
-                    </button>
-                  )}
-                </div>
-              )}
-            </div>
-
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs border-collapse">
-                <thead>
-                  <tr className="border-b border-slate-800 text-slate-400 bg-slate-950/60 font-semibold">
-                    <th className="py-2.5 px-3">№</th>
-                    <th className="py-2.5 px-3">Температура tт (°C)</th>
-                    <th className="py-2.5 px-3">Диаметр dу (мм)</th>
-                    <th className="py-2.5 px-3">Длина lᵢ (м)</th>
-                    <th className="py-2.5 px-3">qᵢ⁵ (Вт/м)</th>
-                    <th className="py-2.5 px-3">Qᵢ = qᵢ⁵·lᵢ (Вт)</th>
-                    {cipher && onChangeCipher && <th className="py-2.5 px-3 text-right">Действие</th>}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-800/60 font-mono">
-                  {basement.pipesDetails.map((p, idx) => (
-                    <tr key={idx} className="hover:bg-slate-800/30 transition">
-                      <td className="py-2 px-3 text-slate-400">{idx + 1}</td>
-                      <td className="py-2 px-3">
-                        {cipher && onChangeCipher ? (
-                          <div className="flex items-center space-x-1.5">
-                            <select
-                              aria-label={`Температура участка ${idx + 1}`}
-                              value={STANDARD_TEMPS_C.includes(p.temp) ? p.temp : 'custom'}
-                              onChange={(e) => {
-                                if (e.target.value !== 'custom') {
-                                  handlePipeFieldChange(idx, 'temp', Number(e.target.value));
-                                }
-                              }}
-                              className="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-amber-300 font-bold text-xs focus:border-teal-500 focus:outline-none"
-                            >
-                              {STANDARD_TEMPS_C.map((tVal) => (
-                                <option key={tVal} value={tVal}>
-                                  {tVal} °C
-                                </option>
-                              ))}
-                              {!STANDARD_TEMPS_C.includes(p.temp) && (
-                                <option value="custom">{p.temp} °C</option>
-                              )}
-                            </select>
-                            <NumericInput
-                              min={20}
-                              max={150}
-                              aria-label={`Ввод температуры участка ${idx + 1}`}
-                              value={p.temp}
-                              onChange={(v) => {
-                                if (v !== undefined) handlePipeFieldChange(idx, 'temp', v);
-                              }}
-                              className="w-16 bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-amber-300 font-bold text-xs focus:border-teal-500 focus:outline-none"
-                            />
-                          </div>
-                        ) : (
-                          <span className="text-amber-300 font-bold">{p.temp} °C</span>
-                        )}
-                      </td>
-                      <td className="py-2 px-3">
-                        {cipher && onChangeCipher ? (
-                          <select
-                            aria-label={`Диаметр участка ${idx + 1}`}
-                            value={p.dy}
-                            onChange={(e) =>
-                              handlePipeFieldChange(idx, 'dy', Number(e.target.value))
-                            }
-                            className="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1 text-white text-xs focus:border-teal-500 focus:outline-none"
-                          >
-                            {APPENDIX_O_DIAMETERS_MM.map((dVal) => (
-                              <option key={dVal} value={dVal}>
-                                dвн {dVal} мм
-                              </option>
-                            ))}
-                            {!APPENDIX_O_DIAMETERS_MM.includes(
-                              p.dy as (typeof APPENDIX_O_DIAMETERS_MM)[number]
-                            ) && <option value={p.dy}>dвн {p.dy} мм</option>}
-                          </select>
-                        ) : (
-                          <span className="text-white">dвн {p.dy}</span>
-                        )}
-                      </td>
-                      <td className="py-2 px-3">
-                        {cipher && onChangeCipher ? (
-                          <div className="flex items-center space-x-1">
-                            <NumericInput
-                              min={0}
-                              aria-label={`Длина участка ${idx + 1}`}
-                              value={p.length}
-                              onChange={(v) => {
-                                if (v !== undefined) handlePipeFieldChange(idx, 'length', v);
-                              }}
-                              className="w-20 bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-blue-300 font-semibold text-xs focus:border-teal-500 focus:outline-none"
-                            />
-                            <span className="text-slate-400">м</span>
-                          </div>
-                        ) : (
-                          <span className="text-blue-300">{p.length} м</span>
-                        )}
-                      </td>
-                      <td className="py-2 px-3 text-slate-300">{p.q_heat_loss} Вт/м</td>
-                      <td className="py-2 px-3 text-emerald-400 font-semibold">
-                        {p.q_total.toFixed(1)} Вт
-                      </td>
-                      {cipher && onChangeCipher && (
-                        <td className="py-2 px-3 text-right">
-                          <button
-                            type="button"
-                            disabled={basement.pipesDetails.length <= 1}
-                            onClick={() => handleRemovePipeSection(idx)}
-                            title="Удалить участок"
-                            className="p-1.5 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-rose-950/40 disabled:opacity-30 transition cursor-pointer"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        </td>
-                      )}
-                    </tr>
-                  ))}
-                  <tr className="bg-slate-950/80 font-bold border-t-2 border-slate-700">
-                    <td colSpan={5} className="py-2.5 px-3 font-sans text-white">
-                      Суммарные тепловыделения от труб Σ(qᵢ⁵·lᵢ):
-                    </td>
-                    <td className="py-2.5 px-3 text-amber-400">
-                      {basement.pipeHeatGains_total.toFixed(1)} Вт
-                    </td>
-                    {cipher && onChangeCipher && <td />}
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-          </div>
-        )}
+        </div>
       </div>
 
       {/* Проверка отсутствия конденсата на надземной и подземной частях цоколя */}
@@ -1841,60 +1735,62 @@ export const BasementCalculator: React.FC<BasementCalculatorProps> = ({
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-amber-300 font-sans font-semibold">
-                0. Минимальное требуемое сопротивление перекрытия Rmin.пер (СП 2.04.01-2020 п. 6.1, табл. 6.2; СН 2.04.02-2020 табл. 7.1):
+                0. Минимальное требуемое сопротивление перекрытия R<sub>min.пер</sub> (условия эксплуатации ПТП — «{internalConditions.basementExploitationConditions}»):
               </span>
               <span className="text-[11px] font-sans text-amber-300 bg-amber-950/60 border border-amber-500/30 rounded-lg px-2.5 py-0.5">
                 Rmin.пер = {basement.R_required.toFixed(2)} м²·°С/Вт {basement.isRMinManual ? '(ручной ввод)' : '(авто)'}
               </span>
             </div>
             <div className="text-teal-300 break-words">
-              R₀.сг<sup>тр</sup> = [n · (t<sub>в</sub> − t<sub>н</sub>)] / (Δt<sub>в.п</sub><sup>норм</sup> · α<sub>в.п</sub>) = [0,6 · ({internalConditions.t_v} − ({climate.t_coldest_5days_092}))] / ({basement.delta_t_norm_sanitary} · {basement.alpha_v}) = <b className="text-white">{basement.R_sanitary_req.toFixed(2)} м²·°С/Вт</b>
+              {basement.R_min_symbolic} = {basement.R_min_substituted}
             </div>
+            {basement.isRMinManual && (
+              <div className="text-amber-300 break-words">
+                → Принято пользователем: <b className="text-white">{basement.R_required.toFixed(2)} м²·°С/Вт</b>
+              </div>
+            )}
             <div className="text-blue-300 break-words">
-              R<sub>т.норм.птп</sub> = R<sub>т.норм</sub> · n = 2,5 · 0,6 = <b className="text-white">{basement.R_norm_table.toFixed(2)} м²·°С/Вт</b>
+              {basement.R_without_ins_symbolic} = {basement.R_without_ins_substituted}
             </div>
-            <div className="text-amber-200 break-words">
-              R<sub>min.пер</sub> = max(R₀.сг<sup>тр</sup>; R<sub>т.норм.птп</sub>) = max({basement.R_sanitary_req.toFixed(2)}; {basement.R_norm_table.toFixed(2)}) = <b className="text-white">{Math.max(basement.R_sanitary_req, basement.R_norm_table).toFixed(2)} м²·°С/Вт</b>
-              {basement.isRMinManual && (
-                <span className="text-amber-300 ml-1">
-                  → принято пользователем: <b className="text-white">{basement.R_required.toFixed(2)} м²·°С/Вт</b>
-                </span>
-              )}
+            <div className="text-emerald-300 break-words">
+              {basement.delta_ins_symbolic} = {basement.delta_ins_substituted} (принято δ<sub>ут</sub> = <b>{Math.round(basement.delta_insulation_adopted * 1000)} мм</b>)
             </div>
           </div>
 
           {/* 1. Приведение к прямоугольнику и цоколь */}
           <div className="bg-slate-950 p-4 rounded-xl border border-slate-800 space-y-2">
             <span className="text-slate-400 font-sans block font-semibold">
-              1. Приведение плана к прямоугольнику, объем Vп и цоколь (hцок.ср, Fцок):
+              1. Приведение плана к прямоугольнику, объем V<sub>п</sub> и цоколь (h<sub>цок.ср</sub>, F<sub>цок</sub>):
             </span>
             <div className="text-blue-300">
-              B = Fпол / L = {tb.floorArea} / {tb.longSide} = <b className="text-white">{tb.shortSide} м</b>;{' '}
-              Vп = Fпол · Hпод = {tb.floorArea} · {tb.basementHeight} = <b className="text-white">{tb.volume} м³</b>
+              {tb.dimensionInputMode === 'two_sides'
+                ? `Fпол = L · B = ${tb.longSide} · ${tb.shortSide} = ${tb.floorArea} м²`
+                : `B = Fпол / L = ${tb.floorArea} / ${tb.longSide} = ${tb.shortSide} м`}
+              ; V<sub>п</sub> = F<sub>пол</sub> · H<sub>под</sub> = {tb.floorArea} · {tb.basementHeight} = <b className="text-white">{tb.volume} м³</b>
             </div>
             <div className="text-teal-300 break-words">
-              Fцок = Σ(h̄ᵢ · lᵢ) = {plinthAreaFormulaExpr || '0'} = <b className="text-white">{tb.area_plinth} м²</b>
+              F<sub>цок</sub> = Σ(h̄<sub>i</sub> · l<sub>i</sub>) = {plinthAreaFormulaExpr || '0'} = <b className="text-white">{tb.area_plinth} м²</b>
             </div>
             <div className="text-slate-300 break-words">
-              hцок.ср = Fцок / Pакт = {tb.area_plinth} / ({activePerimExpr || '0'}) = <b className="text-white">{tb.h_plinth_avg} м</b>;{' '}
-              hзагл = Hпод − hцок.ср = {tb.basementHeight} − {tb.h_plinth_avg} = <b className="text-white">{tb.h_buried} м</b>
+              h<sub>цок.ср</sub> = F<sub>цок</sub> / P<sub>акт</sub> = {tb.area_plinth} / ({activePerimExpr || '0'}) = <b className="text-white">{tb.h_plinth_avg} м</b>;{' '}
+              h<sub>загл</sub> = H<sub>под</sub> − h<sub>цок.ср</sub> = {tb.basementHeight} − {tb.h_plinth_avg} = <b className="text-white">{tb.h_buried} м</b>
             </div>
           </div>
 
           {/* 2. Зоны пола и приведенное Rпол */}
           <div className="bg-slate-950 p-4 rounded-xl border border-slate-800 space-y-2">
             <span className="text-slate-400 font-sans block font-semibold">
-              2. Расчет зон пола по грунту F₁..F₄ и приведенного Rпол:
+              2. Расчет зон пола по грунту F₁..F₄ и приведенного R<sub>пол</sub>:
             </span>
             <div className="text-slate-300 space-y-1">
               {tb.zones.map((z) => (
                 <div key={z.zoneIndex} className="text-[11px] break-words">
-                  F{z.zoneIndex} (R={z.R_zone}): {z.formulaSummary}
+                  F<sub>{z.zoneIndex}</sub> (R={z.R_zone}): {z.formulaSummary} = <b>{z.area_total.toFixed(2)} м²</b>; F<sub>{z.zoneIndex}</sub>/R<sub>{z.zoneIndex}</sub> = <b>{z.F_over_R.toFixed(3)}</b>
                 </div>
               ))}
             </div>
             <div className="text-amber-300 break-words pt-1 border-t border-slate-800/80">
-              Rпол = ΣFᵢ / Σ(Fᵢ/Rᵢ) = ({zonesSumFExpr}) / ({zonesSumFOverRExpr}) = {tb.totalFloorGroundArea} / {tb.sum_F_over_R_floor} ={' '}
+              R<sub>пол</sub> = ΣF<sub>i</sub> / Σ(F<sub>i</sub>/R<sub>i</sub>) = ({zonesSumFExpr}) / ({zonesSumFOverRExpr}) = {tb.totalFloorGroundArea} / {tb.sum_F_over_R_floor} ={' '}
               <b className="text-white">{tb.R_floor_eq} м²·°С/Вт</b>
             </div>
           </div>
@@ -1902,30 +1798,27 @@ export const BasementCalculator: React.FC<BasementCalculatorProps> = ({
           {/* 3. Воздухообмен и инженерные сети */}
           <div className="bg-slate-950 p-4 rounded-xl border border-slate-800 space-y-2">
             <span className="text-slate-400 font-sans block font-semibold">
-              3. Воздухообмен Gвент и теплопоступления от инженерных сетей:
+              3. Воздухообмен G<sub>вент</sub> и теплопоступления от инженерных сетей (СП Прил. К.1):
             </span>
             <div className="text-slate-300">
-              ρн = 353 / (273 + ({tb.t_out_design})) = <b className="text-white">{tb.rho_out} кг/м³</b>
+              ρ<sub>н</sub> = 353 / (273 + t<sub>н</sub>) = 353 / (273 + ({tb.t_out_design})) = <b className="text-white">{tb.rho_out} кг/м³</b>
             </div>
             <div className="text-blue-300">
-              Gвент = 0,28 · Vп · nа · cв · ρн = 0,28 · {tb.volume} · {tb.airExchangeRate} · 1,005 · {tb.rho_out} ={' '}
+              G<sub>вент</sub> = 0,28 · V<sub>п</sub> · n<sub>а</sub> · c<sub>в</sub> · ρ<sub>н</sub> = 0,28 · {tb.volume} · {tb.airExchangeRate} · 1,0 · {tb.rho_out} ={' '}
               <b className="text-white">{tb.G_vent} Вт/°С</b>
             </div>
-            {tb.balanceMode === 'sp_k1' ? (
-              <div className="text-emerald-300 space-y-1 text-[11px]">
-                {tb.networks
-                  .filter((n) => n.config.enabled)
-                  .map((n) => (
-                    <div key={n.config.id} className="break-words">
-                      {n.config.shortName} (dвн={n.config.diameterMm} мм, δиз={n.config.insulationThicknessMm} мм): rнар = {n.r_inner} + {(n.config.insulationThicknessMm / 1000).toFixed(3)} = <b>{n.r_outer} м</b>; Rиз = {(n.config.insulationThicknessMm / 1000).toFixed(3)}/{n.config.insulationLambda} + 1/6 = <b>{n.R_ins}</b>; F = 2π·{n.r_outer}·{n.config.totalLength} = <b>{n.totalArea} м²</b>
-                    </div>
-                  ))}
+            <div className="text-emerald-300 space-y-1 text-[11px]">
+              <div className="text-slate-400">
+                r<sub>нар</sub> = d<sub>вн</sub>/2 + δ<sub>из</sub>; R<sub>из</sub> = δ<sub>из</sub>/λ<sub>из</sub> + 1/6; F = 2π·r<sub>нар</sub>·l:
               </div>
-            ) : (
-              <div className="text-amber-300">
-                ΣQтр (Прил. О) = Σ(qᵢ⁵ · lᵢ) = <b className="text-white">{basement.pipeHeatGains_total.toFixed(1)} Вт</b>
-              </div>
-            )}
+              {tb.networks
+                .filter((n) => n.config.enabled)
+                .map((n) => (
+                  <div key={n.config.id} className="break-words">
+                    {n.config.shortName} (d<sub>вн</sub>={n.config.diameterMm} мм, δ<sub>из</sub>={n.config.insulationThicknessMm} мм): r<sub>нар</sub> = {n.r_inner} + {(n.config.insulationThicknessMm / 1000).toFixed(3)} = <b>{n.r_outer} м</b>; R<sub>из</sub> = {(n.config.insulationThicknessMm / 1000).toFixed(3)}/{n.config.insulationLambda} + 1/6 = <b>{n.R_ins}</b>; F = 2π·{n.r_outer}·{n.config.totalLength} = <b>{n.totalArea} м²</b>; F/R<sub>из</sub> = <b>{n.totalU}</b>
+                  </div>
+                ))}
+            </div>
           </div>
 
           {/* 4. ДВА тепловых баланса подполья: Баланс №1 (с Rmin пер) и Баланс №2 (с учетом утеплителя RПТП) */}
@@ -1935,10 +1828,10 @@ export const BasementCalculator: React.FC<BasementCalculatorProps> = ({
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="text-slate-200 font-sans font-semibold">
-                4. Два тепловых баланса подполья ({tb.balanceMode === 'sp_k1' ? 'СП 2.04.01-2020, Прил. К.1' : 'А. С. Шибеко, Прил. О'}): Баланс №1 (с Rmin.пер) и Баланс №2 (с учетом утеплителя)
+                4. Два тепловых баланса подполья (СП 2.04.01-2020, Прил. К.1): Баланс №1 (с R<sub>min.пер</sub>) и Баланс №2 (с R<sub>ПТП</sub>)
               </span>
               <span className="text-[11px] font-sans text-teal-300 bg-teal-950/60 border border-teal-500/30 rounded-lg px-2.5 py-0.5">
-                tп(1) = {tbMin.t_p_calculated} °C → tп(2) = {tb.t_p_calculated} °C
+                t<sub>п(1)</sub> = {tbMin.t_p_calculated} °C → t<sub>п(2)</sub> = {tb.t_p_calculated} °C
               </span>
             </div>
 
@@ -1947,9 +1840,9 @@ export const BasementCalculator: React.FC<BasementCalculatorProps> = ({
               {tb.balanceEquationSymbolic}
             </div>
             <div className="text-slate-300 text-[11px] break-words">
-              Общие проводимости подполья: Uцок = Fцок/Rцок = {tb.area_plinth}/{tb.R_plinth} = <b>{tb.U_plinth}</b> Вт/°С;{' '}
-              Uпол = Fпол.гр/Rпол = {tb.totalFloorGroundArea}/{tb.R_floor_eq} = <b>{tb.U_floor}</b> Вт/°С;{' '}
-              Gвент = <b>{tb.G_vent}</b> Вт/°С
+              Общие проводимости подполья: U<sub>цок</sub> = F<sub>цок</sub>/R<sub>цок</sub> = {tb.area_plinth}/{tb.R_plinth} = <b>{tb.U_plinth}</b> Вт/°С;{' '}
+              U<sub>пол</sub> = F<sub>пол.гр</sub>/R<sub>пол</sub> = {tb.totalFloorGroundArea}/{tb.R_floor_eq} = <b>{tb.U_floor}</b> Вт/°С;{' '}
+              G<sub>вент</sub> = <b>{tb.G_vent}</b> Вт/°С
             </div>
 
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 pt-1">
@@ -1960,24 +1853,24 @@ export const BasementCalculator: React.FC<BasementCalculatorProps> = ({
               >
                 <div className="flex items-center justify-between gap-2 border-b border-slate-800 pb-1.5">
                   <span className="text-amber-300 font-sans font-bold text-xs">
-                    Баланс №1 (предварительный) — с Rmin.пер = {basement.R_required.toFixed(2)} м²·°С/Вт
+                    Баланс №1 (предварительный) — с R<sub>min.пер</sub> = {basement.R_required.toFixed(2)} м²·°С/Вт
                   </span>
                   <span className="text-xs font-bold text-amber-200 bg-amber-950/70 border border-amber-500/40 rounded px-2 py-0.5">
-                    tп(1) = {tbMin.t_p_calculated} °C
+                    t<sub>п(1)</sub> = {tbMin.t_p_calculated} °C
                   </span>
                 </div>
                 <div className="text-slate-300 text-[11px]">
-                  Uпер(1) = Fпол / Rmin.пер = {tbMin.floorArea} / {basement.R_required.toFixed(2)} ={' '}
+                  U<sub>пер(1)</sub> = F<sub>пол</sub> / R<sub>min.пер</sub> = {tbMin.floorArea} / {basement.R_required.toFixed(2)} ={' '}
                   <b className="text-white">{tbMin.U_ceiling} Вт/°С</b>
                 </div>
                 <div className="text-amber-200/90 break-words bg-slate-950/80 border border-slate-800 rounded-lg p-2 text-[11px]">
                   <span className="text-slate-400 font-sans block text-[10px] mb-0.5">
-                    Подстановка с Rmin.пер = {basement.R_required.toFixed(2)}:
+                    Подстановка с R<sub>min.пер</sub> = {basement.R_required.toFixed(2)}:
                   </span>
                   {tbMin.balanceLinearSubstituted}
                 </div>
                 <div className="text-blue-300 break-words text-[11px]">
-                  tп(1) = [{tbMin.balanceNumeratorSubstituted}] / [{tbMin.balanceDenominatorSubstituted}] ={' '}
+                  t<sub>п(1)</sub> = [{tbMin.balanceNumeratorSubstituted}] / [{tbMin.balanceDenominatorSubstituted}] ={' '}
                   {tbMin.balanceNumerator} / {tbMin.balanceDenominator}
                 </div>
                 <div className="text-amber-300 font-bold text-xs">
@@ -1992,24 +1885,24 @@ export const BasementCalculator: React.FC<BasementCalculatorProps> = ({
               >
                 <div className="flex items-center justify-between gap-2 border-b border-slate-800 pb-1.5">
                   <span className="text-emerald-300 font-sans font-bold text-xs">
-                    Баланс №2 (с учетом утеплителя δут = {Math.round(basement.delta_insulation_adopted * 1000)} мм) — Rпер.ф = {basement.R_ptp.toFixed(2)} м²·°С/Вт
+                    Баланс №2 ({basement.isRManual ? 'RПТП задано вручную' : `δут = ${Math.round(basement.delta_insulation_adopted * 1000)} мм`}) — R<sub>ПТП</sub> = {basement.R_ptp.toFixed(2)} м²·°С/Вт
                   </span>
                   <span className="text-xs font-bold text-emerald-200 bg-emerald-950/70 border border-emerald-500/40 rounded px-2 py-0.5">
-                    tп(2) = {tb.t_p_calculated} °C
+                    t<sub>п(2)</sub> = {tb.t_p_calculated} °C
                   </span>
                 </div>
                 <div className="text-slate-300 text-[11px]">
-                  Uпер(2) = Fпол / Rпер.ф = {tb.floorArea} / {basement.R_ptp.toFixed(2)} ={' '}
+                  U<sub>пер(2)</sub> = F<sub>пол</sub> / R<sub>ПТП</sub> = {tb.floorArea} / {basement.R_ptp.toFixed(2)} ={' '}
                   <b className="text-white">{tb.U_ceiling} Вт/°С</b>
                 </div>
                 <div className="text-amber-200 break-words bg-slate-950/80 border border-slate-800 rounded-lg p-2 text-[11px]">
                   <span className="text-slate-400 font-sans block text-[10px] mb-0.5">
-                    Подстановка с учетом утеплителя Rпер.ф = {basement.R_ptp.toFixed(2)}:
+                    Подстановка с R<sub>ПТП</sub> = {basement.R_ptp.toFixed(2)}:
                   </span>
                   {tb.balanceLinearSubstituted}
                 </div>
                 <div className="text-blue-300 break-words text-[11px]">
-                  tп(2) = [{tb.balanceNumeratorSubstituted}] / [{tb.balanceDenominatorSubstituted}] ={' '}
+                  t<sub>п(2)</sub> = [{tb.balanceNumeratorSubstituted}] / [{tb.balanceDenominatorSubstituted}] ={' '}
                   {tb.balanceNumerator} / {tb.balanceDenominator}
                 </div>
                 <div className="text-emerald-300 font-bold text-xs">
@@ -2022,34 +1915,32 @@ export const BasementCalculator: React.FC<BasementCalculatorProps> = ({
           {/* 5. Перекрытие над техподпольем RПТП и Δtв.п */}
           <div className="bg-slate-950 p-4 rounded-xl border border-slate-800 space-y-2">
             <span className="text-slate-400 font-sans block font-semibold">
-              5. Перекрытие над техподпольем: δут, RПТП, Δtв.п и τв.пол:
+              5. Перекрытие над техподпольем: R<sub>ПТП</sub>, Δt<sub>в.п</sub> и τ<sub>в.пол</sub>:
             </span>
-            <div className="text-blue-300">
-              δут.расч = ({basement.R_required} − {basement.R_without_insulation}) × {baseInsLambda} ={' '}
-              <b className="text-white">{basement.delta_insulation_calc} м</b> (принято {Math.round(basement.delta_insulation_adopted * 1000)} мм)
-            </div>
             <div className="text-blue-300 break-words">
-              RПТП = 1/{alphaVFloor} + ({baseRLayersExpr}) + 1/{alphaNCrawl} = {(1 / alphaVFloor).toFixed(3)} + {baseSumRLayers} + {(1 / alphaNCrawl).toFixed(3)} ={' '}
-              <b className="text-white">{basement.R_ptp} м²·°С/Вт</b> ≥ {basement.R_required}
+              {basement.R_ptp_symbolic} = {basement.R_ptp_substituted} (норма ≥ {basement.R_required.toFixed(2)})
             </div>
-            <div className="text-emerald-300">
-              Δtв.п = ({internalConditions.t_v} − {basement.crawlSpaceTemp_t_p}) / ({basement.R_ptp} · {alphaVFloor}) = <b className="text-white">{basement.delta_t_floor} °C</b> ≤ {basement.delta_t_floor_norm} °C; τв.пол = <b className="text-white">{basement.tau_v_floor} °C</b>
+            <div className="text-emerald-300 break-words">
+              {basement.delta_t_floor_symbolic} = {basement.delta_t_floor_substituted} ≤ {basement.delta_t_floor_norm} °C
+            </div>
+            <div className="text-slate-300">
+              τ<sub>в.пол</sub> = t<sub>в</sub> − Δt<sub>в.п</sub> = {internalConditions.t_v} − {basement.delta_t_floor} = <b className="text-white">{basement.tau_v_floor} °C</b>
             </div>
           </div>
 
           {/* 6. Конденсация на цоколе и Rп перекрытия */}
           <div className="bg-slate-950 p-4 rounded-xl border border-cyan-500/30 space-y-2">
             <span className="text-slate-400 font-sans block font-semibold">
-              6. Проверка цоколя (τвᴴС, τвᴴСП) и паропроницание Rп.ПТП:
+              6. Проверка цоколя (τ<sub>в</sub><sup>НС</sup>, τ<sub>в</sub><sup>НСП</sup>) и паропроницание R<sub>п.ПТП</sub>:
             </span>
-            <div className="text-blue-300">
-              τвᴴС = {basement.crawlSpaceTemp_t_p} − ({basement.crawlSpaceTemp_t_p} − ({tb.t_out_design})) / ({tb.R_plinth} · 8,7) = <b className="text-white">{tb.tau_v_plinth_above} °C</b> &gt; tр.п ({basement.dew_point_basement} °C)
+            <div className="text-blue-300 break-words">
+              {tb.tau_v_plinth_above_symbolic} = {tb.tau_v_plinth_above_substituted} (&gt; t<sub>р.п</sub> = {basement.dew_point_basement} °C)
             </div>
-            <div className="text-blue-300">
-              τвᴴСП = {basement.crawlSpaceTemp_t_p} − ({basement.crawlSpaceTemp_t_p} − ({tb.t_out_design})) / (2,1 · 8,7) = <b className="text-white">{tb.tau_v_plinth_below} °C</b> &gt; tр.п ({basement.dew_point_basement} °C)
+            <div className="text-blue-300 break-words">
+              {tb.tau_v_plinth_below_symbolic} = {tb.tau_v_plinth_below_substituted} (&gt; t<sub>р.п</sub> = {basement.dew_point_basement} °C)
             </div>
             <div className="text-cyan-300 break-words">
-              Rп.ПТП = 0,027 + ({baseRpLayersExpr}) + 0,013 = <b className="text-white">{basement.total_R_p.toFixed(2)} м²·ч·Па/мг</b>
+              R<sub>п.ПТП</sub> = 1/37 + Σ(δ<sub>i</sub>/μ<sub>i</sub>) + 1/77 = 0,027 + ({baseRpLayersExpr}) + 0,013 = <b className="text-white">{basement.total_R_p.toFixed(2)} м²·ч·Па/мг</b>
             </div>
           </div>
         </div>

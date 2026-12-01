@@ -630,7 +630,7 @@ export const ReportPreview: React.FC<ReportPreviewProps> = ({
               <tr>
                 <td className="border border-black p-1.5">Минимально допустимая температура в техническом подполье</td>
                 <td className="border border-black p-1.5 text-center font-mono">t<sub>п.мин</sub></td>
-                <td className="border border-black p-1.5 text-center font-mono font-bold">+5,0 °C</td>
+                <td className="border border-black p-1.5 text-center font-mono font-bold">+{fmtNum(basement.t_p_min, 1)} °C</td>
                 <td className="border border-black p-1.5 text-left">СП 2.04.01-2020, п. К.3</td>
               </tr>
               <tr>
@@ -673,7 +673,7 @@ export const ReportPreview: React.FC<ReportPreviewProps> = ({
           </table>
 
           <p className="indent-6 text-justify text-xs">
-            По таблице 5.1 СП 2.04.01-2020 при t<sub>в</sub> = {internalConditions.t_v} °C и φ<sub>в</sub> = {internalConditions.phi_v} % влажностный режим помещения — <b>{internalConditions.humidityRegimeName}</b>. Территория Республики Беларусь относится ко 2-й зоне влажности (нормальная). По таблице 5.2 СП 2.04.01-2020 приняты <b>условия эксплуатации «{internalConditions.exploitationConditions}»</b>. Давление насыщенного пара при t<sub>в</sub> = {internalConditions.t_v} °C (по Прил. Е): E<sub>в</sub> = <b>{fmtNum(internalConditions.E_v, 1)} Па</b>; фактическое парциальное давление e<sub>в</sub> = ({internalConditions.phi_v}/100)·{fmtNum(internalConditions.E_v, 1)} = <b>{fmtNum(internalConditions.e_v, 2)} Па</b>; температура точки росы t<sub>р</sub> = <b>{fmtNum(internalConditions.dew_point, 2)} °C</b>.
+            По таблице 5.1 СП 2.04.01-2020 при t<sub>в</sub> = {internalConditions.t_v} °C и φ<sub>в</sub> = {internalConditions.phi_v} % влажностный режим помещения — <b>{internalConditions.humidityRegimeName}</b>. Территория Республики Беларусь относится ко 2-й зоне влажности (нормальная). По таблице 5.2 СП 2.04.01-2020 для наружных стен и покрытия приняты <b>условия эксплуатации «{internalConditions.exploitationConditions}»</b>, а для перекрытия над техническим подпольем (ПТП) согласно <i>Примечанию к таблице 5.2</i> (для помещений с сухим и нормальным влажностным режимом) — <b>условия эксплуатации «{internalConditions.basementExploitationConditions}»</b> (λ<sub>ут.ПТП</sub> = {fmtTrim(basement.insulationLambda, 4)} Вт/(м·°С)). Давление насыщенного пара при t<sub>в</sub> = {internalConditions.t_v} °C (по Прил. Е): E<sub>в</sub> = <b>{fmtNum(internalConditions.E_v, 1)} Па</b>; фактическое парциальное давление e<sub>в</sub> = ({internalConditions.phi_v}/100)·{fmtNum(internalConditions.E_v, 1)} = <b>{fmtNum(internalConditions.e_v, 2)} Па</b>; температура точки росы t<sub>р</sub> = <b>{fmtNum(internalConditions.dew_point, 2)} °C</b>.
           </p>
 
         </GostSheet>
@@ -974,12 +974,20 @@ export const ReportPreview: React.FC<ReportPreviewProps> = ({
         {/* ================= ЛИСТ 8: РАЗДЕЛ 4 (ТЕХНИЧЕСКОЕ ПОДПОЛЬЕ) ================= */}
         {(() => {
           const tb = basement.thermalBalance;
-          const isSpK1 = tb.balanceMode === 'sp_k1';
           const activeWallNames: string[] = [];
           if (tb.activeWalls.top) activeWallNames.push(`верхняя L=${fmtNum(tb.longSide, 1)} м`);
           if (tb.activeWalls.bottom) activeWallNames.push(`нижняя L=${fmtNum(tb.longSide, 1)} м`);
           if (tb.activeWalls.left) activeWallNames.push(`левая B=${fmtNum(tb.shortSide, 2)} м`);
           if (tb.activeWalls.right) activeWallNames.push(`правая B=${fmtNum(tb.shortSide, 2)} м`);
+          const activeWallsList = tb.walls.filter((w) => w.active);
+          const plinthAreaExpr = activeWallsList
+            .map((w) => `${fmtNum(w.h_avg, 2)}·${fmtNum(w.length, 2)}`)
+            .join(' + ');
+          const activePerimExpr = activeWallsList.map((w) => fmtNum(w.length, 2)).join(' + ');
+          const zonesSumFExpr = tb.zones.map((z) => fmtNum(z.area_total, 2)).join(' + ');
+          const zonesSumFOverRExpr = tb.zones
+            .map((z) => `${fmtNum(z.area_total, 2)}/${fmtTrim(z.R_zone, 1)}`)
+            .join(' + ');
 
           return (
             <GostSheet
@@ -993,13 +1001,7 @@ export const ReportPreview: React.FC<ReportPreviewProps> = ({
               </h2>
 
               <p className="indent-6 text-justify text-xs">
-                Конструкция перекрытия над техническим подпольем: <b>{basement.construction.name}</b>. Нормативное сопротивление теплопередаче перекрытия R<sub>т.норм</sub> = {fmtNum(rNormBasement, 2)} м²·°С/Вт. Тепловой баланс технического подполья выполнен по{' '}
-                {isSpK1 ? (
-                  <b>СП 2.04.01-2020 (Приложение К.1 — приведенный прямоугольник плана L × B, 4 зоны пола по грунту, наружные стены цоколя и цилиндрические инженерные сети СО, ГВС, ТС)</b>
-                ) : (
-                  <b>Приложению О методического пособия А. С. Шибеко (2018) по табличным линейным теплопотерям участков трубопроводов q<sub>i</sub><sup>5</sup></b>
-                )}
-                .
+                Конструкция перекрытия над техническим подпольем: <b>{basement.construction.name}</b>. Согласно Примечанию к таблице 5.2 СП 2.04.01-2020 для перекрытия над техническим подпольем приняты <b>условия эксплуатации «{internalConditions.basementExploitationConditions}»</b> (λ<sub>ут</sub> = {fmtTrim(basement.insulationLambda, 4)} Вт/(м·°С), α<sub>в.п</sub> = {fmtTrim(basement.alpha_v, 1)} Вт/(м²·°С), α<sub>н.п</sub> = {fmtTrim(basement.alpha_n, 1)} Вт/(м²·°С)). Тепловой баланс технического подполья выполнен по <b>СП 2.04.01-2020 (Приложение К.1 — приведенный прямоугольник плана L × B, 4 зоны пола по грунту, наружные стены цоколя и цилиндрические инженерные сети СО, ГВС, ТС)</b>.
               </p>
 
               <ReportFigure
@@ -1008,159 +1010,120 @@ export const ReportPreview: React.FC<ReportPreviewProps> = ({
                 testId="report-drawing-basement-slab"
               />
 
-              {isSpK1 && (
-                <ReportFigure
-                  svg={generateBasementPlanZonesSvg(calc)}
-                  caption="Рисунок 4.2 – Приведенный план подвала L × B, отметки цоколя и 4 зоны пола по грунту (СП 2.04.01-2020, Прил. К.1)"
-                  testId="report-drawing-basement-plan"
-                />
-              )}
+              <ReportFigure
+                svg={generateBasementPlanZonesSvg(calc)}
+                caption="Рисунок 4.2 – Приведенный план подвала L × B, отметки цоколя и 4 зоны пола по грунту (СП 2.04.01-2020, Прил. К.1)"
+                testId="report-drawing-basement-plan"
+              />
 
               <h3 className="text-sm font-bold">
                 4.1 Геометрические характеристики подвала, зон пола по грунту и теплотехнический расчет перекрытия
               </h3>
 
-              {isSpK1 ? (
-                <>
-                  <p className="indent-6 text-justify text-xs">
-                    Учитываемые наружные несущие стены (исключая смежные): {activeWallNames.join(', ') || 'нет'}. Отметки цоколя по углам: h₁ = {fmtNum(tb.cornerHeights.tl, 2)} м, h₂ = {fmtNum(tb.cornerHeights.tr, 2)} м, h₃ = {fmtNum(tb.cornerHeights.br, 2)} м, h₄ = {fmtNum(tb.cornerHeights.bl, 2)} м. Начало 1-й зоны по стене принято как <b>{tb.zone1WallHeightLabel}</b> (h<sub>1.ст</sub> = {fmtNum(tb.zone1WallHeight, 2)} м → ширина 1-й зоны по полу w₁ = 2,0 − {fmtNum(tb.zone1WallHeight, 2)} = <b>{fmtNum(tb.zones[0]?.floorStripWidth ?? 0, 2)} м</b>).
-                  </p>
-                  <FormulaRow num="4.1">
-                    {tb.dimensionInputMode === 'two_sides' ? (
-                      <>
-                        F<sub>пер</sub> = L · B = {fmtNum(tb.longSide, 1)} · {fmtNum(tb.shortSide, 2)} = <b>{fmtNum(tb.floorArea, 1)} м²</b>
-                      </>
-                    ) : (
-                      <>
-                        B = F<sub>пер</sub> / L = {fmtNum(tb.floorArea, 1)} / {fmtNum(tb.longSide, 1)} = <b>{fmtNum(tb.shortSide, 2)} м</b>
-                      </>
-                    )}
-                    ; V<sub>п</sub> = {fmtNum(tb.floorArea, 1)} · {fmtNum(tb.basementHeight, 2)} = <b>{fmtNum(tb.volume, 1)} м³</b>; h<sub>цок.ср</sub> = <b>{fmtNum(tb.h_plinth_avg, 2)} м</b>; F<sub>цок</sub> = <b>{fmtNum(tb.area_plinth, 2)} м²</b>; R<sub>цок</sub> = {fmtNum(tb.R_plinth, 2)} м²·°С/Вт
-                  </FormulaRow>
-                  <FormulaRow num="4.2">
-                    G<sub>вент</sub> = 0,28 · n · V<sub>п</sub> · ρ<sub>н</sub> = 0,28 · {fmtNum(tb.airExchangeRate, 2)} · {fmtNum(tb.volume, 1)} · {fmtNum(tb.rho_out, 2)} = <b>{fmtNum(tb.G_vent, 2)} Вт/°С</b>; R<sub>пол</sub> = ΣF<sub>i</sub> / Σ(F<sub>i</sub>/R<sub>i</sub>) = {fmtNum(tb.totalFloorGroundArea, 2)} / {fmtNum(tb.sum_F_over_R_floor, 3)} = <b>{fmtNum(tb.R_floor_eq, 2)} м²·°С/Вт</b>
-                  </FormulaRow>
-
-                  <p className="text-xs font-bold pt-1">
-                    Таблица 4.1 – Расчет приведенного сопротивления теплопередаче пола по грунту по 4 зонам (СП 2.04.01-2020, Прил. К.1)
-                  </p>
-                  <table className="w-full border-collapse border border-black text-[11px]">
-                    <thead>
-                      <tr className="bg-gray-100 font-bold">
-                        <th className="border border-black p-1 text-center">Зона</th>
-                        <th className="border border-black p-1 text-center">R<sub>i</sub>, м²·°С/Вт</th>
-                        <th className="border border-black p-1 text-center">По стене h<sub>ст</sub>, м</th>
-                        <th className="border border-black p-1 text-center">По полу w<sub>i</sub>, м</th>
-                        <th className="border border-black p-1 text-center">F<sub>стена</sub>, м²</th>
-                        <th className="border border-black p-1 text-center">F<sub>пол</sub>, м²</th>
-                        <th className="border border-black p-1 text-center">F<sub>i</sub>, м²</th>
-                        <th className="border border-black p-1 text-center">F<sub>i</sub> / R<sub>i</sub>, Вт/°С</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {tb.zones.map((z) => (
-                        <tr key={z.zoneIndex}>
-                          <td className="border border-black p-1 text-center font-bold">{z.zoneIndex}</td>
-                          <td className="border border-black p-1 text-center font-mono">{fmtNum(z.R_zone, 1)}</td>
-                          <td className="border border-black p-1 text-center font-mono">{fmtNum(z.wallBandHeight, 2)}</td>
-                          <td className="border border-black p-1 text-center font-mono">{fmtNum(z.floorStripWidth, 2)}</td>
-                          <td className="border border-black p-1 text-center font-mono">{fmtNum(z.area_wall, 2)}</td>
-                          <td className="border border-black p-1 text-center font-mono">{fmtNum(z.area_floor, 2)}</td>
-                          <td className="border border-black p-1 text-center font-mono font-bold">{fmtNum(z.area_total, 2)}</td>
-                          <td className="border border-black p-1 text-center font-mono">{fmtNum(z.F_over_R, 3)}</td>
-                        </tr>
-                      ))}
-                      <tr className="bg-gray-100 font-bold">
-                        <td colSpan={6} className="border border-black p-1 text-right">
-                          Итого по зонам (R<sub>пол</sub> = {fmtNum(tb.R_floor_eq, 2)} м²·°С/Вт):
-                        </td>
-                        <td className="border border-black p-1 text-center font-mono">{fmtNum(tb.totalFloorGroundArea, 2)}</td>
-                        <td className="border border-black p-1 text-center font-mono">{fmtNum(tb.sum_F_over_R_floor, 3)}</td>
-                      </tr>
-                    </tbody>
-                  </table>
-
-                  <p className="text-xs font-bold pt-1">
-                    Таблица 4.2 – Теплопоступления от инженерных сетей в подвале (СО, ГВС, ТС — СП 2.04.01-2020, Прил. К.1)
-                  </p>
-                  <table className="w-full border-collapse border border-black text-[11px]">
-                    <thead>
-                      <tr className="bg-gray-100 font-bold">
-                        <th className="border border-black p-1 text-left">Участок сети</th>
-                        <th className="border border-black p-1 text-center">d<sub>вн</sub>, мм</th>
-                        <th className="border border-black p-1 text-center">r<sub>нар</sub>, м</th>
-                        <th className="border border-black p-1 text-center">l, м</th>
-                        <th className="border border-black p-1 text-center">t, °C</th>
-                        <th className="border border-black p-1 text-center">F<sub>нар</sub>, м²</th>
-                        <th className="border border-black p-1 text-center">R<sub>из</sub>, м²·°С/Вт</th>
-                        <th className="border border-black p-1 text-center">F/R<sub>из</sub></th>
-                        <th className="border border-black p-1 text-center">t·F/R<sub>из</sub></th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {tb.activeBranches.map((br, idx) => (
-                        <tr key={idx}>
-                          <td className="border border-black p-1">{br.label}</td>
-                          <td className="border border-black p-1 text-center font-mono">{br.d_inner_mm}</td>
-                          <td className="border border-black p-1 text-center font-mono">{fmtNum(br.r_outer, 4)}</td>
-                          <td className="border border-black p-1 text-center font-mono">{fmtNum(br.length, 1)}</td>
-                          <td className="border border-black p-1 text-center font-mono">{fmtNum(br.temp, 0)}</td>
-                          <td className="border border-black p-1 text-center font-mono">{fmtNum(br.area, 2)}</td>
-                          <td className="border border-black p-1 text-center font-mono">{fmtNum(br.R_ins, 3)}</td>
-                          <td className="border border-black p-1 text-center font-mono">{fmtNum(br.U_branch, 2)}</td>
-                          <td className="border border-black p-1 text-center font-mono font-bold">{fmtNum(br.Q_num, 1)}</td>
-                        </tr>
-                      ))}
-                      <tr className="bg-gray-100 font-bold">
-                        <td colSpan={7} className="border border-black p-1 text-right">
-                          Итого по активным сетям подвала:
-                        </td>
-                        <td className="border border-black p-1 text-center font-mono">{fmtNum(tb.sum_U_pipes, 2)}</td>
-                        <td className="border border-black p-1 text-center font-mono">{fmtNum(tb.sum_Q_pipes_num, 1)}</td>
-                      </tr>
-                    </tbody>
-                  </table>
-                </>
-              ) : (
-                <>
-                  <p className="text-xs font-bold pt-1">
-                    Таблица 4.1 – Теплопотери трубопроводов в пространстве технического подполья (Приложение О Шибеко 2018)
-                  </p>
-                  <table className="w-full border-collapse border border-black text-xs">
-                    <thead>
-                      <tr className="bg-gray-100 font-bold">
-                        <th className="border border-black p-1.5 text-center">№</th>
-                        <th className="border border-black p-1.5 text-center">Температура теплоносителя t<sub>т</sub>, °C</th>
-                        <th className="border border-black p-1.5 text-center">Внутр. диаметр d<sub>вн</sub>, мм</th>
-                        <th className="border border-black p-1.5 text-center">Длина l<sub>i</sub>, м</th>
-                        <th className="border border-black p-1.5 text-center">Удельные теплопотери q<sub>i</sub><sup>5</sup>, Вт/м</th>
-                        <th className="border border-black p-1.5 text-center">Тепловыделения Q<sub>i</sub>, Вт</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {basement.pipesDetails.map((p, idx) => (
-                        <tr key={idx}>
-                          <td className="border border-black p-1.5 text-center">{idx + 1}</td>
-                          <td className="border border-black p-1.5 text-center font-mono">{p.temp}</td>
-                          <td className="border border-black p-1.5 text-center font-mono">{p.dy}</td>
-                          <td className="border border-black p-1.5 text-center font-mono">{p.length}</td>
-                          <td className="border border-black p-1.5 text-center font-mono">{fmtNum(p.q_heat_loss, 1)}</td>
-                          <td className="border border-black p-1.5 text-center font-mono font-bold">{fmtNum(p.q_total, 1)}</td>
-                        </tr>
-                      ))}
-                      <tr className="bg-gray-100 font-bold">
-                        <td colSpan={5} className="border border-black p-1.5 text-right">
-                          Итого суммарные теплопоступления Σ(q<sub>i</sub><sup>5</sup> · l<sub>i</sub>), Вт:
-                        </td>
-                        <td className="border border-black p-1.5 text-center font-mono">{fmtNum(basement.pipeHeatGains_total, 1)}</td>
-                      </tr>
-                    </tbody>
-                  </table>
-                </>
-              )}
+              <p className="indent-6 text-justify text-xs">
+                Учитываемые наружные несущие стены (исключая смежные): {activeWallNames.join(', ') || 'нет'}. Отметки цоколя по углам: h₁ = {fmtNum(tb.cornerHeights.tl, 2)} м, h₂ = {fmtNum(tb.cornerHeights.tr, 2)} м, h₃ = {fmtNum(tb.cornerHeights.br, 2)} м, h₄ = {fmtNum(tb.cornerHeights.bl, 2)} м. Начало 1-й зоны по стене принято как <b>{tb.zone1WallHeightLabel}</b> (h<sub>1.ст</sub> = {fmtNum(tb.zone1WallHeight, 2)} м → ширина 1-й зоны по полу w₁ = 2,0 − {fmtNum(tb.zone1WallHeight, 2)} = <b>{fmtNum(tb.zones[0]?.floorStripWidth ?? 0, 2)} м</b>).
+              </p>
+              <FormulaRow num="4.1">
+                {tb.dimensionInputMode === 'two_sides' ? (
+                  <>
+                    F<sub>пер</sub> = L · B = {fmtNum(tb.longSide, 1)} · {fmtNum(tb.shortSide, 2)} = <b>{fmtNum(tb.floorArea, 1)} м²</b>
+                  </>
+                ) : (
+                  <>
+                    B = F<sub>пер</sub> / L = {fmtNum(tb.floorArea, 1)} / {fmtNum(tb.longSide, 1)} = <b>{fmtNum(tb.shortSide, 2)} м</b>
+                  </>
+                )}
+                ; V<sub>п</sub> = F<sub>пер</sub> · H<sub>под</sub> = {fmtNum(tb.floorArea, 1)} · {fmtNum(tb.basementHeight, 2)} = <b>{fmtNum(tb.volume, 1)} м³</b>; F<sub>цок</sub> = Σ(h̄<sub>i</sub> · l<sub>i</sub>) = {plinthAreaExpr || '0'} = <b>{fmtNum(tb.area_plinth, 2)} м²</b>; h<sub>цок.ср</sub> = F<sub>цок</sub> / P<sub>акт</sub> = {fmtNum(tb.area_plinth, 2)} / ({activePerimExpr || '0'}) = <b>{fmtNum(tb.h_plinth_avg, 2)} м</b>; h<sub>загл</sub> = H<sub>под</sub> − h<sub>цок.ср</sub> = {fmtNum(tb.basementHeight, 2)} − {fmtNum(tb.h_plinth_avg, 2)} = <b>{fmtNum(tb.h_buried, 2)} м</b>
+              </FormulaRow>
+              <FormulaRow num="4.2">
+                ρ<sub>н</sub> = 353 / (273 + t<sub>н</sub>) = 353 / (273 + ({fmtTrim(tb.t_out_design, 1)})) = <b>{fmtNum(tb.rho_out, 2)} кг/м³</b>; G<sub>вент</sub> = 0,28 · V<sub>п</sub> · n<sub>а</sub> · c<sub>в</sub> · ρ<sub>н</sub> = 0,28 · {fmtNum(tb.volume, 1)} · {fmtNum(tb.airExchangeRate, 2)} · 1,0 · {fmtNum(tb.rho_out, 2)} = <b>{fmtNum(tb.G_vent, 2)} Вт/°С</b>; R<sub>пол</sub> = ΣF<sub>i</sub> / Σ(F<sub>i</sub>/R<sub>i</sub>) = ({zonesSumFExpr}) / ({zonesSumFOverRExpr}) = {fmtNum(tb.totalFloorGroundArea, 2)} / {fmtNum(tb.sum_F_over_R_floor, 3)} = <b>{fmtNum(tb.R_floor_eq, 2)} м²·°С/Вт</b>
+              </FormulaRow>
 
               <p className="text-xs font-bold pt-1">
-                Таблица {isSpK1 ? '4.3' : '4.2'} – Состав и теплотехнические характеристики слоев перекрытия над техподпольем ({basement.construction.id})
+                Таблица 4.1 – Расчет приведенного сопротивления теплопередаче пола по грунту по 4 зонам (СП 2.04.01-2020, Прил. К.1)
+              </p>
+              <table className="w-full border-collapse border border-black text-[11px]">
+                <thead>
+                  <tr className="bg-gray-100 font-bold">
+                    <th className="border border-black p-1 text-center">Зона</th>
+                    <th className="border border-black p-1 text-center">R<sub>i</sub>, м²·°С/Вт</th>
+                    <th className="border border-black p-1 text-center">По стене h<sub>ст</sub>, м</th>
+                    <th className="border border-black p-1 text-center">По полу w<sub>i</sub>, м</th>
+                    <th className="border border-black p-1 text-center">F<sub>стена</sub>, м²</th>
+                    <th className="border border-black p-1 text-center">F<sub>пол</sub>, м²</th>
+                    <th className="border border-black p-1 text-center">F<sub>i</sub>, м²</th>
+                    <th className="border border-black p-1 text-center">F<sub>i</sub> / R<sub>i</sub>, Вт/°С</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {tb.zones.map((z) => (
+                    <tr key={z.zoneIndex}>
+                      <td className="border border-black p-1 text-center font-bold">{z.zoneIndex}</td>
+                      <td className="border border-black p-1 text-center font-mono">{fmtNum(z.R_zone, 1)}</td>
+                      <td className="border border-black p-1 text-center font-mono">{fmtNum(z.wallBandHeight, 2)}</td>
+                      <td className="border border-black p-1 text-center font-mono">{fmtNum(z.floorStripWidth, 2)}</td>
+                      <td className="border border-black p-1 text-center font-mono">{fmtNum(z.area_wall, 2)}</td>
+                      <td className="border border-black p-1 text-center font-mono">{fmtNum(z.area_floor, 2)}</td>
+                      <td className="border border-black p-1 text-center font-mono font-bold">{fmtNum(z.area_total, 2)}</td>
+                      <td className="border border-black p-1 text-center font-mono">{fmtNum(z.F_over_R, 3)}</td>
+                    </tr>
+                  ))}
+                  <tr className="bg-gray-100 font-bold">
+                    <td colSpan={6} className="border border-black p-1 text-right">
+                      Итого по зонам (R<sub>пол</sub> = {fmtNum(tb.R_floor_eq, 2)} м²·°С/Вт):
+                    </td>
+                    <td className="border border-black p-1 text-center font-mono">{fmtNum(tb.totalFloorGroundArea, 2)}</td>
+                    <td className="border border-black p-1 text-center font-mono">{fmtNum(tb.sum_F_over_R_floor, 3)}</td>
+                  </tr>
+                </tbody>
+              </table>
+
+              <p className="text-xs font-bold pt-1">
+                Таблица 4.2 – Теплопоступления от инженерных сетей в подвале (СО, ГВС, ТС — СП 2.04.01-2020, Прил. К.1)
+              </p>
+              <table className="w-full border-collapse border border-black text-[11px]">
+                <thead>
+                  <tr className="bg-gray-100 font-bold">
+                    <th className="border border-black p-1 text-left">Участок сети</th>
+                    <th className="border border-black p-1 text-center">d<sub>вн</sub>, мм</th>
+                    <th className="border border-black p-1 text-center">r<sub>нар</sub>, м</th>
+                    <th className="border border-black p-1 text-center">l, м</th>
+                    <th className="border border-black p-1 text-center">t, °C</th>
+                    <th className="border border-black p-1 text-center">F<sub>нар</sub>, м²</th>
+                    <th className="border border-black p-1 text-center">R<sub>из</sub>, м²·°С/Вт</th>
+                    <th className="border border-black p-1 text-center">F/R<sub>из</sub></th>
+                    <th className="border border-black p-1 text-center">t·F/R<sub>из</sub></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {tb.activeBranches.map((br, idx) => (
+                    <tr key={idx}>
+                      <td className="border border-black p-1">{br.label}</td>
+                      <td className="border border-black p-1 text-center font-mono">{br.d_inner_mm}</td>
+                      <td className="border border-black p-1 text-center font-mono">{fmtNum(br.r_outer, 4)}</td>
+                      <td className="border border-black p-1 text-center font-mono">{fmtNum(br.length, 1)}</td>
+                      <td className="border border-black p-1 text-center font-mono">{fmtNum(br.temp, 0)}</td>
+                      <td className="border border-black p-1 text-center font-mono">{fmtNum(br.area, 2)}</td>
+                      <td className="border border-black p-1 text-center font-mono">{fmtNum(br.R_ins, 3)}</td>
+                      <td className="border border-black p-1 text-center font-mono">{fmtNum(br.U_branch, 2)}</td>
+                      <td className="border border-black p-1 text-center font-mono font-bold">{fmtNum(br.Q_num, 1)}</td>
+                    </tr>
+                  ))}
+                  <tr className="bg-gray-100 font-bold">
+                    <td colSpan={7} className="border border-black p-1 text-right">
+                      Итого по активным сетям подвала:
+                    </td>
+                    <td className="border border-black p-1 text-center font-mono">{fmtNum(tb.sum_U_pipes, 2)}</td>
+                    <td className="border border-black p-1 text-center font-mono">{fmtNum(tb.sum_Q_pipes_num, 1)}</td>
+                  </tr>
+                </tbody>
+              </table>
+              <p className="text-[11px] font-mono text-gray-700">
+                По сетям: r<sub>нар</sub> = d<sub>вн</sub>/2 + δ<sub>из</sub>; R<sub>из</sub> = δ<sub>из</sub>/λ<sub>из</sub> + 1/6; F<sub>нар</sub> = 2π·r<sub>нар</sub>·l.
+              </p>
+
+              <p className="text-xs font-bold pt-1">
+                Таблица 4.3 – Состав и теплотехнические характеристики слоев перекрытия над техподпольем ({basement.construction.id}, условия эксплуатации «{internalConditions.basementExploitationConditions}»)
               </p>
               <table className="w-full border-collapse border border-black text-[11px]">
                 <thead>
@@ -1188,7 +1151,7 @@ export const ReportPreview: React.FC<ReportPreviewProps> = ({
                   ))}
                   <tr className="bg-gray-100 font-bold">
                     <td colSpan={5} className="border border-black p-1 text-right">
-                      Итого по ПТП (δ<sub>ут.прин</sub> = {Math.round(basement.delta_insulation_adopted * 1000)} мм):
+                      Итого по ПТП (δ<sub>ут.прин</sub> = {Math.round(basement.delta_insulation_adopted * 1000)} мм{basement.isRManual ? ', RПТП задано вручную' : ''}):
                     </td>
                     <td className="border border-black p-1 text-center font-mono">R<sub>ПТП</sub> = {fmtNum(basement.R_ptp, 2)}</td>
                     <td className="border border-black p-1 text-center font-mono">R<sub>п</sub> = {fmtNum(basement.total_R_p, 2)}</td>
@@ -1198,32 +1161,32 @@ export const ReportPreview: React.FC<ReportPreviewProps> = ({
 
               <div className="space-y-1 pt-1">
                 <p className="text-xs font-semibold">
-                  Определение минимального требуемого сопротивления теплопередаче перекрытия R<sub>min.пер</sub> (R<sub>треб</sub>):
+                  Определение минимального требуемого сопротивления теплопередаче перекрытия R<sub>min.пер</sub> и толщины утеплителя:
                 </p>
                 <FormulaRow num="4.3">
-                  R<sub>0.сг</sub><sup>тр</sup> = [n · (t<sub>в</sub> − t<sub>н</sub>)] / (Δt<sub>в.п</sub><sup>норм</sup> · α<sub>в.п</sub>) = [0,6 · ({fmtTrim(internalConditions.t_v, 1)} − ({fmtTrim(climate.t_coldest_5days_092, 1)}))] / ({fmtTrim(basement.delta_t_norm_sanitary, 1)} · {fmtTrim(basement.alpha_v, 1)}) = <b>{fmtNum(basement.R_sanitary_req, 2)} м²·°С/Вт</b> (СП 2.04.01-2020 ф-ла 6.1, табл. 6.2);   R<sub>т.норм.птп</sub> = R<sub>т.норм</sub> · n = 2,5 · 0,6 = <b>{fmtNum(basement.R_norm_table, 2)} м²·°С/Вт</b> (СН 2.04.02-2020 табл. 7.1)
+                  {basement.R_min_symbolic} = {basement.R_min_substituted}
+                  {basement.isRMinManual && (
+                    <> → принято пользователем: <b>R<sub>min.пер</sub> = {fmtNum(basement.R_required, 2)} м²·°С/Вт</b></>
+                  )}
+                  ;   {basement.R_without_ins_symbolic} = {basement.R_without_ins_substituted}
                 </FormulaRow>
                 <FormulaRow num="4.4">
-                  R<sub>min.пер</sub> = max(R<sub>0.сг</sub><sup>тр</sup>, R<sub>т.норм.птп</sub>) = max({fmtNum(basement.R_sanitary_req, 2)}, {fmtNum(basement.R_norm_table, 2)}) = <b>{fmtNum(Math.max(basement.R_sanitary_req, basement.R_norm_table), 2)} м²·°С/Вт</b>
-                  {basement.isRMinManual && (
-                    <> → принято по заданию пользователя: <b>R<sub>min.пер</sub> = {fmtNum(basement.R_required, 2)} м²·°С/Вт</b></>
-                  )}
-                  ;   δ<sub>ут.расч</sub> = (R<sub>min.пер</sub> − R<sub>без.ут</sub>) · λ<sub>ут</sub> = ({fmtNum(basement.R_required, 2)} − {fmtNum(basement.R_without_insulation, 3)}) · {fmtTrim(cipher.overrides?.basementInsulationConductivity ?? (internalConditions.exploitationConditions === 'А' ? basement.insulation.lambda_A : basement.insulation.lambda_B), 4)} = <b>{fmtNum(basement.delta_insulation_calc, 3)} м</b> (принято <b>δ<sub>ут</sub> = {fmtNum(basement.delta_insulation_adopted, 3)} м ({Math.round(basement.delta_insulation_adopted * 1000)} мм)</b>)
+                  {basement.delta_ins_symbolic} = {basement.delta_ins_substituted} → принято <b>δ<sub>ут</sub> = {fmtNum(basement.delta_insulation_adopted, 3)} м ({Math.round(basement.delta_insulation_adopted * 1000)} мм)</b>
                 </FormulaRow>
                 <FormulaRow num="4.5">
-                  R<sub>ПТП</sub> = 1/{fmtTrim(basement.alpha_v, 1)} + {fmtNum(basement.layers.reduce((a, l) => a + l.R, 0), 3)} + 1/{fmtTrim(basement.alpha_n, 1)} = <b>{fmtNum(basement.R_ptp, 2)} м²·°С/Вт</b> ≥ R<sub>min.пер</sub> = {fmtNum(basement.R_required, 2)} м²·°С/Вт;   R<sub>п.ПТП</sub> = 1/37 + {basementRpExpr} + 1/77 = <b>{fmtNum(basement.total_R_p, 2)} м²·ч·Па/мг</b>
+                  {basement.R_ptp_symbolic} = {basement.R_ptp_substituted} (≥ R<sub>min.пер</sub> = {fmtNum(basement.R_required, 2)} м²·°С/Вт);   R<sub>п.ПТП</sub> = 1/37 + Σ(δ<sub>i</sub>/μ<sub>i</sub>) + 1/77 = 0,027 + {basementRpExpr} + 0,013 = <b>{fmtNum(basement.total_R_p, 2)} м²·ч·Па/мг</b>
                 </FormulaRow>
               </div>
 
               <h3 className="text-sm font-bold pt-1">
-                4.2 Два тепловых баланса подполья (Баланс №1 с R<sub>min.пер</sub> и Баланс №2 с учетом утеплителя) и проверка конденсации
+                4.2 Два тепловых баланса подполья (Баланс №1 с R<sub>min.пер</sub> и Баланс №2 с R<sub>ПТП</sub>) и проверка конденсации
               </h3>
               <div className="space-y-1.5" data-testid="report-full-balance-equation">
                 <p className="text-xs">В общем (символьном) виде уравнение теплового баланса технического подполья:</p>
                 <FormulaRow num="4.6">{tb.balanceEquationSymbolic}</FormulaRow>
 
                 <p className="text-xs font-semibold pt-1">
-                  1) Предварительный тепловой баланс №1 (при минимальном нормативном сопротивлении перекрытия R<sub>min.пер</sub> = {fmtNum(basement.R_required, 2)} м²·°С/Вт, F<sub>пер</sub> / R<sub>min.пер</sub> = {fmtNum(basement.thermalBalanceMin.U_ceiling, 2)} Вт/°С):
+                  1) Предварительный тепловой баланс №1 (при минимальном требуемом сопротивлении перекрытия R<sub>min.пер</sub> = {fmtNum(basement.R_required, 2)} м²·°С/Вт, F<sub>пер</sub> / R<sub>min.пер</sub> = {fmtNum(basement.thermalBalanceMin.U_ceiling, 2)} Вт/°С):
                 </p>
                 <FormulaRow num="4.7а">{basement.thermalBalanceMin.balanceLinearSubstituted}</FormulaRow>
                 <FormulaRow num="4.7б">
@@ -1231,19 +1194,22 @@ export const ReportPreview: React.FC<ReportPreviewProps> = ({
                 </FormulaRow>
 
                 <p className="text-xs font-semibold pt-1">
-                  2) Окончательный тепловой баланс №2 (с учетом принятого утеплителя δ<sub>ут</sub> = {Math.round(basement.delta_insulation_adopted * 1000)} мм, R<sub>пер.ф</sub> = R<sub>ПТП</sub> = {fmtNum(basement.R_ptp, 2)} м²·°С/Вт, F<sub>пер</sub> / R<sub>ПТП</sub> = {fmtNum(tb.U_ceiling, 2)} Вт/°С):
+                  2) Окончательный тепловой баланс №2 (с учетом принятого сопротивления R<sub>пер.ф</sub> = R<sub>ПТП</sub> = {fmtNum(basement.R_ptp, 2)} м²·°С/Вт, F<sub>пер</sub> / R<sub>ПТП</sub> = {fmtNum(tb.U_ceiling, 2)} Вт/°С):
                 </p>
                 <FormulaRow num="4.8а">{tb.balanceLinearSubstituted}</FormulaRow>
                 <FormulaRow num="4.8б">
-                  t<sub>п(2)</sub> = [{tb.balanceNumeratorSubstituted}] / [{tb.balanceDenominatorSubstituted}] = {fmtNum(tb.balanceNumerator, 2)} / {fmtNum(tb.balanceDenominator, 2)} = <b>{fmtNum(basement.crawlSpaceTemp_t_p, 2)} °C</b> ≥ +5,0 °C
+                  t<sub>п(2)</sub> = [{tb.balanceNumeratorSubstituted}] / [{tb.balanceDenominatorSubstituted}] = {fmtNum(tb.balanceNumerator, 2)} / {fmtNum(tb.balanceDenominator, 2)} = <b>{fmtNum(basement.crawlSpaceTemp_t_p, 2)} °C</b> ≥ +{fmtNum(basement.t_p_min, 1)} °C
                 </FormulaRow>
                 <FormulaRow num="4.8в">
-                  Приведенное уравнение (Баланс №2): {tb.balanceReducedEquation} (при φ<sub>п</sub> = {basement.crawlSpaceRH} %, t<sub>р.п</sub> = <b>{fmtNum(basement.dew_point_basement, 2)} °C</b>)
+                  Приведенное уравнение (Баланс №2): {tb.balanceReducedEquation} (при φ<sub>п</sub> = {basement.crawlSpaceRH} %, E<sub>п</sub> = {fmtNum(basement.E_p, 1)} Па, e<sub>п</sub> = {fmtNum(basement.e_p, 2)} Па, t<sub>р.п</sub> = <b>{fmtNum(basement.dew_point_basement, 2)} °C</b>)
                 </FormulaRow>
               </div>
 
-              <FormulaRow num="4.9">
-                Δt<sub>в.п</sub> = ({internalConditions.t_v} − {fmtNum(basement.crawlSpaceTemp_t_p, 2)}) / ({fmtNum(basement.R_ptp, 2)} · {fmtTrim(basement.alpha_v, 1)}) = <b>{fmtNum(basement.delta_t_floor, 2)} °C</b> ≤ {fmtNum(basement.delta_t_floor_norm, 1)} °C;   τ<sub>в</sub><sup>НС</sup> = <b>{fmtNum(tb.tau_v_plinth_above, 2)} °C</b>, τ<sub>в</sub><sup>НСП</sup> = <b>{fmtNum(tb.tau_v_plinth_below, 2)} °C</b> &gt; t<sub>р.п</sub> ({fmtNum(basement.dew_point_basement, 2)} °C) — конденсат на цокольной стене исключен
+              <FormulaRow num="4.9а">
+                {basement.delta_t_floor_symbolic} = {basement.delta_t_floor_substituted} ≤ Δt<sub>в.п</sub><sup>норм</sup> = {fmtNum(basement.delta_t_floor_norm, 1)} °C;   τ<sub>в.пол</sub> = t<sub>в</sub> − Δt<sub>в.п</sub> = {fmtTrim(internalConditions.t_v, 1)} − {fmtNum(basement.delta_t_floor, 2)} = <b>{fmtNum(basement.tau_v_floor, 2)} °C</b>
+              </FormulaRow>
+              <FormulaRow num="4.9б">
+                {tb.tau_v_plinth_above_symbolic} = {tb.tau_v_plinth_above_substituted};   {tb.tau_v_plinth_below_symbolic} = {tb.tau_v_plinth_below_substituted} (&gt; t<sub>р.п</sub> = {fmtNum(basement.dew_point_basement, 2)} °C — конденсация на надземной и подземной частях цоколя исключена)
               </FormulaRow>
 
               <h3 className="text-sm font-bold pt-1">4.3 Проверка влажностного режима перекрытия над техподпольем (ПТП)</h3>
@@ -1270,7 +1236,7 @@ export const ReportPreview: React.FC<ReportPreviewProps> = ({
               </ul>
 
               {renderHtmlMoistureTable(
-                `Таблица ${isSpK1 ? '4.4' : '4.3'} – Показатели тепловлажностного режима перекрытия над техподпольем (${basement.construction.id})`,
+                `Таблица 4.4 – Показатели тепловлажностного режима перекрытия над техподпольем (${basement.construction.id})`,
                 basement.crossSectionProfile,
                 !basement.crossSectionProfile.slice(1, -1).some((p) => p.delta_margin < 0),
                 'перекрытия над техподпольем'

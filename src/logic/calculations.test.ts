@@ -118,10 +118,12 @@ test('Расчет эталонного варианта (Гродно, С11-П3
 
   // 5. Подполье ПТП10
   assert.equal(result.basement.delta_insulation_adopted, 0.05);
-  assert.equal(result.basement.alpha_n, 8.7);
-  assert.ok(result.basement.R_ptp >= 1.5);
-  assert.ok(result.basement.delta_t_floor <= 0.8);
+  assert.equal(result.basement.alpha_n, 11.0);
+  assert.equal(result.basement.R_required, 0.75);
+  assert.ok(result.basement.R_ptp >= 0.75);
+  assert.ok(result.basement.delta_t_floor <= 2.0);
   assert.ok(result.basement.tau_v_basement_wall > result.basement.dew_point_basement);
+  assert.ok(result.basement.tau_v_plinth_below > result.basement.dew_point_basement);
   assert.equal(result.basement.isCompliant, true);
 
   // 6. Окна О5 (методика Шибеко)
@@ -541,7 +543,7 @@ test('Проверка соответствия требуемому Rт по п
       ...PDF_REFERENCE_CIPHER.overrides,
       wallInsulationThickness: 0.08,
       roofInsulationThickness: 0.08,
-      basementInsulationThickness: 0.01,
+      basementInsulationThickness: 0.0,
     },
   });
   assert.equal(failing.summary.totalCompliance, false);
@@ -1216,10 +1218,10 @@ test('Выбор высоты 1-й зоны по стене (w₁ = 2,0 − h₁
   assert.equal(custom22.zones[1].floorStripWidth, 1.8);
 });
 
-test('Внутренний диаметр сетей d_вн (r_вн = d_вн/2, r_нар = d_вн/2 + δ_из) и полное уравнение баланса для СП К.1 и Шибеко О', () => {
+test('Внутренний диаметр сетей d_вн (r_вн = d_вн/2, r_нар = d_вн/2 + δ_из) и полное уравнение баланса по СП 2.04.01-2020 (Прил. К.1)', () => {
   const baseCipher = parseTaskCipher('Ж – Г27 – 9 – С1 – П3 – ПТП1 – У1 – О1');
 
-  // Проверка радиусов r_вн и r_нар для эталонных сетей СО (Ø20+30), ГВС (Ø25+30), ТС (Ø80+60) по 0000.pdf
+  // Проверка радиусов r_вн и r_нар для эталонных сетей СО (Ø20+30), ГВС (Ø25+30), ТС (Ø80+60)
   const calcSp = calculateCoursework({
     ...baseCipher,
     overrides: {
@@ -1284,27 +1286,18 @@ test('Внутренний диаметр сетей d_вн (r_вн = d_вн/2, 
   assert.equal(ts.branches[0].r_outer, 0.1);
 
   // Полное уравнение баланса в режиме СП 2.04.01 (Прил. К.1)
+  assert.equal(tbSp.balanceMode, 'sp_k1');
+  assert.ok(Math.abs(tbSp.G_vent - 0.28 * tbSp.volume * tbSp.airExchangeRate * 1.0 * tbSp.rho_out) < 0.05);
   assert.ok(tbSp.balanceEquationSymbolic.includes('Fпол') && tbSp.balanceEquationSymbolic.includes('Rиз'));
   assert.ok(tbSp.balanceLinearSubstituted.includes('tп') && tbSp.balanceLinearSubstituted.includes('='));
   assert.ok(tbSp.balanceNumeratorSubstituted.length > 20);
   assert.ok(tbSp.balanceDenominatorSubstituted.length > 20);
   assert.ok(tbSp.balanceReducedEquation.includes('tп ='));
-
-  // Полное уравнение баланса в режиме Шибеко (Прил. О)
-  const calcSh = calculateCoursework({
-    ...baseCipher,
-    overrides: {
-      basementPlan: { balanceMode: 'shibeko_o' },
-    },
-  });
-  const tbSh = calcSh.basement.thermalBalance;
-  assert.equal(tbSh.balanceMode, 'shibeko_o');
-  assert.ok(tbSh.balanceEquationSymbolic.includes('Σ(qᵢ⁵'));
-  assert.ok(tbSh.balanceLinearSubstituted.includes('tп') && tbSh.balanceLinearSubstituted.includes('='));
-  assert.ok(tbSh.balanceReducedEquation.includes('tп ='));
+  assert.ok(tbSp.tau_v_plinth_above_symbolic.includes('τ_в^НС'));
+  assert.ok(tbSp.tau_v_plinth_below_symbolic.includes('τ_в^НСП'));
 });
 
-test('Генерация 6 чертежей Шибеко (SVG) и экспорт Word (.docx) с разделением СП К.1 vs Шибеко О', async () => {
+test('Генерация 6 чертежей Шибеко (SVG) и экспорт Word (.docx) для СП 2.04.01 (Прил. К.1) с проверками τв^НС и τв^НСП', async () => {
   const baseCipher = parseTaskCipher('Ж – Г27 – 9 – С1 – П3 – ПТП1 – У1 – О1');
   const calcSp = calculateCoursework({
     ...baseCipher,
@@ -1336,27 +1329,20 @@ test('Генерация 6 чертежей Шибеко (SVG) и экспорт
   assert.ok(winSvg.includes(calcSp.window.windowDef.id));
   assert.ok(bldgSvg.includes('H ='));
 
-  // 2. Word (.docx) в режиме СП К.1 содержит таблицы СП К.1 + полное уравнение, и НЕ содержит Приложение О Шибеко
+  // 2. Word (.docx) содержит таблицы СП К.1, формулы (4.2а), (4.9а), (4.9б), R_без.ут, τ_в^НС, τ_в^НСП и НЕ содержит Приложение О Шибеко
   const docxSp = await buildCourseworkDocxBuffer(calcSp);
   assert.ok(docxSp.byteLength > 10000);
   const zipSp = await JSZip.loadAsync(docxSp);
   const xmlSp = await zipSp.file('word/document.xml')!.async('string');
-  assert.ok(xmlSp.includes('СП 2.04.01-2020'), 'Word в режиме СП должен ссылаться на СП 2.04.01-2020');
-  assert.ok(xmlSp.includes('4 зонам'), 'Word в режиме СП должен содержать таблицу 4 зон пола');
-  assert.ok(xmlSp.includes('инженерных сетей'), 'Word в режиме СП должен содержать таблицу инженерных сетей');
+  assert.ok(xmlSp.includes('СП 2.04.01-2020'), 'Word должен ссылаться на СП 2.04.01-2020');
+  assert.ok(xmlSp.includes('4 зонам'), 'Word должен содержать таблицу 4 зон пола');
+  assert.ok(xmlSp.includes('инженерных сетей'), 'Word должен содержать таблицу инженерных сетей');
   assert.ok(xmlSp.includes('Полное уравнение теплового баланса'), 'Word должен содержать полное уравнение баланса');
-  assert.ok(!xmlSp.includes('Приложение О Шибеко'), 'Word в режиме СП НЕ должен содержать таблицу Приложения О Шибеко');
-
-  // 3. Word (.docx) в режиме Шибеко О содержит таблицу Приложения О Шибеко + полное уравнение
-  const calcSh = calculateCoursework({
-    ...baseCipher,
-    overrides: { basementPlan: { balanceMode: 'shibeko_o' } },
-  });
-  const docxSh = await buildCourseworkDocxBuffer(calcSh);
-  const zipSh = await JSZip.loadAsync(docxSh);
-  const xmlSh = await zipSh.file('word/document.xml')!.async('string');
-  assert.ok(xmlSh.includes('Приложение О Шибеко'), 'Word в режиме Шибеко должен содержать таблицу Приложения О');
-  assert.ok(xmlSh.includes('Полное уравнение теплового баланса'), 'Word в режиме Шибеко должен содержать полное уравнение баланса');
+  assert.ok(xmlSp.includes('R_без.ут') || xmlSp.includes('без ут'), 'Word должен содержать R_без.ут');
+  assert.ok(xmlSp.includes('(4.2а)'), 'Word должен содержать нумерацию формулы (4.2а)');
+  assert.ok(xmlSp.includes('(4.9а)') && xmlSp.includes('(4.9б)'), 'Word должен содержать проверки цоколя (4.9а) и (4.9б)');
+  assert.ok(xmlSp.includes('τ_в^НС') || (xmlSp.includes('НС') && xmlSp.includes('НСП')), 'Word должен содержать проверки τ_в^НС и τ_в^НСП');
+  assert.ok(!xmlSp.includes('Приложение О Шибеко'), 'Word НЕ должен содержать таблицу Приложения О Шибеко');
 });
 
 test('Высота здания H = h_цок + N·H_эт + (2,0 при наличии чердака) + 0,7 и влияние на h_i, H/d, c_п и SVG', () => {
@@ -1497,7 +1483,7 @@ test('Обновленный Excel (.xlsx): живые формулы подва
   assert.ok(formSpTexts.some((t) => t.includes('H = h_цок + N · H_эт + (2,0 при наличии чердака) + 0,7')));
   assert.ok(formSpTexts.some((t) => t.includes('τ_в^НС') && t.includes('τ_в^НСП')));
 
-  // 6. Запрещенные функции TEXT() / XLOOKUP / ошибки формул отсутствуют на ВСЕХ 18 листах
+  // 6. Запрещенные функции TEXT() / XLOOKUP / ошибки формул отсутствуют на ВСЕХ листах
   wbSp.worksheets.forEach((ws) => {
     ws.eachRow((row) => {
       row.eachCell((cell) => {
@@ -1511,21 +1497,10 @@ test('Обновленный Excel (.xlsx): живые формулы подва
     });
   });
 
-  // 7. В_отчет в режиме shibeko_o переключается на Приложение О Шибеко
-  const calcSh = calculateCoursework({
-    ...baseCipher,
-    overrides: { basementPlan: { balanceMode: 'shibeko_o' } },
-  });
-  const wbSh = await buildCourseworkWorkbook(calcSh);
-  const wsRepSh = wbSh.getWorksheet('В_отчет')!;
-  const repShTexts: string[] = [];
-  wsRepSh.eachRow((row) => {
-    row.eachCell((cell) => {
-      if (typeof cell.value === 'string') repShTexts.push(cell.value);
-    });
-  });
-  assert.ok(repShTexts.some((t) => t.includes('Приложение О Шибеко')), 'В_отчет (Шибеко О) должен включать Прил. О');
-  assert.ok(!repShTexts.some((t) => t.includes('по 4 зонам')), 'В_отчет (Шибеко О) НЕ должен включать таблицу 4 зон');
+  // 7. Проверка отдельного режима эксплуатации ПТП (Ввод_и_Итоги!C51) и t_п.мин (Подполье_ПТП!F15)
+  const c51Formula = (wsInput.getCell('C51').value as { formula?: string })?.formula ?? '';
+  assert.ok(c51Formula.includes('$C$50') && c51Formula.includes('Нормальный'), `C51 должна вычислять условия А/Б для ПТП по Табл. 5.2 Прим.: ${c51Formula}`);
+  assert.equal(wsBase.getCell('F15').value, 5, 'Подполье_ПТП!F15 должна содержать t_п.мин = 5 °C');
 });
 
 test('Word (.docx): все расчетные формулы формируются через нативные Уравнения OMML (<m:oMath>)', async () => {
@@ -1907,80 +1882,120 @@ test('Воздушная прослойка 0,15 по табл. Д.1, два б�
   assert.equal(wsWin.getCell('I28').value, 1.55, 'На листе Окна_Расчет в ячейке I28 должен сохраняться ручной c_н - c_п');
 });
 
-test('Расчет R_min.пер перекрытия над техподпольем: санитарно-гигиеническое требование, энергосбережение и ручное изменение', async () => {
-  const cipher = parseTaskCipher('1-Ж-Г1-5-С1-П1-Т1-У1-О1');
-  const calcBase = calculateCoursework(cipher);
-
-  // 1. Проверка автоматического расчета R_min.пер
-  const b = calcBase.basement;
-  assert.ok(b.R_sanitary_req > 0, 'R_sanitary_req должно быть рассчитано');
-  assert.equal(b.n_crawl_space, 0.6, 'Коэффициент положения n для техподполья должен равняться 0,6');
-  assert.equal(b.delta_t_norm_sanitary, 2.0, 'Нормативный перепад пола для жилого здания должен равняться 2,0 °C');
-  assert.equal(b.R_norm_table, 1.5, 'Нормативное сопротивление теплопередаче по энергосбережению (2,5 · 0,6) должно равняться 1,50');
-  assert.equal(b.isRMinManual, false, 'По умолчанию R_min не переопределено вручную');
-  assert.equal(b.R_required, 1.5, 'По умолчанию определяющим является энергосберегающее R = 1,50');
-  assert.ok(b.R_min_formula_expr.includes('max(R_0.сг^тр'), 'Должна присутствовать расшифровка формулы max(R_0.сг^тр; R_т.норм.птп)');
-
-  // 1а. Проверка эталонного расчета для ПТП2 (Административное здание, Гродно, ЭППС λ=0,0295):
-  // R_0.сг^тр = 0.6 * (18 - (-22)) / (2.5 * 8.7) = 1.10; R_т.норм.птп = 2.5 * 0.6 = 1.50 -> R_min.пер = 1.50
-  // R_без_ут = 1/8.7 + 0.015/0.18 + 0.005/0.23 + 0.013/0.07 + 0.160/1.92 + 1/8.7 = 0.604
-  // δ_ут.расч = (1.50 - 0.604) * 0.0295 = 0.026 м; принято δ_ут = 0.050 м -> R_ПТП = 2.30
+test('Расчет R_min.пер (формула с доски), α_н.п = 11, отдельные условия А/Б для ПТП и ручное редактирование t_п.мин, R_min.пер и R_ПТП', async () => {
+  // 1. Эталон с доски (Административное здание, t_в = 18, t_п.мин = 5, Δt_в.п = 2.5, α_в = 8.7, α_п = 11, ПТП2, ЭППС λ=0.0295):
+  //    R_min.пер = 1.0 * (18 - 5) / (2.5 * 8.7) = 0.5977 ≈ 0.60 м²·°C/Вт
+  //    R_без ут  = 1/8.7 + 0.015/0.18 + 0.005/0.23 + 0.013/0.07 + 0.160/1.92 + 1/11 = 0.580 м²·°C/Вт
+  //    δ_ут.расч = (0.60 - 0.580) * 0.0295 = 0.0006 м -> принято δ_ут = 0.050 м -> R_ПТП = 2.27 м²·°C/Вт
   const calcPtp2 = calculateCoursework({
     ...parseTaskCipher('Административное – Г27 – 9 – С8 – П12 – ПТП2 – У10 – О18'),
     overrides: {
       t_indoor: 18,
       t_coldest_5days_092: -22,
-      operatingConditionOverride: 'A',
+      operatingConditionMode: 'A',
       basementInsulationConductivity: 0.0295,
     },
   });
-  assert.equal(calcPtp2.basement.alpha_v, 8.7);
-  assert.equal(calcPtp2.basement.alpha_n, 8.7);
-  assert.equal(calcPtp2.basement.R_sanitary_req, 1.1);
-  assert.equal(calcPtp2.basement.R_norm_table, 1.5);
-  assert.equal(calcPtp2.basement.R_required, 1.5);
-  assert.equal(calcPtp2.basement.R_without_insulation, 0.604);
-  assert.equal(calcPtp2.basement.delta_insulation_calc, 0.026);
-  assert.equal(calcPtp2.basement.delta_insulation_adopted, 0.05);
-  assert.equal(calcPtp2.basement.R_ptp, 2.3);
+  const b2 = calcPtp2.basement;
+  assert.equal(b2.n_crawl_space, 1.0, 'Для перекрытия над техподпольем n должно равняться 1,0');
+  assert.equal(b2.t_p_min, 5.0, 'Минимально допустимая температура в техподполье t_п.мин по умолчанию 5 °C');
+  assert.equal(b2.delta_t_norm_sanitary, 2.5, 'Нормативный перепад пола для административного здания 2,5 °C');
+  assert.equal(b2.alpha_v, 8.7);
+  assert.equal(b2.alpha_n, 11.0, 'По умолчанию α_н.п гладкого ж/б перекрытия = 11,0 Вт/(м²·°C)');
+  assert.equal(b2.R_sanitary_req, 0.6);
+  assert.equal(b2.R_required, 0.6);
+  assert.equal(b2.isRMinManual, false);
+  assert.equal(b2.R_without_insulation, 0.58);
+  assert.ok(b2.delta_insulation_calc > 0 && b2.delta_insulation_calc < 0.01);
+  assert.equal(b2.delta_insulation_adopted, 0.05);
+  assert.equal(b2.R_ptp, 2.27);
+  assert.equal(b2.isRManual, false);
+  assert.ok(b2.R_min_symbolic.includes('t_п.мин') && b2.R_min_substituted.includes('0,6'));
+  assert.ok(b2.R_without_ins_symbolic.includes('α_н.п') && b2.R_without_ins_substituted.includes('0,58'));
+  assert.ok(b2.R_ptp_symbolic.includes('α_н.п') && b2.R_ptp_substituted.includes('2,27'));
+  assert.ok(b2.thermalBalanceMin.R_ptp_used === 0.6 && b2.thermalBalance.R_ptp_used === 2.27);
+  assert.ok(b2.thermalBalanceMin.t_p_calculated > b2.thermalBalance.t_p_calculated);
 
-  // 2. Проверка ручного переопределения R_min.пер = 2.40 м²·°С/Вт
-  const cipherOverride = {
+  // 2. Отдельные условия эксплуатации А/Б для ПТП (СП 2.04.01-2020 Табл. 5.2 + Примечание):
+  //    Нормальный влажностный режим (t_в = 20, φ_в = 55%): стены/покрытие — Б, перекрытие над техподпольем (ПТП) — А!
+  const calcNormal = calculateCoursework({
+    ...parseTaskCipher('Жилое – Г27 – 9 – С1 – П3 – ПТП1 – У1 – О1'),
+    overrides: { t_indoor: 20, phi_indoor: 55 },
+  });
+  assert.equal(calcNormal.internalConditions.humidityRegime, 'normal');
+  assert.equal(calcNormal.internalConditions.exploitationConditions, 'Б');
+  assert.equal(calcNormal.internalConditions.basementExploitationConditions, 'А');
+  assert.equal(calcNormal.basement.insulationLambda, calcNormal.basement.insulation.lambda_A);
+
+  //    Влажный режим (φ_в = 68%): ПТП переходит в режим Б
+  const calcWet = calculateCoursework({
+    ...parseTaskCipher('Жилое – Г27 – 9 – С1 – П3 – ПТП1 – У1 – О1'),
+    overrides: { t_indoor: 20, phi_indoor: 68 },
+  });
+  assert.equal(calcWet.internalConditions.humidityRegime, 'humid');
+  assert.equal(calcWet.internalConditions.basementExploitationConditions, 'Б');
+  assert.equal(calcWet.basement.insulationLambda, calcWet.basement.insulation.lambda_B);
+
+  //    Принудительное переопределение режима ПТП на Б при нормальном режиме помещения
+  const calcManualB = calculateCoursework({
+    ...parseTaskCipher('Жилое – Г27 – 9 – С1 – П3 – ПТП1 – У1 – О1'),
+    overrides: { t_indoor: 20, phi_indoor: 55, basementOperatingConditionMode: 'B' },
+  });
+  assert.equal(calcManualB.internalConditions.exploitationConditions, 'Б');
+  assert.equal(calcManualB.internalConditions.basementExploitationConditions, 'Б');
+  assert.equal(calcManualB.basement.insulationLambda, calcManualB.basement.insulation.lambda_B);
+
+  // 3. Редактирование t_п.мин = 8 °C и ручное переопределение R_ПТП = 2.65 м²·°C/Вт
+  const calcCustomRptp = calculateCoursework({
+    ...parseTaskCipher('Административное – Г27 – 9 – С8 – П12 – ПТП2 – У10 – О18'),
+    overrides: {
+      t_indoor: 18,
+      basement_t_p_min: 8.0,
+      basementROverride: 2.65,
+    },
+  });
+  const bCustom = calcCustomRptp.basement;
+  assert.equal(bCustom.t_p_min, 8.0);
+  // R_min.пер = 1 * (18 - 8) / (2.5 * 8.7) = 0.46
+  assert.equal(bCustom.R_required, 0.46);
+  assert.equal(bCustom.isRManual, true);
+  assert.equal(bCustom.R_ptp, 2.65);
+  assert.equal(bCustom.thermalBalance.R_ptp_used, 2.65);
+  const expectedDtFloor = +((18 - bCustom.crawlSpaceTemp_t_p) / (2.65 * 8.7)).toFixed(2);
+  assert.equal(bCustom.delta_t_floor, expectedDtFloor);
+  assert.ok(bCustom.tau_v_basement_wall > bCustom.dew_point_basement);
+  assert.ok(bCustom.tau_v_plinth_below > bCustom.dew_point_basement);
+
+  // Проверка Excel при ручном R_ПТП и ручном R_min.пер
+  const wbCustom = await buildCourseworkWorkbook(calcCustomRptp);
+  const wsPtpCustom = wbCustom.getWorksheet('Подполье_ПТП')!;
+  assert.equal(wsPtpCustom.getCell('F15').value, 8.0);
+  assert.equal(wsPtpCustom.getCell('F18').value, 2.65);
+
+  const calcOverride = calculateCoursework({
     ...parseTaskCipher('1-Ж-Г1-5-С1-П1-Т1-У1-О1'),
     overrides: {
       R_norm_basement: 2.4,
     },
-  };
-  const calcOverride = calculateCoursework(cipherOverride);
+  });
   const bOver = calcOverride.basement;
-
-  assert.equal(bOver.isRMinManual, true, 'isRMinManual должен стать true при наличии overrides.R_norm_basement');
-  assert.equal(bOver.R_required, 2.4, 'R_required должен стать 2,40 м²·°С/Вт');
-  assert.equal(bOver.R_ptp_min, 2.4, 'R_ptp_min должен стать 2,40 м²·°С/Вт');
-  assert.ok(bOver.R_min_formula_expr.includes('2,4') || bOver.R_min_formula_expr.includes('2.4'), 'R_min_formula_expr должна отражать принятое пользователем значение');
-
-  // Расчетная толщина утеплителя должна увеличиться пропорционально разнице (2.4 - R_без_ут)
-  assert.ok(
-    bOver.delta_insulation_calc > b.delta_insulation_calc,
-    `Толщина утеплителя при R_min=2.4 (${bOver.delta_insulation_calc}) должна быть больше, чем при R_min=1.50 (${b.delta_insulation_calc})`
-  );
-
-  // Баланс №1 должен использовать именно R_min.пер = 2.40: Uпер(1) = Fпол / 2.40
-  assert.equal(bOver.thermalBalanceMin.R_ptp_used, 2.4, 'Баланс №1 должен считаться с R_ptp = 2,40');
+  assert.equal(bOver.isRMinManual, true);
+  assert.equal(bOver.R_required, 2.4);
+  assert.equal(bOver.R_ptp_min, 2.4);
+  assert.equal(bOver.thermalBalanceMin.R_ptp_used, 2.4);
   const expectedU1 = +(bOver.thermalBalanceMin.floorArea / 2.4).toFixed(3);
-  assert.equal(bOver.thermalBalanceMin.U_ceiling, expectedU1, 'Uпер(1) должно вычисляться как Fпол / 2,40');
+  assert.equal(bOver.thermalBalanceMin.U_ceiling, expectedU1);
 
-  // Проверка отражения в Excel
   const wb = await buildCourseworkWorkbook(calcOverride);
   const wsPtp = wb.getWorksheet('Подполье_ПТП')!;
   assert.equal(wsPtp.getCell('C13').value, 2.4, 'В ячейке C13 листа Подполье_ПТП должно быть значение 2,40');
 
-  // Проверка отражения в Word
-  const docxBuf = await buildCourseworkDocxBuffer(calcOverride);
+  // Проверка отражения в Word (для calcCustomRptp)
+  const docxBuf = await buildCourseworkDocxBuffer(calcCustomRptp);
   const zip = await JSZip.loadAsync(docxBuf);
   const docXml = await zip.file('word/document.xml')!.async('string');
   assert.ok(docXml.includes('R_min.пер'), 'В документе Word должна присутствовать формула R_min.пер');
-  assert.ok(docXml.includes('2.4') || docXml.includes('2,4'), 'В документе Word должно фигурировать значение 2,4');
+  assert.ok(docXml.includes('2,65') || docXml.includes('2.65'), 'В документе Word должно фигурировать принятое R_ПТП = 2,65');
 });
 
 test('AutoCAD и Excel: полная интеграция ПТП (калькулятор полилиний, Блок 3 на листе AutoCAD_Графики, Раздел 4 на Подполье_ПТП, 6 графиков Шибеко)', async () => {
