@@ -60,7 +60,7 @@ export const BasementCalculator: React.FC<BasementCalculatorProps> = ({
   const tbMin = basement.thermalBalanceMin;
   const basementCheck = calc.normativeChecks.find((c) => c.id === 'basement');
   const alphaVFloor = cipher?.overrides?.alpha_v_basement ?? 8.7;
-  const alphaNCrawl = cipher?.overrides?.alpha_n_basement ?? 12;
+  const alphaNCrawl = cipher?.overrides?.alpha_n_basement ?? 8.7;
   const baseInsLambda =
     cipher?.overrides?.basementInsulationConductivity ??
     (internalConditions.exploitationConditions === 'А'
@@ -949,7 +949,7 @@ export const BasementCalculator: React.FC<BasementCalculatorProps> = ({
                     />
                   </div>
                   <div className="flex items-center gap-1">
-                    {([12, 6, 17] as const).map((aVal) => (
+                    {([8.7, 12, 6, 17] as const).map((aVal) => (
                       <button
                         key={aVal}
                         type="button"

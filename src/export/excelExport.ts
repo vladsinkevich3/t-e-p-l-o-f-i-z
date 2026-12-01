@@ -626,7 +626,7 @@ export async function buildCourseworkWorkbook(
   const baseList = Object.values(BASEMENT_CONSTRUCTIONS);
   const baseStartRow = baseHeaderRow + 1; // 68
   baseList.forEach((b, i) => {
-    const vals: (string | number)[] = [b.id, `вар. ${b.variantNum}`, b.name, 1.87];
+    const vals: (string | number)[] = [b.id, `вар. ${b.variantNum}`, b.name, 1.50];
     for (let s = 0; s < 5; s++) {
       const layer = b.layers[s];
       if (layer) {

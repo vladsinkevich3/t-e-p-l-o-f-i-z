@@ -382,7 +382,9 @@ export const ReportPreview: React.FC<ReportPreviewProps> = ({
         </table>
         <p className="text-xs indent-6 text-justify">
           {isProtected
-            ? `Вывод по Варианту 2 (с пароизоляцией): При устройстве расчетного слоя пароизоляции во всех сечениях ${elementDesc} выполняется условие eₓ < Eₓ — образование конденсата полностью исключено.`
+            ? profilePts.some((pt) => pt.isVaporBarrier)
+              ? `Вывод по Варианту 2 (с пароизоляцией): При устройстве расчетного слоя пароизоляции во всех сечениях ${elementDesc} выполняется условие eₓ < Eₓ — образование конденсата полностью исключено.`
+              : `Вывод: Во всех расчетных сечениях ${elementDesc} выполняется условие eₓ < Eₓ — конденсация водяного пара в толще конструкции отсутствует, устройство дополнительной пароизоляции не требуется.`
             : `Вывод по Варианту 1 (без пароизоляции): В толще ${elementDesc} (в утеплителе) возникает зона возможной конденсации (eₓ ≥ Eₓ) — требуется обязательное применение пароизоляционного слоя с теплой стороны утеплителя (СП 2.04.01-2020 п. 10.6).`}
         </p>
       </div>
@@ -1014,20 +1016,23 @@ export const ReportPreview: React.FC<ReportPreviewProps> = ({
                 />
               )}
 
+              <h3 className="text-sm font-bold">
+                4.1 Геометрические характеристики подвала, зон пола по грунту и теплотехнический расчет перекрытия
+              </h3>
+
               {isSpK1 ? (
                 <>
-                  <h3 className="text-sm font-bold">4.1 Геометрия подвала, цоколя и 4 зоны пола по грунту (СП 2.04.01-2020)</h3>
                   <p className="indent-6 text-justify text-xs">
                     Учитываемые наружные несущие стены (исключая смежные): {activeWallNames.join(', ') || 'нет'}. Отметки цоколя по углам: h₁ = {fmtNum(tb.cornerHeights.tl, 2)} м, h₂ = {fmtNum(tb.cornerHeights.tr, 2)} м, h₃ = {fmtNum(tb.cornerHeights.br, 2)} м, h₄ = {fmtNum(tb.cornerHeights.bl, 2)} м. Начало 1-й зоны по стене принято как <b>{tb.zone1WallHeightLabel}</b> (h<sub>1.ст</sub> = {fmtNum(tb.zone1WallHeight, 2)} м → ширина 1-й зоны по полу w₁ = 2,0 − {fmtNum(tb.zone1WallHeight, 2)} = <b>{fmtNum(tb.zones[0]?.floorStripWidth ?? 0, 2)} м</b>).
                   </p>
                   <FormulaRow num="4.1">
                     {tb.dimensionInputMode === 'two_sides' ? (
                       <>
-                        F<sub>пол</sub> = L · B = {fmtNum(tb.longSide, 1)} · {fmtNum(tb.shortSide, 2)} = <b>{fmtNum(tb.floorArea, 1)} м²</b>
+                        F<sub>пер</sub> = L · B = {fmtNum(tb.longSide, 1)} · {fmtNum(tb.shortSide, 2)} = <b>{fmtNum(tb.floorArea, 1)} м²</b>
                       </>
                     ) : (
                       <>
-                        B = F<sub>пол</sub> / L = {fmtNum(tb.floorArea, 1)} / {fmtNum(tb.longSide, 1)} = <b>{fmtNum(tb.shortSide, 2)} м</b>
+                        B = F<sub>пер</sub> / L = {fmtNum(tb.floorArea, 1)} / {fmtNum(tb.longSide, 1)} = <b>{fmtNum(tb.shortSide, 2)} м</b>
                       </>
                     )}
                     ; V<sub>п</sub> = {fmtNum(tb.floorArea, 1)} · {fmtNum(tb.basementHeight, 2)} = <b>{fmtNum(tb.volume, 1)} м³</b>; h<sub>цок.ср</sub> = <b>{fmtNum(tb.h_plinth_avg, 2)} м</b>; F<sub>цок</sub> = <b>{fmtNum(tb.area_plinth, 2)} м²</b>; R<sub>цок</sub> = {fmtNum(tb.R_plinth, 2)} м²·°С/Вт
@@ -1195,15 +1200,18 @@ export const ReportPreview: React.FC<ReportPreviewProps> = ({
                 <p className="text-xs font-semibold">
                   Определение минимального требуемого сопротивления теплопередаче перекрытия R<sub>min.пер</sub> (R<sub>треб</sub>):
                 </p>
-                <FormulaRow num="4.2а">
+                <FormulaRow num="4.3">
                   R<sub>0.сг</sub><sup>тр</sup> = [n · (t<sub>в</sub> − t<sub>н</sub>)] / (Δt<sub>в.п</sub><sup>норм</sup> · α<sub>в.п</sub>) = [0,6 · ({fmtTrim(internalConditions.t_v, 1)} − ({fmtTrim(climate.t_coldest_5days_092, 1)}))] / ({fmtTrim(basement.delta_t_norm_sanitary, 1)} · {fmtTrim(basement.alpha_v, 1)}) = <b>{fmtNum(basement.R_sanitary_req, 2)} м²·°С/Вт</b> (СП 2.04.01-2020 ф-ла 6.1, табл. 6.2);   R<sub>т.норм.птп</sub> = R<sub>т.норм</sub> · n = 2,5 · 0,6 = <b>{fmtNum(basement.R_norm_table, 2)} м²·°С/Вт</b> (СН 2.04.02-2020 табл. 7.1)
                 </FormulaRow>
-                <FormulaRow num="4.2б">
+                <FormulaRow num="4.4">
                   R<sub>min.пер</sub> = max(R<sub>0.сг</sub><sup>тр</sup>, R<sub>т.норм.птп</sub>) = max({fmtNum(basement.R_sanitary_req, 2)}, {fmtNum(basement.R_norm_table, 2)}) = <b>{fmtNum(Math.max(basement.R_sanitary_req, basement.R_norm_table), 2)} м²·°С/Вт</b>
                   {basement.isRMinManual && (
                     <> → принято по заданию пользователя: <b>R<sub>min.пер</sub> = {fmtNum(basement.R_required, 2)} м²·°С/Вт</b></>
                   )}
                   ;   δ<sub>ут.расч</sub> = (R<sub>min.пер</sub> − R<sub>без.ут</sub>) · λ<sub>ут</sub> = ({fmtNum(basement.R_required, 2)} − {fmtNum(basement.R_without_insulation, 3)}) · {fmtTrim(cipher.overrides?.basementInsulationConductivity ?? (internalConditions.exploitationConditions === 'А' ? basement.insulation.lambda_A : basement.insulation.lambda_B), 4)} = <b>{fmtNum(basement.delta_insulation_calc, 3)} м</b> (принято <b>δ<sub>ут</sub> = {fmtNum(basement.delta_insulation_adopted, 3)} м ({Math.round(basement.delta_insulation_adopted * 1000)} мм)</b>)
+                </FormulaRow>
+                <FormulaRow num="4.5">
+                  R<sub>ПТП</sub> = 1/{fmtTrim(basement.alpha_v, 1)} + {fmtNum(basement.layers.reduce((a, l) => a + l.R, 0), 3)} + 1/{fmtTrim(basement.alpha_n, 1)} = <b>{fmtNum(basement.R_ptp, 2)} м²·°С/Вт</b> ≥ R<sub>min.пер</sub> = {fmtNum(basement.R_required, 2)} м²·°С/Вт;   R<sub>п.ПТП</sub> = 1/37 + {basementRpExpr} + 1/77 = <b>{fmtNum(basement.total_R_p, 2)} м²·ч·Па/мг</b>
                 </FormulaRow>
               </div>
 
@@ -1212,37 +1220,34 @@ export const ReportPreview: React.FC<ReportPreviewProps> = ({
               </h3>
               <div className="space-y-1.5" data-testid="report-full-balance-equation">
                 <p className="text-xs">В общем (символьном) виде уравнение теплового баланса технического подполья:</p>
-                <FormulaRow num="4.3">{tb.balanceEquationSymbolic}</FormulaRow>
+                <FormulaRow num="4.6">{tb.balanceEquationSymbolic}</FormulaRow>
 
                 <p className="text-xs font-semibold pt-1">
-                  1) Предварительный тепловой баланс №1 (при минимальном нормативном сопротивлении перекрытия R<sub>min.пер</sub> = {fmtNum(basement.R_required, 2)} м²·°С/Вт, U<sub>пер(1)</sub> = {fmtNum(basement.thermalBalanceMin.U_ceiling, 3)} Вт/°С):
+                  1) Предварительный тепловой баланс №1 (при минимальном нормативном сопротивлении перекрытия R<sub>min.пер</sub> = {fmtNum(basement.R_required, 2)} м²·°С/Вт, F<sub>пер</sub> / R<sub>min.пер</sub> = {fmtNum(basement.thermalBalanceMin.U_ceiling, 2)} Вт/°С):
                 </p>
-                <FormulaRow num="4.3а-1">{basement.thermalBalanceMin.balanceLinearSubstituted}</FormulaRow>
-                <FormulaRow num="4.3б-1">
+                <FormulaRow num="4.7а">{basement.thermalBalanceMin.balanceLinearSubstituted}</FormulaRow>
+                <FormulaRow num="4.7б">
                   t<sub>п(1)</sub> = [{basement.thermalBalanceMin.balanceNumeratorSubstituted}] / [{basement.thermalBalanceMin.balanceDenominatorSubstituted}] = {fmtNum(basement.thermalBalanceMin.balanceNumerator, 2)} / {fmtNum(basement.thermalBalanceMin.balanceDenominator, 2)} = <b>{fmtNum(basement.thermalBalanceMin.t_p_calculated, 2)} °C</b>
                 </FormulaRow>
 
                 <p className="text-xs font-semibold pt-1">
-                  2) Окончательный тепловой баланс №2 (с учетом принятого утеплителя δ<sub>ут</sub> = {Math.round(basement.delta_insulation_adopted * 1000)} мм, R<sub>пер.ф</sub> = R<sub>ПТП</sub> = {fmtNum(basement.R_ptp, 2)} м²·°С/Вт, U<sub>пер(2)</sub> = {fmtNum(tb.U_ceiling, 3)} Вт/°С):
+                  2) Окончательный тепловой баланс №2 (с учетом принятого утеплителя δ<sub>ут</sub> = {Math.round(basement.delta_insulation_adopted * 1000)} мм, R<sub>пер.ф</sub> = R<sub>ПТП</sub> = {fmtNum(basement.R_ptp, 2)} м²·°С/Вт, F<sub>пер</sub> / R<sub>ПТП</sub> = {fmtNum(tb.U_ceiling, 2)} Вт/°С):
                 </p>
-                <FormulaRow num="4.3а-2">{tb.balanceLinearSubstituted}</FormulaRow>
-                <FormulaRow num="4.3б-2">
+                <FormulaRow num="4.8а">{tb.balanceLinearSubstituted}</FormulaRow>
+                <FormulaRow num="4.8б">
                   t<sub>п(2)</sub> = [{tb.balanceNumeratorSubstituted}] / [{tb.balanceDenominatorSubstituted}] = {fmtNum(tb.balanceNumerator, 2)} / {fmtNum(tb.balanceDenominator, 2)} = <b>{fmtNum(basement.crawlSpaceTemp_t_p, 2)} °C</b> ≥ +5,0 °C
                 </FormulaRow>
-                <FormulaRow num="4.3в">
+                <FormulaRow num="4.8в">
                   Приведенное уравнение (Баланс №2): {tb.balanceReducedEquation} (при φ<sub>п</sub> = {basement.crawlSpaceRH} %, t<sub>р.п</sub> = <b>{fmtNum(basement.dew_point_basement, 2)} °C</b>)
                 </FormulaRow>
               </div>
 
-              <FormulaRow num="4.4">
-                R<sub>ПТП</sub> = 1/{fmtTrim(basement.alpha_v, 1)} + {fmtNum(basement.layers.reduce((a, l) => a + l.R, 0), 3)} + 1/{fmtTrim(basement.alpha_n, 1)} = <b>{fmtNum(basement.R_ptp, 2)} м²·°С/Вт</b>; Δt<sub>в.п</sub> = ({internalConditions.t_v} − {fmtNum(basement.crawlSpaceTemp_t_p, 2)}) / ({fmtNum(basement.R_ptp, 2)} · {fmtTrim(basement.alpha_v, 1)}) = <b>{fmtNum(basement.delta_t_floor, 2)} °C</b> ≤ {fmtNum(basement.delta_t_floor_norm, 1)} °C
-              </FormulaRow>
-              <FormulaRow num="4.5">
-                τ<sub>в</sub><sup>НС</sup> = <b>{fmtNum(tb.tau_v_plinth_above, 2)} °C</b>, τ<sub>в</sub><sup>НСП</sup> = <b>{fmtNum(tb.tau_v_plinth_below, 2)} °C</b> &gt; t<sub>р.п</sub> ({fmtNum(basement.dew_point_basement, 2)} °C) — конденсат на цокольной стене исключен
+              <FormulaRow num="4.9">
+                Δt<sub>в.п</sub> = ({internalConditions.t_v} − {fmtNum(basement.crawlSpaceTemp_t_p, 2)}) / ({fmtNum(basement.R_ptp, 2)} · {fmtTrim(basement.alpha_v, 1)}) = <b>{fmtNum(basement.delta_t_floor, 2)} °C</b> ≤ {fmtNum(basement.delta_t_floor_norm, 1)} °C;   τ<sub>в</sub><sup>НС</sup> = <b>{fmtNum(tb.tau_v_plinth_above, 2)} °C</b>, τ<sub>в</sub><sup>НСП</sup> = <b>{fmtNum(tb.tau_v_plinth_below, 2)} °C</b> &gt; t<sub>р.п</sub> ({fmtNum(basement.dew_point_basement, 2)} °C) — конденсат на цокольной стене исключен
               </FormulaRow>
 
               <h3 className="text-sm font-bold pt-1">4.3 Проверка влажностного режима перекрытия над техподпольем (ПТП)</h3>
-              <FormulaRow num="4.6">
+              <FormulaRow num="4.10">
                 t<sub>x</sub> = t<sub>в</sub> − [(t<sub>в</sub> − t<sub>п</sub>) / R<sub>ПТП</sub>] · (1/α<sub>в.п</sub> + Σδ<sub>i</sub>/λ<sub>i</sub>)
               </FormulaRow>
               <ul className="list-disc list-inside text-[11px] font-mono space-y-0.5 pl-2">
@@ -1253,11 +1258,8 @@ export const ReportPreview: React.FC<ReportPreviewProps> = ({
                 ))}
               </ul>
 
-              <FormulaRow num="4.7">
-                R<sub>п.ПТП</sub> = 1/37 + {basementRpExpr} + 1/77 = <b>{fmtNum(basement.total_R_p, 2)} м²·ч·Па/мг</b>; e<sub>п</sub> = ({basement.crawlSpaceRH}/100)·{fmtNum(basement.E_p, 1)} = <b>{fmtNum(basement.e_p, 2)} Па</b>
-              </FormulaRow>
-              <FormulaRow num="4.8">
-                e<sub>x</sub> = e<sub>в</sub> − [(e<sub>в</sub> − e<sub>п</sub>) / R<sub>п.ПТП</sub>] · (1/37 + ΣR<sub>п.i</sub>)
+              <FormulaRow num="4.11">
+                e<sub>x</sub> = e<sub>в</sub> − [(e<sub>в</sub> − e<sub>п</sub>) / R<sub>п.ПТП</sub>] · (1/37 + ΣR<sub>п.i</sub>),   где e<sub>п</sub> = ({basement.crawlSpaceRH}/100)·{fmtNum(basement.E_p, 1)} = <b>{fmtNum(basement.e_p, 2)} Па</b>
               </FormulaRow>
               <ul className="list-disc list-inside text-[11px] font-mono space-y-0.5 pl-2">
                 {basementCalcLines.map((ln) => (

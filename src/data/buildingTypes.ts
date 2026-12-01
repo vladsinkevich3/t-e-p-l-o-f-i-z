@@ -55,7 +55,7 @@ export const BUILDING_TYPES: Record<BuildingTypeId, BuildingTypeDefinition> = {
     delta_t_norm_floor: 2.0,
     R_norm_wall: 3.2,
     R_norm_roof: 6.0,
-    R_norm_basement: 1.87,
+    R_norm_basement: 1.5,
     R_norm_window: 1.0,
   },
   administrative: {
@@ -72,7 +72,7 @@ export const BUILDING_TYPES: Record<BuildingTypeId, BuildingTypeDefinition> = {
     delta_t_norm_floor: 2.5,
     R_norm_wall: 3.2,
     R_norm_roof: 6.0,
-    R_norm_basement: 1.87,
+    R_norm_basement: 1.5,
     R_norm_window: 1.0,
   },
   public: {
@@ -89,7 +89,7 @@ export const BUILDING_TYPES: Record<BuildingTypeId, BuildingTypeDefinition> = {
     delta_t_norm_floor: 2.5,
     R_norm_wall: 3.2,
     R_norm_roof: 6.0,
-    R_norm_basement: 1.87,
+    R_norm_basement: 1.5,
     R_norm_window: 1.0,
   },
   school: {
@@ -106,7 +106,7 @@ export const BUILDING_TYPES: Record<BuildingTypeId, BuildingTypeDefinition> = {
     delta_t_norm_floor: 2.5,
     R_norm_wall: 3.2,
     R_norm_roof: 6.0,
-    R_norm_basement: 1.87,
+    R_norm_basement: 1.5,
     R_norm_window: 1.0,
   },
   kindergarten: {
@@ -174,7 +174,7 @@ export const BUILDING_TYPES: Record<BuildingTypeId, BuildingTypeDefinition> = {
     delta_t_norm_floor: 2.5,
     R_norm_wall: 3.2,
     R_norm_roof: 6.0,
-    R_norm_basement: 1.87,
+    R_norm_basement: 1.5,
     R_norm_window: 1.0,
   },
   warehouse: {

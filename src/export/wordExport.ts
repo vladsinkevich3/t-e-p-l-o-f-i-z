@@ -393,7 +393,9 @@ export async function buildCourseworkWordDocument(
       }),
       pText(
         isProtected
-          ? `Вывод по Варианту 2 (с пароизоляцией): При наличии расчетного слоя пароизоляции во всех сечениях ${elementDesc} выполняется условие e_x < E_x — образование конденсата полностью исключено.`
+          ? profilePts.some((pt) => pt.isVaporBarrier)
+            ? `Вывод по Варианту 2 (с пароизоляцией): При наличии расчетного слоя пароизоляции во всех сечениях ${elementDesc} выполняется условие e_x < E_x — образование конденсата полностью исключено.`
+            : `Вывод: Во всех расчетных сечениях ${elementDesc} выполняется условие e_x < E_x — конденсация водяного пара в толще конструкции отсутствует, устройство дополнительной пароизоляции не требуется.`
           : `Вывод по Варианту 1 (без пароизоляции): В толще ${elementDesc} возникает зона возможной конденсации (e_x ≥ E_x) — требуется устройство расчетного пароизоляционного слоя с теплой стороны утеплителя (СП 2.04.01-2020 п. 10.6).`
       ),
     ];
@@ -983,7 +985,7 @@ export async function buildCourseworkWordDocument(
     pHeading(`4. ТЕПЛОВОЙ БАЛАНС И ВЛАЖНОСТНЫЙ РЕЖИМ ТЕХНИЧЕСКОГО ПОДПОЛЬЯ (${basement.construction.id})`, 1),
     pText(
       isSpK1
-        ? `Перекрытие над техническим подпольем ${basement.construction.id} (${basement.construction.name}) рассчитывается по методике СП 2.04.01-2020 (Приложение К.1): приведенный прямоугольник плана ${fmtNum(tb.longSide, 1)} × ${fmtNum(tb.shortSide, 2)} м (F_пол = ${fmtNum(tb.floorArea, 1)} м²), 4 зоны пола по грунту (начало 1-й зоны по стене: ${tb.zone1WallHeightLabel}, h_1.ст = ${fmtNum(tb.zone1WallHeight, 2)} м → w_1 = ${fmtNum(tb.zones[0]?.floorStripWidth ?? 0, 2)} м), наружные стены цоколя (h_цок.ср = ${fmtNum(tb.h_plinth_avg, 2)} м, F_цок = ${fmtNum(tb.area_plinth, 2)} м², R_цок = ${fmtNum(tb.R_plinth, 2)} м²·°C/Вт) и цилиндрические инженерные сети подвала (СО, ГВС, ТС).`
+        ? `Перекрытие над техническим подпольем ${basement.construction.id} (${basement.construction.name}) рассчитывается по методике СП 2.04.01-2020 (Приложение К.1): приведенный прямоугольник плана ${fmtNum(tb.longSide, 1)} × ${fmtNum(tb.shortSide, 2)} м (F_пер = ${fmtNum(tb.floorArea, 1)} м²), 4 зоны пола по грунту (начало 1-й зоны по стене: ${tb.zone1WallHeightLabel}, h_1.ст = ${fmtNum(tb.zone1WallHeight, 2)} м → w_1 = ${fmtNum(tb.zones[0]?.floorStripWidth ?? 0, 2)} м), наружные стены цоколя (h_цок.ср = ${fmtNum(tb.h_plinth_avg, 2)} м, F_цок = ${fmtNum(tb.area_plinth, 2)} м², R_цок = ${fmtNum(tb.R_plinth, 2)} м²·°C/Вт) и цилиндрические инженерные сети подвала (СО, ГВС, ТС).`
         : `Перекрытие над техническим подпольем ${basement.construction.id} (${basement.construction.name}) рассчитывается с учетом тепловыделений от трубопроводов инженерных коммуникаций, проложенных в пространстве подполья (по таблице Приложения О методического пособия А. С. Шибеко, 2018, с. 108).`
     ),
     ...(await makeDrawingBlocks(
@@ -991,7 +993,8 @@ export async function buildCourseworkWordDocument(
       `Рисунок 4.1 – Конструкция перекрытия над техническим подпольем ${basement.construction.id} (по рис. 1.3 А. С. Шибеко)`,
       680,
       265
-    ))
+    )),
+    pHeading('4.1. Геометрические характеристики подвала, зон пола по грунту и теплотехнический расчет перекрытия', 2)
   );
 
   if (isSpK1) {
@@ -1004,8 +1007,8 @@ export async function buildCourseworkWordDocument(
       )),
       ...pFormula(
         tb.dimensionInputMode === 'two_sides'
-          ? `F_пол = L · B = ${fmtNum(tb.longSide, 1)} · ${fmtNum(tb.shortSide, 2)} = ${fmtNum(tb.floorArea, 1)} м²;   V_п = ${fmtNum(tb.volume, 1)} м³;   h_цок.ср = ${fmtNum(tb.h_plinth_avg, 2)} м;   F_цок = ${fmtNum(tb.area_plinth, 2)} м²;   h_1.ст = ${fmtNum(tb.zone1WallHeight, 2)} м → w_1 = ${fmtNum(tb.zones[0]?.floorStripWidth ?? 0, 2)} м`
-          : `B = F_пол / L = ${fmtNum(tb.floorArea, 1)} / ${fmtNum(tb.longSide, 1)} = ${fmtNum(tb.shortSide, 2)} м;   V_п = ${fmtNum(tb.volume, 1)} м³;   h_цок.ср = ${fmtNum(tb.h_plinth_avg, 2)} м;   F_цок = ${fmtNum(tb.area_plinth, 2)} м²;   h_1.ст = ${fmtNum(tb.zone1WallHeight, 2)} м → w_1 = ${fmtNum(tb.zones[0]?.floorStripWidth ?? 0, 2)} м`,
+          ? `F_пер = L · B = ${fmtNum(tb.longSide, 1)} · ${fmtNum(tb.shortSide, 2)} = ${fmtNum(tb.floorArea, 1)} м²;   V_п = ${fmtNum(tb.volume, 1)} м³;   h_цок.ср = ${fmtNum(tb.h_plinth_avg, 2)} м;   F_цок = ${fmtNum(tb.area_plinth, 2)} м²;   h_1.ст = ${fmtNum(tb.zone1WallHeight, 2)} м → w_1 = ${fmtNum(tb.zones[0]?.floorStripWidth ?? 0, 2)} м`
+          : `B = F_пер / L = ${fmtNum(tb.floorArea, 1)} / ${fmtNum(tb.longSide, 1)} = ${fmtNum(tb.shortSide, 2)} м;   V_п = ${fmtNum(tb.volume, 1)} м³;   h_цок.ср = ${fmtNum(tb.h_plinth_avg, 2)} м;   F_цок = ${fmtNum(tb.area_plinth, 2)} м²;   h_1.ст = ${fmtNum(tb.zone1WallHeight, 2)} м → w_1 = ${fmtNum(tb.zones[0]?.floorStripWidth ?? 0, 2)} м`,
         '(4.1)'
       ),
       ...pFormula(
@@ -1207,51 +1210,55 @@ export async function buildCourseworkWordDocument(
     }),
     ...pFormula(
       `R_0.сг^тр = [n · (t_в − t_н)] / (Δt_в.п^норм · α_в.п) = [${fmtNum(basement.n_crawl_space, 1)} · (${fmtTrim(internalConditions.t_v, 1)} − (${fmtTrim(climate.t_coldest_5days_092, 1)}))] / (${fmtNum(basement.delta_t_norm_sanitary, 1)} · ${fmtTrim(basement.alpha_v, 1)}) = ${fmtNum(basement.R_sanitary_req, 2)} м²·°C/Вт (СП 2.04.01-2020 ф-ла 6.1, табл. 6.2);   R_т.норм.птп = R_т.норм · n = 2,5 · 0,6 = ${fmtNum(basement.R_norm_table, 2)} м²·°C/Вт (СН 2.04.02-2020 табл. 7.1)`,
-      '(4.3а)'
+      '(4.3)'
     ),
     ...pFormula(
       `R_min.пер = max(R_0.сг^тр; R_т.норм.птп) = max(${fmtNum(basement.R_sanitary_req, 2)}; ${fmtNum(basement.R_norm_table, 2)}) = ${fmtNum(Math.max(basement.R_sanitary_req, basement.R_norm_table), 2)} м²·°C/Вт${basement.isRMinManual ? ` (принято по заданию пользователя: ${fmtNum(basement.R_required, 2)} м²·°C/Вт)` : ''};   δ_ут.расч = (${fmtNum(basement.R_required, 2)} − ${fmtNum(basement.R_without_insulation, 3)}) · ${fmtTrim(calc.cipher.overrides?.basementInsulationConductivity ?? (calc.internalConditions.exploitationConditions === 'А' ? basement.insulation.lambda_A : basement.insulation.lambda_B), 4)} = ${fmtNum(basement.delta_insulation_calc, 3)} м (принято ${Math.round(basement.delta_insulation_adopted * 1000)} мм)`,
-      '(4.3б)'
+      '(4.4)'
     ),
     ...pFormula(
       `R_ПТП = 1/α_в.п + Σ(δ_i / λ_i) + 1/α_н.п = 1/${fmtTrim(basement.alpha_v, 1)} + ${fmtNum(basement.layers.reduce((a, l) => a + l.R, 0), 3)} + 1/${fmtTrim(basement.alpha_n, 1)} = ${fmtNum(basement.R_ptp, 3)} м²·°C/Вт ≥ R_min.пер = ${fmtNum(basement.R_required, 2)} м²·°C/Вт;   R_п.ПТП = 1/37 + ΣR_пi + 1/77 = ${fmtNum(basement.total_R_p, 2)} м²·ч·Па/мг`,
-      '(4.3в)'
+      '(4.5)'
     ),
     pHeading('4.2. Полное уравнение теплового баланса технического подполья (2 баланса: с R_min.пер и с учетом утеплителя)', 2),
     pText(
       `Расчет теплового баланса технического подполья по СП 2.04.01-2020 (Прил. К.1) выполняется в 2 этапа: Баланс №1 (предварительный) — при минимальном требуемом сопротивлении перекрытия R_min.пер = ${fmtNum(basement.R_required, 2)} м²·°C/Вт; Баланс №2 (окончательный) — с учетом принятого слоя утеплителя (R_ПТП = ${fmtNum(basement.R_ptp, 2)} м²·°C/Вт):`
     ),
-    ...pFormula(tb.balanceEquationSymbolic, '(4.4)'),
+    ...pFormula(tb.balanceEquationSymbolic, '(4.6)'),
     pText(
-      `1) Баланс №1 — предварительный при R_пер = R_min.пер = ${fmtNum(basement.thermalBalanceMin.R_ptp_used, 2)} м²·°C/Вт (F_пол / R_min.пер = ${fmtNum(basement.thermalBalanceMin.U_ceiling, 2)} Вт/°C):`
+      `1) Баланс №1 — предварительный при R_пер = R_min.пер = ${fmtNum(basement.thermalBalanceMin.R_ptp_used, 2)} м²·°C/Вт (F_пер / R_min.пер = ${fmtNum(basement.thermalBalanceMin.U_ceiling, 2)} Вт/°C):`
     ),
-    ...pFormula(basement.thermalBalanceMin.balanceLinearSubstituted, '(4.4а-1)'),
+    ...pFormula(basement.thermalBalanceMin.balanceLinearSubstituted, '(4.7а)'),
     ...pFormula(
       `t_п(1) = [${basement.thermalBalanceMin.balanceNumeratorSubstituted}] / [${basement.thermalBalanceMin.balanceDenominatorSubstituted}] = ${fmtNum(basement.thermalBalanceMin.balanceNumerator, 2)} / ${fmtNum(basement.thermalBalanceMin.balanceDenominator, 2)} = ${fmtNum(basement.thermalBalanceMin.t_p_calculated, 2)} °C`,
-      '(4.4б-1)'
+      '(4.7б)'
     ),
     pText(
-      `2) Баланс №2 — окончательный с учетом утеплителя при R_пер = R_ПТП = ${fmtNum(basement.R_ptp, 2)} м²·°C/Вт (F_пол / R_ПТП = ${fmtNum(tb.U_ceiling, 2)} Вт/°C):`
+      `2) Баланс №2 — окончательный с учетом утеплителя при R_пер = R_ПТП = ${fmtNum(basement.R_ptp, 2)} м²·°C/Вт (F_пер / R_ПТП = ${fmtNum(tb.U_ceiling, 2)} Вт/°C):`
     ),
-    ...pFormula(tb.balanceLinearSubstituted, '(4.4а-2)'),
+    ...pFormula(tb.balanceLinearSubstituted, '(4.8а)'),
     ...pFormula(
       `t_п(2) = [${tb.balanceNumeratorSubstituted}] / [${tb.balanceDenominatorSubstituted}] = ${fmtNum(tb.balanceNumerator, 2)} / ${fmtNum(tb.balanceDenominator, 2)} = ${fmtNum(basement.crawlSpaceTemp_t_p, 2)} °C`,
-      '(4.4б-2)'
+      '(4.8б)'
     ),
     ...pFormula(
       tb.balanceReducedEquation,
-      '(4.4в)',
+      '(4.8в)',
       `Расчетная температура воздуха в техподполье: по Балансу №1 (при R_min.пер = ${fmtNum(basement.R_required, 2)} м²·°C/Вт) t_п(1) = ${fmtNum(basement.thermalBalanceMin.t_p_calculated, 2)} °C; по Балансу №2 (с учетом принятого утеплителя R_ПТП = ${fmtNum(basement.R_ptp, 2)} м²·°C/Вт) t_п = ${fmtNum(basement.crawlSpaceTemp_t_p, 2)} °C ≥ +5,0 °C.`
     ),
     ...pFormula(
-      `Δt_п = (${internalConditions.t_v} − ${fmtNum(basement.crawlSpaceTemp_t_p, 2)}) / (${fmtNum(basement.R_ptp, 2)} · ${fmtTrim(basement.alpha_v, 1)}) = ${fmtNum(basement.delta_t_floor, 2)} °C ≤ ${fmtNum(basement.delta_t_floor_norm, 1)} °C`,
-      '(4.5)'
-    ),
-    ...pFormula(
-      `τ_в^НС = ${fmtNum(tb.tau_v_plinth_above, 2)} °C,   τ_в^НСП = ${fmtNum(tb.tau_v_plinth_below, 2)} °C > t_р.п = ${fmtNum(basement.dew_point_basement, 2)} °C (при φ_п = ${basement.crawlSpaceRH}%)`,
-      '(4.6)'
+      `Δt_п = (${internalConditions.t_v} − ${fmtNum(basement.crawlSpaceTemp_t_p, 2)}) / (${fmtNum(basement.R_ptp, 2)} · ${fmtTrim(basement.alpha_v, 1)}) = ${fmtNum(basement.delta_t_floor, 2)} °C ≤ ${fmtNum(basement.delta_t_floor_norm, 1)} °C;   τ_в^НС = ${fmtNum(tb.tau_v_plinth_above, 2)} °C,   τ_в^НСП = ${fmtNum(tb.tau_v_plinth_below, 2)} °C > t_р.п = ${fmtNum(basement.dew_point_basement, 2)} °C (при φ_п = ${basement.crawlSpaceRH}%)`,
+      '(4.9)'
     ),
     pHeading('4.3. Проверка влажностного режима перекрытия над техподпольем (ПТП)', 2),
+    ...pFormula(
+      `t_x = t_в − [(t_в − t_п) / R_ПТП] · (1/α_в.п + Σδ_i/λ_i)`,
+      '(4.10)'
+    ),
+    ...pFormula(
+      `e_x = e_в − [(e_в − e_п) / R_п.ПТП] · (1/37 + ΣR_пi),   где e_п = (${basement.crawlSpaceRH}/100) · ${fmtNum(basement.E_p, 1)} = ${fmtNum(basement.e_p, 2)} Па`,
+      '(4.11)'
+    ),
     ...makeStepByStepMoistureEquations(
       basement.crossSectionProfile,
       internalConditions.t_v,

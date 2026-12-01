@@ -118,7 +118,8 @@ test('Расчет эталонного варианта (Гродно, С11-П3
 
   // 5. Подполье ПТП10
   assert.equal(result.basement.delta_insulation_adopted, 0.05);
-  assert.ok(result.basement.R_ptp >= 1.87);
+  assert.equal(result.basement.alpha_n, 8.7);
+  assert.ok(result.basement.R_ptp >= 1.5);
   assert.ok(result.basement.delta_t_floor <= 0.8);
   assert.ok(result.basement.tau_v_basement_wall > result.basement.dew_point_basement);
   assert.equal(result.basement.isCompliant, true);
@@ -1915,10 +1916,33 @@ test('Расчет R_min.пер перекрытия над техподполь
   assert.ok(b.R_sanitary_req > 0, 'R_sanitary_req должно быть рассчитано');
   assert.equal(b.n_crawl_space, 0.6, 'Коэффициент положения n для техподполья должен равняться 0,6');
   assert.equal(b.delta_t_norm_sanitary, 2.0, 'Нормативный перепад пола для жилого здания должен равняться 2,0 °C');
-  assert.equal(b.R_norm_table, 1.87, 'Нормативное сопротивление теплопередаче по энергосбережению для жилого здания должно равняться 1,87');
+  assert.equal(b.R_norm_table, 1.5, 'Нормативное сопротивление теплопередаче по энергосбережению (2,5 · 0,6) должно равняться 1,50');
   assert.equal(b.isRMinManual, false, 'По умолчанию R_min не переопределено вручную');
-  assert.equal(b.R_required, 1.87, 'По умолчанию определяющим является энергосберегающее R = 1,87');
+  assert.equal(b.R_required, 1.5, 'По умолчанию определяющим является энергосберегающее R = 1,50');
   assert.ok(b.R_min_formula_expr.includes('max(R_0.сг^тр'), 'Должна присутствовать расшифровка формулы max(R_0.сг^тр; R_т.норм.птп)');
+
+  // 1а. Проверка эталонного расчета для ПТП2 (Административное здание, Гродно, ЭППС λ=0,0295):
+  // R_0.сг^тр = 0.6 * (18 - (-22)) / (2.5 * 8.7) = 1.10; R_т.норм.птп = 2.5 * 0.6 = 1.50 -> R_min.пер = 1.50
+  // R_без_ут = 1/8.7 + 0.015/0.18 + 0.005/0.23 + 0.013/0.07 + 0.160/1.92 + 1/8.7 = 0.604
+  // δ_ут.расч = (1.50 - 0.604) * 0.0295 = 0.026 м; принято δ_ут = 0.050 м -> R_ПТП = 2.30
+  const calcPtp2 = calculateCoursework({
+    ...parseTaskCipher('Административное – Г27 – 9 – С8 – П12 – ПТП2 – У10 – О18'),
+    overrides: {
+      t_indoor: 18,
+      t_coldest_5days_092: -22,
+      operatingConditionOverride: 'A',
+      basementInsulationConductivity: 0.0295,
+    },
+  });
+  assert.equal(calcPtp2.basement.alpha_v, 8.7);
+  assert.equal(calcPtp2.basement.alpha_n, 8.7);
+  assert.equal(calcPtp2.basement.R_sanitary_req, 1.1);
+  assert.equal(calcPtp2.basement.R_norm_table, 1.5);
+  assert.equal(calcPtp2.basement.R_required, 1.5);
+  assert.equal(calcPtp2.basement.R_without_insulation, 0.604);
+  assert.equal(calcPtp2.basement.delta_insulation_calc, 0.026);
+  assert.equal(calcPtp2.basement.delta_insulation_adopted, 0.05);
+  assert.equal(calcPtp2.basement.R_ptp, 2.3);
 
   // 2. Проверка ручного переопределения R_min.пер = 2.40 м²·°С/Вт
   const cipherOverride = {
@@ -1938,7 +1962,7 @@ test('Расчет R_min.пер перекрытия над техподполь
   // Расчетная толщина утеплителя должна увеличиться пропорционально разнице (2.4 - R_без_ут)
   assert.ok(
     bOver.delta_insulation_calc > b.delta_insulation_calc,
-    `Толщина утеплителя при R_min=2.4 (${bOver.delta_insulation_calc}) должна быть больше, чем при R_min=1.87 (${b.delta_insulation_calc})`
+    `Толщина утеплителя при R_min=2.4 (${bOver.delta_insulation_calc}) должна быть больше, чем при R_min=1.50 (${b.delta_insulation_calc})`
   );
 
   // Баланс №1 должен использовать именно R_min.пер = 2.40: Uпер(1) = Fпол / 2.40

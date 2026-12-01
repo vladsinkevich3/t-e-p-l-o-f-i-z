@@ -585,11 +585,11 @@ export function calculateBasementThermalBalance(params: {
     balanceEquationSymbolic =
       'Qпер + ΣQтруб = Qцок + Qпол + Qинф  ⇔  (tв − tп)·Fпер/Rпер + Σ(qᵢ⁵·lᵢ) = (tп − tн)·Fцок/Rцок + (tп − tн)·Fпол/Rпол + 0,28·Vп·nа·cв·ρн·(tп − tн)';
     balanceNumeratorSubstituted =
-      `(${fT(t_out_design)}·${fN(area_plinth, 2)})/${fN(R_plinth, 2)} + (${fT(t_out_design)}·${fN(totalFloorGroundArea, 2)})/${fN(R_floor_eq, 2)} + (${ventCoeffExpr}·${fT(t_out_design)}) + (${fN(t_v, 1)}·${fN(floorArea, 2)})/${rPtpShow} + ${fN(shibekoPipeWatts, 1)}`;
+      `(${fT(t_out_design)}·${fN(area_plinth, 2)})/${fN(R_plinth, 2)} + (${fT(t_out_design)}·${fN(totalFloorGroundArea, 2)})/${fN(R_floor_eq, 2)} + (${ventCoeffExpr}·${fT(t_out_design)}) + (${fN(t_v, 1)}·${fN(floorArea, 1)})/${rPtpShow} + ${fN(shibekoPipeWatts, 1)}`;
     balanceDenominatorSubstituted =
-      `${fN(area_plinth, 2)}/${fN(R_plinth, 2)} + ${fN(totalFloorGroundArea, 2)}/${fN(R_floor_eq, 2)} + (${ventCoeffExpr}) + ${fN(floorArea, 2)}/${rPtpShow}`;
+      `${fN(area_plinth, 2)}/${fN(R_plinth, 2)} + ${fN(totalFloorGroundArea, 2)}/${fN(R_floor_eq, 2)} + (${ventCoeffExpr}) + ${fN(floorArea, 1)}/${rPtpShow}`;
     balanceLinearSubstituted =
-      `(${fN(t_v, 1)} − tп)·(${fN(floorArea, 2)}/${rPtpShow}) + ${fN(shibekoPipeWatts, 1)} = (tп − ${fT(t_out_design)})·(${fN(area_plinth, 2)}/${fN(R_plinth, 2)}) + (tп − ${fT(t_out_design)})·(${fN(totalFloorGroundArea, 2)}/${fN(R_floor_eq, 2)}) + ${ventCoeffExpr}·(tп − ${fT(t_out_design)})`;
+      `(${fN(t_v, 1)} − tп)·(${fN(floorArea, 1)}/${rPtpShow}) + ${fN(shibekoPipeWatts, 1)} = (tп − ${fT(t_out_design)})·(${fN(area_plinth, 2)}/${fN(R_plinth, 2)}) + (tп − ${fT(t_out_design)})·(${fN(totalFloorGroundArea, 2)}/${fN(R_floor_eq, 2)}) + ${ventCoeffExpr}·(tп − ${fT(t_out_design)})`;
   } else {
     const pipeSymTerms = activeBranches.length > 0
       ? activeBranches.map((b) => `(t[${b.label}] − tп)·F/Rиз`).join(' + ')
@@ -607,11 +607,11 @@ export function calculateBasementThermalBalance(params: {
     balanceEquationSymbolic =
       `Qпер + ΣQтруб = Qцок + Qпол + Qинф  ⇔  (tв − tп)·Fпер/Rпер + ${pipeSymTerms} = (tп − tн)·Fцок/Rцок + (tп − tн)·Fпол/Rпол + 0,28·Vп·nа·cв·ρн·(tп − tн)`;
     balanceNumeratorSubstituted =
-      `(${fT(t_out_design)}·${fN(area_plinth, 2)})/${fN(R_plinth, 2)} + (${fT(t_out_design)}·${fN(totalFloorGroundArea, 2)})/${fN(R_floor_eq, 2)} + (${ventCoeffExpr}·${fT(t_out_design)}) + (${fN(t_v, 1)}·${fN(floorArea, 2)})/${rPtpShow} + ${pipeNumTerms}`;
+      `(${fT(t_out_design)}·${fN(area_plinth, 2)})/${fN(R_plinth, 2)} + (${fT(t_out_design)}·${fN(totalFloorGroundArea, 2)})/${fN(R_floor_eq, 2)} + (${ventCoeffExpr}·${fT(t_out_design)}) + (${fN(t_v, 1)}·${fN(floorArea, 1)})/${rPtpShow} + ${pipeNumTerms}`;
     balanceDenominatorSubstituted =
-      `${fN(area_plinth, 2)}/${fN(R_plinth, 2)} + ${fN(totalFloorGroundArea, 2)}/${fN(R_floor_eq, 2)} + (${ventCoeffExpr}) + ${fN(floorArea, 2)}/${rPtpShow} + ${pipeDenTerms}`;
+      `${fN(area_plinth, 2)}/${fN(R_plinth, 2)} + ${fN(totalFloorGroundArea, 2)}/${fN(R_floor_eq, 2)} + (${ventCoeffExpr}) + ${fN(floorArea, 1)}/${rPtpShow} + ${pipeDenTerms}`;
     balanceLinearSubstituted =
-      `(${fN(t_v, 1)} − tп)·(${fN(floorArea, 2)}/${rPtpShow}) + ${pipeLinearTerms} = (tп − ${fT(t_out_design)})·(${fN(area_plinth, 2)}/${fN(R_plinth, 2)}) + (tп − ${fT(t_out_design)})·(${fN(totalFloorGroundArea, 2)}/${fN(R_floor_eq, 2)}) + ${ventCoeffExpr}·(tп − ${fT(t_out_design)})`;
+      `(${fN(t_v, 1)} − tп)·(${fN(floorArea, 1)}/${rPtpShow}) + ${pipeLinearTerms} = (tп − ${fT(t_out_design)})·(${fN(area_plinth, 2)}/${fN(R_plinth, 2)}) + (tп − ${fT(t_out_design)})·(${fN(totalFloorGroundArea, 2)}/${fN(R_floor_eq, 2)}) + ${ventCoeffExpr}·(tп − ${fT(t_out_design)})`;
   }
 
   // Проверка конденсации на внутренней поверхности надземной (τ_в^НС) и подземной (τ_в^НСП) частей цоколя

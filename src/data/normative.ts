@@ -199,7 +199,7 @@ export const ALPHA_V = {
 
 export const ALPHA_N = {
   exterior: 23.0, // Наружные стены, покрытия
-  crawl_space_interior: 12.0, // Перекрытия над техподпольями/подвалами (СП 2.04.01-2020 табл. 6.6)
+  crawl_space_interior: 8.7, // Перекрытия над техподпольями/подвалами (α_в = α_п = 8,7 Вт/(м²·°С))
   underground: 12.0,
 };
 

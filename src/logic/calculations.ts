@@ -403,7 +403,7 @@ export interface BasementCalculationResult {
   R_min_formula_expr: string; // Формула и подстановка для R_min.пер
   R_min_sanitary_formula: string; // Формула и подстановка для R_0.сг^тр
   alpha_v: number; // α_в.п (по умолч. 8.7 Вт/(м²·°C))
-  alpha_n: number; // α_н.п (по умолч. 12 Вт/(м²·°C), редактируется пользователем)
+  alpha_n: number; // α_н.п (по умолч. 8.7 Вт/(м²·°C), редактируется пользователем)
   total_R_p: number; // суммарное сопротивление паропроницанию перекрытия Rп (1/37 + ΣRпi + 1/77)
   vaporBarrier: AppliedVaporBarrierInfo | null;
   pipeHeatGains_total: number; // Вт (суммарные тепловыделения от труб)
@@ -2760,7 +2760,7 @@ export function calculateCoursework(inputCipher: DecodedCipher | Partial<Decoded
   const R_sanitary_req = +R_sanitary_req_calc.toFixed(2);
 
   // 2) Нормативное сопротивление теплопередаче по энергосбережению (СН 2.04.02-2020 табл. 7.1):
-  //    R_т.норм.птп = R_т.норм · n = 2.5 · 0.6 = 1.87 м²·°С/Вт (или 2.0 / 1.5 по типу здания)
+  //    R_т.норм.птп = R_т.норм · n = 2.5 · 0.6 = 1.50 м²·°С/Вт (или 2.0 / 1.2 по типу здания)
   const R_norm_table = bTypeDef.R_norm_basement;
   const R_min_auto = +Math.max(R_sanitary_req, R_norm_table).toFixed(2);
   const isRMinManual = ov.R_norm_basement !== undefined;
