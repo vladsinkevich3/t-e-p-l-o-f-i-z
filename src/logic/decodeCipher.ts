@@ -203,8 +203,11 @@ export interface CalculationOverrides {
   alpha_v_basement?: number;
   alpha_n?: number;
   alpha_n_ext?: number;
+  alpha_n_wall?: number;
+  alpha_n_roof?: number;
   alpha_n_basement?: number;
   alpha_v_plinth_basement?: number;
+  alpha_n_plinth_basement?: number;
   R_norm_wall?: number;
   R_norm_roof?: number;
   R_norm_basement?: number;

@@ -200,13 +200,14 @@ export function generateWallDrawingSvg(calc: FullCourseworkCalculation): string 
   <text x="16" y="20" font-size="11.5" font-weight="bold" font-family="Times New Roman, serif" fill="#111">Схема конструкции наружной стены ${esc(wall.construction.id)} (схема «${esc(wall.construction.type)}», по рис. 1.1 Шибеко)</text>
 
   <!-- Внутренняя и наружная стороны -->
-  <text x="${startX - 52}" y="${topY + 40}" text-anchor="middle" font-size="11" font-weight="bold" font-family="Times New Roman, serif" fill="#111">Внутри</text>
-  <text x="${startX - 52}" y="${topY + 56}" text-anchor="middle" font-size="10.5" font-family="Times New Roman, serif" fill="#111">tв = ${esc(fmtComma(internalConditions.t_v, 1))} °C</text>
-  <text x="${startX - 52}" y="${topY + 71}" text-anchor="middle" font-size="10" font-family="Times New Roman, serif" fill="#333">φв = ${esc(internalConditions.phi_v)}%</text>
+  <text x="${startX - 52}" y="${topY + 34}" text-anchor="middle" font-size="11" font-weight="bold" font-family="Times New Roman, serif" fill="#111">Внутри</text>
+  <text x="${startX - 52}" y="${topY + 50}" text-anchor="middle" font-size="10.5" font-family="Times New Roman, serif" fill="#111">tв = ${esc(fmtComma(internalConditions.t_v, 1))} °C</text>
+  <text x="${startX - 52}" y="${topY + 65}" text-anchor="middle" font-size="10" font-family="Times New Roman, serif" fill="#333">φв = ${esc(internalConditions.phi_v)}%</text>
+  <text x="${startX - 52}" y="${topY + 80}" text-anchor="middle" font-size="9.5" font-weight="bold" font-family="Times New Roman, serif" fill="#111">αв = ${esc(fmtComma(wall.alpha_v, 1))}</text>
 
   <!-- Стрелка теплового потока q -->
-  <line x1="${startX - 78}" y1="${topY + 106}" x2="${startX - 18}" y2="${topY + 106}" stroke="#111" stroke-width="1.3" marker-end="url(#arrow-black)" />
-  <text x="${startX - 48}" y="${topY + 100}" text-anchor="middle" font-size="11" font-style="italic" font-family="Times New Roman, serif" fill="#111">q</text>
+  <line x1="${startX - 78}" y1="${topY + 112}" x2="${startX - 18}" y2="${topY + 112}" stroke="#111" stroke-width="1.3" marker-end="url(#arrow-black)" />
+  <text x="${startX - 48}" y="${topY + 106}" text-anchor="middle" font-size="11" font-style="italic" font-family="Times New Roman, serif" fill="#111">q</text>
 
   <!-- Слои стены -->
   ${rects.join('\n')}
@@ -228,7 +229,7 @@ export function generateWallDrawingSvg(calc: FullCourseworkCalculation): string 
   <text x="${((startX + totalX) / 2).toFixed(1)}" y="${totalDimY - 4}" text-anchor="middle" font-size="10.5" font-weight="bold" font-family="Times New Roman, serif" fill="#111">Σδ = ${totalThicknessMm} мм</text>
 
   <!-- Наружный воздух -->
-  <text x="${legendStartX}" y="${topY - 22}" font-size="10.5" font-weight="bold" font-family="Times New Roman, serif" fill="#111">Снаружи: tн = ${esc(fmtComma(wall.design_t_out, 1))} °C</text>
+  <text x="${legendStartX}" y="${topY - 22}" font-size="10.5" font-weight="bold" font-family="Times New Roman, serif" fill="#111">Снаружи: tн = ${esc(fmtComma(wall.design_t_out, 1))} °C, αн = ${esc(fmtComma(wall.alpha_n, 1))}</text>
   <text x="${legendStartX}" y="${topY - 4}" font-size="10" font-weight="bold" font-family="Times New Roman, serif" fill="#111">Экспликация слоев:</text>
   ${legendSvg}
 </svg>`;
@@ -354,8 +355,8 @@ export function generateRoofDrawingSvg(calc: FullCourseworkCalculation): string 
   <text x="16" y="${((baseBottomY + topY) / 2).toFixed(1)}" font-size="11" font-style="italic" font-family="Times New Roman, serif" fill="#111">q</text>
 
   <!-- Подписи снаружи / внутри -->
-  <text x="${x0 + drawW / 2}" y="${topY - 10}" text-anchor="middle" font-size="10.5" font-weight="bold" font-family="Times New Roman, serif" fill="#111">Снаружи (чердак / наружный воздух, tн = ${esc(fmtComma(roof.design_t_out, 1))} °C)</text>
-  <text x="${x0 + drawW / 2}" y="${baseBottomY + 42}" text-anchor="middle" font-size="10.5" font-weight="bold" font-family="Times New Roman, serif" fill="#111">Внутри помещения (tв = ${esc(fmtComma(calc.internalConditions.t_v, 1))} °C)</text>
+  <text x="${x0 + drawW / 2}" y="${topY - 10}" text-anchor="middle" font-size="10.5" font-weight="bold" font-family="Times New Roman, serif" fill="#111">Снаружи (tн = ${esc(fmtComma(roof.design_t_out, 1))} °C, αн = ${esc(fmtComma(roof.alpha_n, 1))})</text>
+  <text x="${x0 + drawW / 2}" y="${baseBottomY + 42}" text-anchor="middle" font-size="10.5" font-weight="bold" font-family="Times New Roman, serif" fill="#111">Внутри помещения (tв = ${esc(fmtComma(calc.internalConditions.t_v, 1))} °C, αв = ${esc(fmtComma(roof.alpha_v, 1))})</text>
 
   ${shapes.join('\n')}
   <line x1="${dimX}" y1="${topY - 6}" x2="${dimX}" y2="${baseBottomY + 6}" stroke="#111" stroke-width="0.9" />
@@ -563,7 +564,7 @@ export function generateBasementPlanZonesSvg(calc: FullCourseworkCalculation): s
   <text x="${secX + 108}" y="38" text-anchor="middle" font-size="10" font-weight="bold" font-family="Times New Roman, serif" fill="#111">Разрез цоколя и I зоны (α)</text>
   <!-- Обозначения (+) и (-) и коэффициенты теплоотдачи α как на расчетной схеме -->
   <text x="${secX + 18}" y="${secTop + 14}" text-anchor="middle" font-size="9.5" font-weight="bold" font-family="Times New Roman, serif" fill="#111">(−)</text>
-  <text x="${secX + 20}" y="${secTop + 28}" text-anchor="middle" font-size="8.5" font-family="Times New Roman, serif" fill="#111">αн = 23</text>
+  <text x="${secX + 20}" y="${secTop + 28}" text-anchor="middle" font-size="8.2" font-family="Times New Roman, serif" fill="#111">αн.цок = ${esc(fmtComma(calc.basement.alpha_n_plinth, 1))}</text>
   <text x="${secX + 128}" y="${secTop - 15}" text-anchor="middle" font-size="8.5" font-weight="bold" font-family="Times New Roman, serif" fill="#111">(+) αв.п = ${esc(fmtComma(calc.basement.alpha_v, 1))}</text>
   <text x="${secX + 128}" y="${secTop + 12}" text-anchor="middle" font-size="8.5" font-weight="bold" font-family="Times New Roman, serif" fill="#111">(+) αп = ${esc(fmtComma(calc.basement.alpha_n, 1))}</text>
   <!-- Грунт -->
@@ -588,7 +589,7 @@ export function generateBasementPlanZonesSvg(calc: FullCourseworkCalculation): s
   <text x="${secX + 98}" y="${floorY + 38}" text-anchor="middle" font-size="9" font-family="Times New Roman, serif" fill="#111">w₁ = ${esc(fmtComma(w1, 2))} м</text>
   <text x="${secX + 166}" y="${floorY + 38}" text-anchor="middle" font-size="9" font-family="Times New Roman, serif" fill="#111">w₂ = 2,0 м →</text>
 
-  <text x="16" y="${H - 8}" font-size="9" font-family="Times New Roman, serif" fill="#333">Примечание: сплошной толстой линией показаны наружные несущие стены (учитываются в Fцок и зонах I–IV); αп = 11 (гладкое) / 17 (ребристое), не 23!</text>
+  <text x="16" y="${H - 8}" font-size="9" font-family="Times New Roman, serif" fill="#333">Примечание: сплошной толстой линией показаны наружные несущие стены; акт. αп = ${esc(fmtComma(calc.basement.alpha_n, 1))} (схема/ребр. 17, гладк. 11, не 23!); αв.цок = ${esc(fmtComma(calc.basement.alpha_v_plinth, 1))}, αн.цок = ${esc(fmtComma(calc.basement.alpha_n_plinth, 1))}.</text>
 </svg>`;
 }
 

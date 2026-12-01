@@ -169,7 +169,8 @@ export const BasementCalculator: React.FC<BasementCalculatorProps> = ({
       | 'alpha_n_basement'
       | 'n_basement'
       | 'delta_t_norm_basement'
-      | 'alpha_v_plinth_basement',
+      | 'alpha_v_plinth_basement'
+      | 'alpha_n_plinth_basement',
     val: number | undefined,
     minVal = 0.1
   ) => {
@@ -799,8 +800,8 @@ export const BasementCalculator: React.FC<BasementCalculatorProps> = ({
 
                 <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
                   {[
+                    [17, '17 (схема / ребристое)'],
                     [11, '11 (гладкое ж/б)'],
-                    [17, '17 (ребристое)'],
                     [12, '12 (СП табл. 6.4)'],
                   ].map(([val, lbl]) => (
                     <button
@@ -818,7 +819,7 @@ export const BasementCalculator: React.FC<BasementCalculatorProps> = ({
                     </button>
                   ))}
                   <span className="text-[10px] text-amber-300/90 ml-auto">
-                    Важно: 23 — только для улицы (−), в подполье (+) брать α<sub>п</sub> = 11 / 17!
+                    Схема узла: сверху α<sub>в</sub>=8,7; снизу α<sub>п</sub>=17 (или 11); цоколь α<sub>в.цок</sub>=17, снаружи α<sub>н</sub>=23!
                   </span>
                 </div>
               </div>
@@ -1254,11 +1255,42 @@ export const BasementCalculator: React.FC<BasementCalculatorProps> = ({
                     className="w-20 bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-white font-mono text-xs outline-none"
                   />
                 </div>
+                <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-slate-800/80">
+                  <div className="flex items-center gap-1">
+                    <span className="text-[10px] text-slate-400">α<sub>в.цок</sub> =</span>
+                    <NumericInput
+                      min={1}
+                      max={40}
+                      step={0.1}
+                      aria-label="Коэффициент теплоотдачи внутренней поверхности цоколя αв.цок"
+                      value={basement.alpha_v_plinth}
+                      disabled={!cipher || !onChangeCipher}
+                      onChange={(v) => handleNumericOverride('alpha_v_plinth_basement', v, 1)}
+                      className="w-14 bg-slate-900 border border-slate-700 rounded px-1.5 py-0.5 text-blue-300 font-mono text-xs text-center outline-none"
+                    />
+                  </div>
+                  <div className="flex items-center gap-1">
+                    <span className="text-[10px] text-slate-400">α<sub>н.цок</sub> =</span>
+                    <NumericInput
+                      min={1}
+                      max={50}
+                      step={0.5}
+                      aria-label="Коэффициент теплоотдачи наружной поверхности цоколя αн.цок"
+                      value={basement.alpha_n_plinth}
+                      disabled={!cipher || !onChangeCipher}
+                      onChange={(v) => handleNumericOverride('alpha_n_plinth_basement', v, 1)}
+                      className="w-14 bg-slate-900 border border-slate-700 rounded px-1.5 py-0.5 text-amber-300 font-mono text-xs text-center outline-none"
+                    />
+                  </div>
+                  <span className="text-[10px] font-mono text-slate-400">
+                    {tb.R_plinth_substituted}
+                  </span>
+                </div>
               </div>
 
               <div className="bg-slate-950/60 p-3.5 rounded-xl border border-slate-800 space-y-2">
                 <span className="text-[11px] font-semibold text-slate-300 block">
-                  Воздухообмен nа (1/ч) и αн.п (Вт/м²·°С):
+                  Воздухообмен nа (1/ч) и αп перекрытия (Вт/м²·°С):
                 </span>
                 <div className="flex flex-wrap items-center gap-2">
                   <div className="flex items-center gap-1.5">
@@ -1302,8 +1334,8 @@ export const BasementCalculator: React.FC<BasementCalculatorProps> = ({
                   <div className="flex flex-wrap items-center gap-1">
                     {(
                       [
+                        [17, '17 (схема)'],
                         [11, '11 (гладкое)'],
-                        [17, '17 (ребристое)'],
                         [12, '12 (СП)'],
                       ] as const
                     ).map(([aVal, aLabel]) => (
@@ -1888,12 +1920,56 @@ export const BasementCalculator: React.FC<BasementCalculatorProps> = ({
                   aria-label="Коэффициент теплоотдачи внутренней поверхности цоколя αв.цок"
                   data-testid="basement-alpha-plinth-input"
                   min={1}
-                  max={30}
+                  max={40}
                   step={0.1}
                   value={basement.alpha_v_plinth}
                   onChange={(v) => handleNumericOverride('alpha_v_plinth_basement', v, 1)}
                   className="w-14 bg-slate-900 border border-slate-700 rounded-lg px-1.5 py-0.5 text-blue-300 font-mono text-xs text-center outline-none"
                 />
+                {[17, 8.7].map((preset) => (
+                  <button
+                    key={preset}
+                    type="button"
+                    data-testid={`basement-alpha-v-plinth-preset-${preset}`}
+                    onClick={() => handleNumericOverride('alpha_v_plinth_basement', preset, 1)}
+                    className={`px-1.5 py-0.5 rounded text-[10px] border cursor-pointer ${
+                      Math.abs(basement.alpha_v_plinth - preset) < 0.05
+                        ? 'bg-blue-600 text-white border-blue-400'
+                        : 'bg-slate-800 text-slate-300 border-slate-700'
+                    }`}
+                  >
+                    {String(preset).replace('.', ',')}
+                  </button>
+                ))}
+              </div>
+
+              <div className="flex items-center gap-1.5 bg-slate-950 px-2.5 py-1.5 rounded-xl border border-slate-800">
+                <label className="text-[11px] text-slate-300">α<sub>н.цок</sub>:</label>
+                <NumericInput
+                  aria-label="Коэффициент теплоотдачи наружной поверхности цоколя αн.цок"
+                  data-testid="basement-alpha-n-plinth-input"
+                  min={1}
+                  max={50}
+                  step={0.5}
+                  value={basement.alpha_n_plinth}
+                  onChange={(v) => handleNumericOverride('alpha_n_plinth_basement', v, 1)}
+                  className="w-14 bg-slate-900 border border-slate-700 rounded-lg px-1.5 py-0.5 text-amber-300 font-mono text-xs text-center outline-none"
+                />
+                {[23, 17, 12].map((preset) => (
+                  <button
+                    key={preset}
+                    type="button"
+                    data-testid={`basement-alpha-n-plinth-preset-${preset}`}
+                    onClick={() => handleNumericOverride('alpha_n_plinth_basement', preset, 1)}
+                    className={`px-1.5 py-0.5 rounded text-[10px] border cursor-pointer ${
+                      Math.abs(basement.alpha_n_plinth - preset) < 0.05
+                        ? 'bg-blue-600 text-white border-blue-400'
+                        : 'bg-slate-800 text-slate-300 border-slate-700'
+                    }`}
+                  >
+                    {preset}
+                  </button>
+                ))}
               </div>
             </div>
           )}
@@ -1910,17 +1986,23 @@ export const BasementCalculator: React.FC<BasementCalculatorProps> = ({
             <p className="text-[11px] font-sans text-slate-400 mt-1.5">
               E({basement.crawlSpaceTemp_t_p}°) = <span className="font-mono text-slate-200">{basement.E_p} Па</span> → eп = φп·E = <span className="font-mono text-teal-300 font-bold">{basement.e_p} Па</span>.
             </p>
+            <p className="text-[11px] font-mono text-slate-300 mt-1.5 break-words">
+              {tb.R_plinth_symbolic} = {tb.R_plinth_substituted}
+            </p>
           </div>
 
           <div className="bg-slate-950 p-4 rounded-xl border border-slate-800">
             <span className="text-slate-400 font-sans block font-semibold mb-1">
-              Точка росы подвала tр.п:
+              Точка росы подвала tр.п и снаружи цоколя τнᴴС:
             </span>
             <div className="text-blue-400 text-sm font-bold">
-              tр.п = {basement.dew_point_basement} °C
+              tр.п = {basement.dew_point_basement} °C | τнᴴС = {tb.tau_n_plinth_above} °C
             </div>
             <p className="text-[11px] font-sans text-slate-400 mt-1.5">
-              Интерполяция по табл. Е.1 для eп = {basement.e_p} Па (αв.цок = {basement.alpha_v_plinth}).
+              αв.цок = {basement.alpha_v_plinth}, αн.цок = {basement.alpha_n_plinth} Вт/(м²·°С).
+            </p>
+            <p className="text-[11px] font-mono text-amber-300/90 mt-1 break-words">
+              {tb.tau_n_plinth_above_symbolic} = {tb.tau_n_plinth_above_substituted}
             </p>
           </div>
 
@@ -1937,6 +2019,9 @@ export const BasementCalculator: React.FC<BasementCalculatorProps> = ({
             >
               τвᴴС = {tb.tau_v_plinth_above} °C
             </div>
+            <p className="text-[11px] font-mono text-slate-300 mt-1 break-words">
+              {tb.tau_v_plinth_above_symbolic} = {tb.tau_v_plinth_above_substituted}
+            </p>
             <p
               className={`text-[11px] font-sans mt-1.5 ${
                 tb.tau_v_plinth_above > basement.dew_point_basement && basement.e_p < basement.E_tau_plinth_above
@@ -1963,6 +2048,9 @@ export const BasementCalculator: React.FC<BasementCalculatorProps> = ({
             >
               τвᴴСП = {tb.tau_v_plinth_below} °C
             </div>
+            <p className="text-[11px] font-mono text-slate-300 mt-1 break-words">
+              {tb.tau_v_plinth_below_symbolic} = {tb.tau_v_plinth_below_substituted}
+            </p>
             <p
               className={`text-[11px] font-sans mt-1.5 ${
                 tb.tau_v_plinth_below > basement.dew_point_basement && basement.e_p < basement.E_tau_plinth_below
@@ -2286,10 +2374,16 @@ export const BasementCalculator: React.FC<BasementCalculatorProps> = ({
           {/* 6. Конденсация на цоколе и Rп перекрытия */}
           <div className="bg-slate-950 p-4 rounded-xl border border-cyan-500/30 space-y-2">
             <span className="text-slate-400 font-sans block font-semibold">
-              6. Проверка цоколя (τ<sub>в</sub><sup>НС</sup>, τ<sub>в</sub><sup>НСП</sup>, e<sub>п</sub> &lt; E) и паропроницание R<sub>п.ПТП</sub>:
+              6. Проверка цоколя (R<sub>цок</sub>, τ<sub>в</sub><sup>НС</sup>, τ<sub>н</sub><sup>НС</sup>, τ<sub>в</sub><sup>НСП</sup>, e<sub>п</sub> &lt; E) и паропроницание R<sub>п.ПТП</sub>:
             </span>
+            <div className="text-slate-300 break-words">
+              {tb.R_plinth_symbolic} = {tb.R_plinth_substituted}
+            </div>
             <div className="text-blue-300 break-words">
               {tb.tau_v_plinth_above_symbolic} = {tb.tau_v_plinth_above_substituted} (&gt; t<sub>р.п</sub> = {basement.dew_point_basement}°C; E = {basement.E_tau_plinth_above} Па &gt; e<sub>п</sub> = {basement.e_p} Па)
+            </div>
+            <div className="text-amber-300 break-words">
+              {tb.tau_n_plinth_above_symbolic} = {tb.tau_n_plinth_above_substituted}
             </div>
             <div className="text-blue-300 break-words">
               {tb.tau_v_plinth_below_symbolic} = {tb.tau_v_plinth_below_substituted} (&gt; t<sub>р.п</sub> = {basement.dew_point_basement}°C; E = {basement.E_tau_plinth_below} Па &gt; e<sub>п</sub> = {basement.e_p} Па)

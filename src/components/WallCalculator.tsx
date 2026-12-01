@@ -15,10 +15,12 @@ import {
   Layers,
   Calculator,
   Sliders,
+  RotateCcw,
 } from 'lucide-react';
 import { CrossSectionTable } from './CrossSectionTable';
 import { NormativeWarningBanner } from './NormativeWarningBanner';
 import { VaporBarrierEditor } from './VaporBarrierEditor';
+import { NumericInput } from './NumericInput';
 
 interface WallCalculatorProps {
   calc: FullCourseworkCalculation;
@@ -45,8 +47,8 @@ export const WallCalculator: React.FC<WallCalculatorProps> = ({
     (internalConditions.exploitationConditions === 'А'
       ? wall.insulation.lambda_A
       : wall.insulation.lambda_B);
-  const alphaV = cipher.overrides?.alpha_v_wall ?? cipher.overrides?.alpha_v ?? 8.7;
-  const alphaN = cipher.overrides?.alpha_n ?? 23;
+  const alphaV = wall.alpha_v;
+  const alphaN = wall.alpha_n;
   const wallSumRpLayers = +wall.layers.reduce((sum, l) => sum + l.R_p, 0).toFixed(3);
   const wallSumRLayers = +wall.layers.reduce((sum, l) => sum + l.R, 0).toFixed(3);
   const wallEout = wall.crossSectionProfile[wall.crossSectionProfile.length - 1]?.e_partial ?? 0;
@@ -191,6 +193,122 @@ export const WallCalculator: React.FC<WallCalculatorProps> = ({
             </span>
           </div>
         </div>
+
+        {/* Редактируемые коэффициенты теплоотдачи αв и αн для наружной стены */}
+        <div className="mt-4 bg-slate-950/80 border border-slate-800 rounded-xl p-3.5 flex flex-col lg:flex-row lg:items-center justify-between gap-3 text-xs">
+          <div>
+            <span className="font-semibold text-slate-200 block">
+              Коэффициенты теплоотдачи наружной стены (табл. 6.4 СП 2.04.01-2020):
+            </span>
+            <span className="text-[11px] text-slate-400">
+              Изменение α<sub>в</sub> или α<sub>н</sub> сразу пересчитывает R<sub>без ут</sub>, толщину утеплителя δ<sub>ут</sub>, R<sub>0</sub> и τ<sub>в</sub>.
+            </span>
+          </div>
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="flex items-center gap-1.5 bg-slate-900 px-2.5 py-1.5 rounded-lg border border-slate-800">
+              <label className="text-[11px] text-slate-300">α<sub>в</sub>:</label>
+              <NumericInput
+                aria-label="Коэффициент теплоотдачи внутренней поверхности стены αв"
+                data-testid="wall-alpha-v-input"
+                min={1}
+                max={40}
+                step={0.1}
+                value={alphaV}
+                onChange={(v) => {
+                  const nextOverrides = { ...cipher.overrides };
+                  if (v === undefined || v < 1) delete nextOverrides.alpha_v_wall;
+                  else nextOverrides.alpha_v_wall = v;
+                  onChangeCipher({ ...cipher, overrides: nextOverrides });
+                }}
+                className="w-16 bg-slate-950 border border-slate-700 rounded px-1.5 py-0.5 text-blue-300 font-mono text-xs text-center outline-none"
+              />
+              <button
+                type="button"
+                onClick={() =>
+                  onChangeCipher({
+                    ...cipher,
+                    overrides: { ...cipher.overrides, alpha_v_wall: 8.7 },
+                  })
+                }
+                className={`px-1.5 py-0.5 rounded text-[10px] border cursor-pointer ${
+                  Math.abs(alphaV - 8.7) < 0.05
+                    ? 'bg-blue-600 text-white border-blue-400'
+                    : 'bg-slate-800 text-slate-300 border-slate-700'
+                }`}
+              >
+                8,7
+              </button>
+              {cipher.overrides?.alpha_v_wall !== undefined && (
+                <button
+                  type="button"
+                  data-testid="wall-alpha-v-reset"
+                  onClick={() => {
+                    const nextOverrides = { ...cipher.overrides };
+                    delete nextOverrides.alpha_v_wall;
+                    onChangeCipher({ ...cipher, overrides: nextOverrides });
+                  }}
+                  className="p-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 cursor-pointer"
+                  title="Сбросить αв стены"
+                >
+                  <RotateCcw className="w-3 h-3 text-blue-400" />
+                </button>
+              )}
+            </div>
+
+            <div className="flex items-center gap-1.5 bg-slate-900 px-2.5 py-1.5 rounded-lg border border-slate-800">
+              <label className="text-[11px] text-slate-300">α<sub>н</sub>:</label>
+              <NumericInput
+                aria-label="Коэффициент теплоотдачи наружной поверхности стены αн"
+                data-testid="wall-alpha-n-input"
+                min={1}
+                max={50}
+                step={0.5}
+                value={alphaN}
+                onChange={(v) => {
+                  const nextOverrides = { ...cipher.overrides };
+                  if (v === undefined || v < 1) delete nextOverrides.alpha_n_wall;
+                  else nextOverrides.alpha_n_wall = v;
+                  onChangeCipher({ ...cipher, overrides: nextOverrides });
+                }}
+                className="w-16 bg-slate-950 border border-slate-700 rounded px-1.5 py-0.5 text-amber-300 font-mono text-xs text-center outline-none"
+              />
+              {[23, 12].map((preset) => (
+                <button
+                  key={preset}
+                  type="button"
+                  onClick={() =>
+                    onChangeCipher({
+                      ...cipher,
+                      overrides: { ...cipher.overrides, alpha_n_wall: preset },
+                    })
+                  }
+                  className={`px-1.5 py-0.5 rounded text-[10px] border cursor-pointer ${
+                    Math.abs(alphaN - preset) < 0.05
+                      ? 'bg-blue-600 text-white border-blue-400'
+                      : 'bg-slate-800 text-slate-300 border-slate-700'
+                  }`}
+                >
+                  {preset}
+                </button>
+              ))}
+              {cipher.overrides?.alpha_n_wall !== undefined && (
+                <button
+                  type="button"
+                  data-testid="wall-alpha-n-reset"
+                  onClick={() => {
+                    const nextOverrides = { ...cipher.overrides };
+                    delete nextOverrides.alpha_n_wall;
+                    onChangeCipher({ ...cipher, overrides: nextOverrides });
+                  }}
+                  className="p-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 cursor-pointer"
+                  title="Сбросить αн стены"
+                >
+                  <RotateCcw className="w-3 h-3 text-amber-400" />
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
       </div>
 
       <NormativeWarningBanner
@@ -323,11 +441,14 @@ export const WallCalculator: React.FC<WallCalculatorProps> = ({
           {/* Расчетная толщина утеплителя */}
           <div className="bg-slate-950 p-4 rounded-xl border border-slate-800 space-y-2">
             <span className="text-slate-400 font-sans block font-semibold">
-              2. Толщина утеплителя δут:
+              2. Сопротивление без утеплителя R<sub>без ут</sub> и толщина утеплителя δ<sub>ут</sub>:
             </span>
-            <div className="text-blue-300">
-              δут = (Rт.тр - Rk.без_ут) × λут = ({wall.R_required} - {wall.R_without_insulation}) × {activeInsLambda} ={' '}
-              <span className="font-bold text-white">{wall.delta_insulation_calc} м</span>
+            <div className="text-slate-300 break-words">
+              {wall.R_without_ins_symbolic} = {wall.R_without_ins_substituted}
+            </div>
+            <div className="text-blue-300 break-words">
+              {wall.delta_ins_symbolic} = ({wall.R_required} − {wall.R_without_insulation}) × {activeInsLambda} ={' '}
+              <span className="font-bold text-white">{wall.delta_insulation_calc} м</span> ({(wall.delta_insulation_calc * 1000).toFixed(1)} мм)
             </div>
             <div className="text-emerald-400 font-sans">
               Принимаем толщину: <span className="font-mono font-bold">{Math.round(wall.delta_insulation_adopted * 1000)} мм</span>.

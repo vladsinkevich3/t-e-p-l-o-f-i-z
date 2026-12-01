@@ -18,10 +18,12 @@ import {
   Droplets,
   Thermometer,
   Calculator,
+  RotateCcw,
 } from 'lucide-react';
 import { CrossSectionTable } from './CrossSectionTable';
 import { NormativeWarningBanner } from './NormativeWarningBanner';
 import { VaporBarrierEditor } from './VaporBarrierEditor';
+import { NumericInput } from './NumericInput';
 
 interface RoofCalculatorProps {
   calc: FullCourseworkCalculation;
@@ -55,8 +57,8 @@ export const RoofCalculator: React.FC<RoofCalculatorProps> = ({
     (internalConditions.exploitationConditions === 'А'
       ? roof.insulation.lambda_A
       : roof.insulation.lambda_B);
-  const alphaV = cipher.overrides?.alpha_v_roof ?? cipher.overrides?.alpha_v ?? 8.7;
-  const alphaN = cipher.overrides?.alpha_n ?? 23;
+  const alphaV = roof.alpha_v;
+  const alphaN = roof.alpha_n;
   const roofSumRpLayers = +roof.layers.reduce((sum, l) => sum + l.R_p, 0).toFixed(3);
   const roofSumRLayers = +roof.layers.reduce((sum, l) => sum + l.R, 0).toFixed(3);
   const roofEout =
@@ -221,7 +223,7 @@ export const RoofCalculator: React.FC<RoofCalculatorProps> = ({
               {Math.round(roof.delta_insulation_adopted * 1000)} <span className="text-xs font-sans text-slate-400">мм</span>
             </div>
             <span className="text-[11px] text-slate-500 block mt-1">
-              Расчетная: {(roof.delta_insulation_calc * 1000).toFixed(0)} мм ({roof.insulation.id})
+              Расчетная: {(roof.delta_insulation_calc * 1000).toFixed(1)} мм ({roof.insulation.id})
             </span>
           </div>
 
@@ -259,6 +261,122 @@ export const RoofCalculator: React.FC<RoofCalculatorProps> = ({
               ? `τв > tр (${roof.dew_point} °C) ✓`
               : `τв ≤ tр (${roof.dew_point} °C) — конденсат!`}
           </span>
+        </div>
+
+        {/* Редактируемые коэффициенты теплоотдачи αв и αн для покрытия */}
+        <div className="mt-3 bg-slate-950/80 border border-slate-800 rounded-xl p-3.5 flex flex-col lg:flex-row lg:items-center justify-between gap-3 text-xs">
+          <div>
+            <span className="font-semibold text-slate-200 block">
+              Коэффициенты теплоотдачи покрытия (табл. 6.4 СП 2.04.01-2020):
+            </span>
+            <span className="text-[11px] text-slate-400">
+              Пересчитывают R<sub>без ут</sub>, δ<sub>ут</sub>, R<sub>0</sub><sup>ф</sup>, Δt<sub>в</sub> и τ<sub>в</sub> (для наружного покрытия α<sub>н</sub> = 23, для чердака — 12).
+            </span>
+          </div>
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="flex items-center gap-1.5 bg-slate-900 px-2.5 py-1.5 rounded-lg border border-slate-800">
+              <label className="text-[11px] text-slate-300">α<sub>в</sub>:</label>
+              <NumericInput
+                aria-label="Коэффициент теплоотдачи внутренней поверхности покрытия αв"
+                data-testid="roof-alpha-v-input"
+                min={1}
+                max={40}
+                step={0.1}
+                value={alphaV}
+                onChange={(v) => {
+                  const nextOverrides = { ...cipher.overrides };
+                  if (v === undefined || v < 1) delete nextOverrides.alpha_v_roof;
+                  else nextOverrides.alpha_v_roof = v;
+                  onChangeCipher({ ...cipher, overrides: nextOverrides });
+                }}
+                className="w-16 bg-slate-950 border border-slate-700 rounded px-1.5 py-0.5 text-blue-300 font-mono text-xs text-center outline-none"
+              />
+              <button
+                type="button"
+                onClick={() =>
+                  onChangeCipher({
+                    ...cipher,
+                    overrides: { ...cipher.overrides, alpha_v_roof: 8.7 },
+                  })
+                }
+                className={`px-1.5 py-0.5 rounded text-[10px] border cursor-pointer ${
+                  Math.abs(alphaV - 8.7) < 0.05
+                    ? 'bg-blue-600 text-white border-blue-400'
+                    : 'bg-slate-800 text-slate-300 border-slate-700'
+                }`}
+              >
+                8,7
+              </button>
+              {cipher.overrides?.alpha_v_roof !== undefined && (
+                <button
+                  type="button"
+                  data-testid="roof-alpha-v-reset"
+                  onClick={() => {
+                    const nextOverrides = { ...cipher.overrides };
+                    delete nextOverrides.alpha_v_roof;
+                    onChangeCipher({ ...cipher, overrides: nextOverrides });
+                  }}
+                  className="p-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 cursor-pointer"
+                  title="Сбросить αв покрытия"
+                >
+                  <RotateCcw className="w-3 h-3 text-blue-400" />
+                </button>
+              )}
+            </div>
+
+            <div className="flex items-center gap-1.5 bg-slate-900 px-2.5 py-1.5 rounded-lg border border-slate-800">
+              <label className="text-[11px] text-slate-300">α<sub>н</sub>:</label>
+              <NumericInput
+                aria-label="Коэффициент теплоотдачи наружной поверхности покрытия αн"
+                data-testid="roof-alpha-n-input"
+                min={1}
+                max={50}
+                step={0.5}
+                value={alphaN}
+                onChange={(v) => {
+                  const nextOverrides = { ...cipher.overrides };
+                  if (v === undefined || v < 1) delete nextOverrides.alpha_n_roof;
+                  else nextOverrides.alpha_n_roof = v;
+                  onChangeCipher({ ...cipher, overrides: nextOverrides });
+                }}
+                className="w-16 bg-slate-950 border border-slate-700 rounded px-1.5 py-0.5 text-amber-300 font-mono text-xs text-center outline-none"
+              />
+              {[23, 12, 17].map((preset) => (
+                <button
+                  key={preset}
+                  type="button"
+                  onClick={() =>
+                    onChangeCipher({
+                      ...cipher,
+                      overrides: { ...cipher.overrides, alpha_n_roof: preset },
+                    })
+                  }
+                  className={`px-1.5 py-0.5 rounded text-[10px] border cursor-pointer ${
+                    Math.abs(alphaN - preset) < 0.05
+                      ? 'bg-blue-600 text-white border-blue-400'
+                      : 'bg-slate-800 text-slate-300 border-slate-700'
+                  }`}
+                >
+                  {preset}
+                </button>
+              ))}
+              {cipher.overrides?.alpha_n_roof !== undefined && (
+                <button
+                  type="button"
+                  data-testid="roof-alpha-n-reset"
+                  onClick={() => {
+                    const nextOverrides = { ...cipher.overrides };
+                    delete nextOverrides.alpha_n_roof;
+                    onChangeCipher({ ...cipher, overrides: nextOverrides });
+                  }}
+                  className="p-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 cursor-pointer"
+                  title="Сбросить αн покрытия"
+                >
+                  <RotateCcw className="w-3 h-3 text-amber-400" />
+                </button>
+              )}
+            </div>
+          </div>
         </div>
       </div>
 
@@ -569,15 +687,18 @@ export const RoofCalculator: React.FC<RoofCalculatorProps> = ({
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs font-mono">
           <div className="bg-slate-950 p-4 rounded-xl border border-slate-800 space-y-2">
             <span className="text-slate-400 font-sans block font-semibold">
-              1. Требуемое сопротивление Rт.тр и толщина утеплителя δут:
+              1. Требуемое сопротивление Rт.тр, Rбез ут и толщина утеплителя δут:
             </span>
             <div className="text-blue-300">
               Rт.тр = Rт.норм × n = {rNormRoof.toFixed(2)} × {roof.construction.increasingFactor_n} ={' '}
               <span className="font-bold text-white">{roof.R_required} м²·°С/Вт</span>
             </div>
-            <div className="text-blue-300">
-              δут.расч = (Rт.тр − Rбез_ут) × λут = ({roof.R_required} − {roof.R_without_insulation}) × {activeInsLambda} ={' '}
-              <span className="font-bold text-white">{roof.delta_insulation_calc} м</span>
+            <div className="text-slate-300 break-words">
+              {roof.R_without_ins_symbolic} = {roof.R_without_ins_substituted}
+            </div>
+            <div className="text-blue-300 break-words">
+              {roof.delta_ins_symbolic} = ({roof.R_required} − {roof.R_without_insulation}) × {activeInsLambda} ={' '}
+              <span className="font-bold text-white">{roof.delta_insulation_calc} м</span> ({(roof.delta_insulation_calc * 1000).toFixed(1)} мм)
             </div>
             <div className="text-emerald-400 font-sans">
               Принята толщина утеплителя: <span className="font-mono font-bold">{Math.round(roof.delta_insulation_adopted * 1000)} мм</span>.

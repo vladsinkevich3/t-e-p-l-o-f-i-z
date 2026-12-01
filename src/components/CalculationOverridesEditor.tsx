@@ -531,7 +531,7 @@ export const CalculationOverridesEditor: React.FC<CalculationOverridesEditorProp
                     <div className="flex items-center gap-2">
                       <NumericInput
                         allowEmpty
-                        min={10}
+                        min={0}
                         max={600}
                         value={currentOverrides.wallInsulationThickness !== undefined ? Math.round(currentOverrides.wallInsulationThickness * 1000) : wallAdoptedMm}
                         onChange={(v) => {
@@ -562,16 +562,16 @@ export const CalculationOverridesEditor: React.FC<CalculationOverridesEditorProp
 
                   <div className="flex items-center gap-1 text-[10px] pt-1">
                     <button
-                      onClick={() => updateOverrideField('wallInsulationThickness', +(Math.ceil(calc.wall.delta_insulation_calc * 100) / 100).toFixed(2))}
+                      onClick={() => updateOverrideField('wallInsulationThickness', calc.wall.delta_insulation_calc <= 0 ? 0 : +(Math.ceil(calc.wall.delta_insulation_calc * 100) / 100).toFixed(2))}
                       className="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition cursor-pointer"
                     >
-                      10 мм ({Math.ceil(wallCalcMm / 10) * 10})
+                      10 мм ({Math.max(0, Math.ceil(wallCalcMm / 10) * 10)})
                     </button>
                     <button
-                      onClick={() => updateOverrideField('wallInsulationThickness', +(Math.ceil(calc.wall.delta_insulation_calc * 20) / 20).toFixed(2))}
+                      onClick={() => updateOverrideField('wallInsulationThickness', calc.wall.delta_insulation_calc <= 0 ? 0 : +(Math.ceil(calc.wall.delta_insulation_calc * 20) / 20).toFixed(2))}
                       className="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition cursor-pointer"
                     >
-                      50 мм ({Math.ceil(wallCalcMm / 50) * 50})
+                      50 мм ({Math.max(0, Math.ceil(wallCalcMm / 50) * 50)})
                     </button>
                     {currentOverrides.wallInsulationThickness !== undefined && (
                       <button
@@ -598,7 +598,7 @@ export const CalculationOverridesEditor: React.FC<CalculationOverridesEditorProp
                     <div className="flex items-center gap-2">
                       <NumericInput
                         allowEmpty
-                        min={10}
+                        min={0}
                         max={600}
                         value={currentOverrides.roofInsulationThickness !== undefined ? Math.round(currentOverrides.roofInsulationThickness * 1000) : roofAdoptedMm}
                         onChange={(v) => {
@@ -629,16 +629,16 @@ export const CalculationOverridesEditor: React.FC<CalculationOverridesEditorProp
 
                   <div className="flex items-center gap-1 text-[10px] pt-1">
                     <button
-                      onClick={() => updateOverrideField('roofInsulationThickness', +(Math.ceil(calc.roof.delta_insulation_calc * 100) / 100).toFixed(2))}
+                      onClick={() => updateOverrideField('roofInsulationThickness', calc.roof.delta_insulation_calc <= 0 ? 0 : +(Math.ceil(calc.roof.delta_insulation_calc * 100) / 100).toFixed(2))}
                       className="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition cursor-pointer"
                     >
-                      10 мм ({Math.ceil(roofCalcMm / 10) * 10})
+                      10 мм ({Math.max(0, Math.ceil(roofCalcMm / 10) * 10)})
                     </button>
                     <button
-                      onClick={() => updateOverrideField('roofInsulationThickness', +(Math.ceil(calc.roof.delta_insulation_calc * 20) / 20).toFixed(2))}
+                      onClick={() => updateOverrideField('roofInsulationThickness', calc.roof.delta_insulation_calc <= 0 ? 0 : +(Math.ceil(calc.roof.delta_insulation_calc * 20) / 20).toFixed(2))}
                       className="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition cursor-pointer"
                     >
-                      50 мм ({Math.ceil(roofCalcMm / 50) * 50})
+                      50 мм ({Math.max(0, Math.ceil(roofCalcMm / 50) * 50)})
                     </button>
                     {currentOverrides.roofInsulationThickness !== undefined && (
                       <button
@@ -1464,24 +1464,90 @@ export const CalculationOverridesEditor: React.FC<CalculationOverridesEditorProp
                 </div>
 
                 <div className="p-2.5 bg-slate-950 border border-slate-800 rounded-lg">
-                  <label className="text-[11px] text-slate-400 font-sans block mb-1">αв, Вт/(м²·°С):</label>
+                  <label className="text-[11px] text-slate-400 font-sans block mb-1">αв стены, Вт/(м²·°С):</label>
                   <NumericInput
                     allowEmpty
                     min={0.5}
-                    value={currentOverrides.alpha_v ?? 8.7}
-                    onChange={(v) => updateOverrideField('alpha_v', v)}
+                    value={calc.wall.alpha_v}
+                    onChange={(v) => updateOverrideField('alpha_v_wall', v)}
                     className="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1 text-white text-xs outline-none"
                   />
                 </div>
 
                 <div className="p-2.5 bg-slate-950 border border-slate-800 rounded-lg">
-                  <label className="text-[11px] text-slate-400 font-sans block mb-1">αн, Вт/(м²·°С):</label>
+                  <label className="text-[11px] text-slate-400 font-sans block mb-1">αн стены, Вт/(м²·°С):</label>
                   <NumericInput
                     allowEmpty
                     min={0.5}
-                    value={currentOverrides.alpha_n ?? 23.0}
-                    onChange={(v) => updateOverrideField('alpha_n', v)}
+                    value={calc.wall.alpha_n}
+                    onChange={(v) => updateOverrideField('alpha_n_wall', v)}
                     className="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1 text-white text-xs outline-none"
+                  />
+                </div>
+
+                <div className="p-2.5 bg-slate-950 border border-slate-800 rounded-lg">
+                  <label className="text-[11px] text-slate-400 font-sans block mb-1">αв покрытия, Вт/(м²·°С):</label>
+                  <NumericInput
+                    allowEmpty
+                    min={0.5}
+                    value={calc.roof.alpha_v}
+                    onChange={(v) => updateOverrideField('alpha_v_roof', v)}
+                    className="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1 text-white text-xs outline-none"
+                  />
+                </div>
+
+                <div className="p-2.5 bg-slate-950 border border-slate-800 rounded-lg">
+                  <label className="text-[11px] text-slate-400 font-sans block mb-1">αн покрытия, Вт/(м²·°С):</label>
+                  <NumericInput
+                    allowEmpty
+                    min={0.5}
+                    value={calc.roof.alpha_n}
+                    onChange={(v) => updateOverrideField('alpha_n_roof', v)}
+                    className="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1 text-white text-xs outline-none"
+                  />
+                </div>
+
+                <div className="p-2.5 bg-slate-950 border border-slate-800 rounded-lg">
+                  <label className="text-[11px] text-slate-400 font-sans block mb-1">αв ПТП (пол), Вт/(м²·°С):</label>
+                  <NumericInput
+                    allowEmpty
+                    min={0.5}
+                    value={calc.basement.alpha_v}
+                    onChange={(v) => updateOverrideField('alpha_v_basement', v)}
+                    className="w-full bg-slate-900 border border-slate-700 rounded px-2 py-1 text-white text-xs outline-none"
+                  />
+                </div>
+
+                <div className="p-2.5 bg-slate-950 border border-slate-800 rounded-lg">
+                  <label className="text-[11px] text-blue-300 font-sans block mb-1">αп ПТП (техподп., по умолч. 17):</label>
+                  <NumericInput
+                    allowEmpty
+                    min={0.5}
+                    value={calc.basement.alpha_n}
+                    onChange={(v) => updateOverrideField('alpha_n_basement', v)}
+                    className="w-full bg-slate-900 border border-blue-700/60 rounded px-2 py-1 text-blue-200 text-xs outline-none"
+                  />
+                </div>
+
+                <div className="p-2.5 bg-slate-950 border border-slate-800 rounded-lg">
+                  <label className="text-[11px] text-blue-300 font-sans block mb-1">αв.цок (техподп., по умолч. 17):</label>
+                  <NumericInput
+                    allowEmpty
+                    min={0.5}
+                    value={calc.basement.alpha_v_plinth}
+                    onChange={(v) => updateOverrideField('alpha_v_plinth_basement', v)}
+                    className="w-full bg-slate-900 border border-blue-700/60 rounded px-2 py-1 text-blue-200 text-xs outline-none"
+                  />
+                </div>
+
+                <div className="p-2.5 bg-slate-950 border border-slate-800 rounded-lg">
+                  <label className="text-[11px] text-amber-300 font-sans block mb-1">αн.цок (улица, по умолч. 23):</label>
+                  <NumericInput
+                    allowEmpty
+                    min={0.5}
+                    value={calc.basement.alpha_n_plinth}
+                    onChange={(v) => updateOverrideField('alpha_n_plinth_basement', v)}
+                    className="w-full bg-slate-900 border border-amber-700/60 rounded px-2 py-1 text-amber-200 text-xs outline-none"
                   />
                 </div>
 

@@ -275,11 +275,23 @@ export interface WallMoistureVariantData {
 export interface WallCalculationResult {
   construction: WallConstructionDef;
   insulation: InsulationDef;
+  alpha_v: number;
+  alpha_n: number;
   layers: CalculatedLayer[];
   R_without_insulation: number;
+  R_without_ins_symbolic: string;
+  R_without_ins_substituted: string;
   delta_insulation_calc: number; // расчетная толщина, м
+  delta_ins_symbolic: string;
+  delta_ins_substituted: string;
   delta_insulation_adopted: number; // принятая толщина, м
   R_total: number; // фактически принятое термическое сопротивление
+  R_total_symbolic: string;
+  R_total_substituted: string;
+  delta_t_symbolic: string;
+  delta_t_substituted: string;
+  tau_v_symbolic: string;
+  tau_v_substituted: string;
   R_required: number; // требуемое с учетом n
   R_norm_latest: number; // базовое R_т.норм по СН 2.04.02-2020 табл. 7.1
   thermalInertia_D: number;
@@ -316,6 +328,8 @@ export interface WallCalculationResult {
 export interface RoofCalculationResult {
   construction: RoofConstructionDef;
   insulation: InsulationDef;
+  alpha_v: number;
+  alpha_n: number;
   hollowCore: {
     height: number;
     voidDiameter: number;
@@ -338,9 +352,19 @@ export interface RoofCalculationResult {
   };
   layers: CalculatedLayer[];
   R_without_insulation: number;
+  R_without_ins_symbolic: string;
+  R_without_ins_substituted: string;
   delta_insulation_calc: number;
+  delta_ins_symbolic: string;
+  delta_ins_substituted: string;
   delta_insulation_adopted: number;
   R_total: number; // фактическое сопротивление теплопередаче по пустоте R_0^ф (окр. до 0.01)
+  R_total_symbolic: string;
+  R_total_substituted: string;
+  delta_t_symbolic: string;
+  delta_t_substituted: string;
+  tau_v_symbolic: string;
+  tau_v_substituted: string;
   R_total_reduced?: number; // справочное приведенное сопротивление R_0^прив (с R_пл)
   R_required: number;
   R_norm_latest: number;
@@ -417,9 +441,10 @@ export interface BasementCalculationResult {
   R_min_formula_expr: string; // Формула и подстановка для R_min.пер
   R_min_sanitary_formula: string; // Полная формула + подстановка для R_min.пер
   alpha_v: number; // α_в.п (по умолч. 8.7 Вт/(м²·°C))
-  alpha_n: number; // α_н.п / α_п (по умолч. 11.0 для гладкого ж/б, 17 для ребристого, 12 по СП)
+  alpha_n: number; // α_н.п / α_п (по умолч. 17.0 по схеме техподполья, 11 гладкое ж/б, 12 по СП)
   alpha_n_label: string; // Пояснение выбора α_п
-  alpha_v_plinth: number; // α_в.цок (по умолч. 8.7 Вт/(м²·°C))
+  alpha_v_plinth: number; // α_в.цок (по умолч. 17.0 Вт/(м²·°C) по схеме техподполья)
+  alpha_n_plinth: number; // α_н.цок (по умолч. 23.0 Вт/(м²·°C))
   isDeltaInsManual: boolean; // Флаг ручного выбора δ_ут
   R_req_actual_tp: number; // Требуемое R_тр.факт при фактической t_п из баланса
   R_req_actual_tp_exact: number;
@@ -442,10 +467,19 @@ export interface BasementCalculationResult {
   delta_t_floor_substituted: string;
   delta_t_floor_norm: number; // Δt_в.п^норм (2.5 / 2.0 °C)
   tau_v_floor: number;
-  tau_v_basement_wall: number; // τ_в^НС (надземная часть цоколя)
+  tau_v_basement_wall: number; // τ_в^НС (внутренняя поверхность надземной части цоколя)
+  tau_n_basement_wall: number; // τ_н^НС (наружная поверхность надземной части цоколя)
   tau_v_plinth_below: number; // τ_в^НСП (подземная часть цоколя, R_1 = 2.1)
   E_tau_plinth_above: number; // E(τ_в^НС), Па
   E_tau_plinth_below: number; // E(τ_в^НСП), Па
+  R_plinth_symbolic: string;
+  R_plinth_substituted: string;
+  tau_v_plinth_above_symbolic: string;
+  tau_v_plinth_above_substituted: string;
+  tau_n_plinth_above_symbolic: string;
+  tau_n_plinth_above_substituted: string;
+  tau_v_plinth_below_symbolic: string;
+  tau_v_plinth_below_substituted: string;
   dew_point_basement: number;
   isCondensationOnWall: boolean;
   isRCompliant: boolean;
@@ -761,10 +795,11 @@ export function calculateCoursework(inputCipher: DecodedCipher | Partial<Decoded
         ? 'Б'
         : (autoBasementCondition === 'A' ? 'А' : 'Б');
 
-  // Коэффициенты теплоотдачи
-  const alpha_v_wall = ov.alpha_v ?? bTypeDef.alpha_v;
-  const alpha_v_roof = ov.alpha_v ?? bTypeDef.alpha_v;
-  const alpha_n_ext = ov.alpha_n ?? ALPHA_N.exterior;
+  // Коэффициенты теплоотдачи (с раздельным переопределением по конструкциям)
+  const alpha_v_wall = ov.alpha_v_wall ?? ov.alpha_v ?? bTypeDef.alpha_v;
+  const alpha_n_wall = ov.alpha_n_wall ?? ov.alpha_n_ext ?? ov.alpha_n ?? ALPHA_N.exterior;
+  const alpha_v_roof = ov.alpha_v_roof ?? ov.alpha_v ?? bTypeDef.alpha_v;
+  const alpha_n_roof = ov.alpha_n_roof ?? ov.alpha_n_ext ?? ov.alpha_n ?? ALPHA_N.exterior;
 
   // Утеплитель с учетом условий эксплуатации А/Б
   const insDef = INSULATION_VARIANTS[cipher.insulationCode] || INSULATION_VARIANTS['У11'];
@@ -840,17 +875,23 @@ export function calculateCoursework(inputCipher: DecodedCipher | Partial<Decoded
   const R_air_gap_table = ov.hollowCoreSlab?.R_zvp ?? 0.15;
 
   // Вычисляем сопротивление без утеплителя
-  let R_without_ins = 1 / alpha_v_wall + 1 / alpha_n_ext;
+  let R_without_ins = 1 / alpha_v_wall + 1 / alpha_n_wall;
+  const wallWithoutInsTerms: string[] = [`1/${fmtF(alpha_v_wall, 1)}`];
   for (const l of wallLayersConfig) {
     if (!l.isInsulation && l.materialId !== 'insulation') {
       if (isAirGapLayerEntry(l)) {
         R_without_ins += R_air_gap_table;
+        wallWithoutInsTerms.push(fmtF(R_air_gap_table, 2));
       } else {
         const lambda = l.customLambda ?? getMaterialData(l.materialId).lambda;
         R_without_ins += l.thickness / lambda;
+        wallWithoutInsTerms.push(`${fmtF(l.thickness, 4)}/${fmtF(lambda, 4)}`);
       }
     }
   }
+  wallWithoutInsTerms.push(`1/${fmtF(alpha_n_wall, 1)}`);
+  const wall_R_without_ins_symbolic = 'R_без ут = 1/α_в + Σ(δ_i / λ_i) + 1/α_н';
+  const wall_R_without_ins_substituted = `${wallWithoutInsTerms.join(' + ')} = ${fmtF(R_without_ins, 3)} м²·°C/Вт`;
 
   // Требуемое сопротивление с учетом повышающего коэффициента n
   const n_wall = ov.n_wall ?? wallDef.increasingFactor_n;
@@ -864,18 +905,27 @@ export function calculateCoursework(inputCipher: DecodedCipher | Partial<Decoded
           (cl) => cl.isInsulation || cl.name.toLowerCase().includes('утепл')
         )
       : undefined;
+  const customWallInsTotalThickness =
+    wallInsLayers.length > 0 && filteredWallCustomLayers.length > 0
+      ? wallInsLayers.reduce((sum, l) => sum + (l.thickness > 0 ? l.thickness : 0), 0)
+      : 0;
   const effectiveWallInsLambda =
     ov.wallInsulationConductivity ??
     (customWallInsLayer && customWallInsLayer.lambda > 0 ? customWallInsLayer.lambda : insLambda);
 
   // Требуемая толщина утеплителя
   const delta_wall_ins_calc = (R_wall_req - R_without_ins) * effectiveWallInsLambda;
-  // Округляем до 1 см вверх (кратно 0.01 м) либо берем переопределение
+  const wall_delta_ins_symbolic = 'δ_ут.расч = (R_т.тр − R_без ут) · λ_ут';
+  const wall_delta_ins_substituted = `(${fmtF(R_wall_req, 2)} − ${fmtF(R_without_ins, 3)}) · ${fmtF(effectiveWallInsLambda, 4)} = ${fmtF(delta_wall_ins_calc, 4)} м (${fmtF(delta_wall_ins_calc * 1000, 1)} мм)`;
+
+  // Округляем до 1 см вверх (кратно 0.01 м) без отрицательных значений либо берем переопределение
   const delta_wall_ins_adopted =
     ov.wallInsulationThickness !== undefined
-      ? ov.wallInsulationThickness
-      : customWallInsLayer && customWallInsLayer.thickness > 0
-      ? customWallInsLayer.thickness
+      ? Math.max(0, ov.wallInsulationThickness)
+      : customWallInsTotalThickness > 0
+      ? +customWallInsTotalThickness.toFixed(3)
+      : delta_wall_ins_calc <= 0
+      ? 0
       : +(Math.ceil(delta_wall_ins_calc * 100) / 100).toFixed(2);
 
   // Фактическое термическое сопротивление (точное и округленное)
@@ -1045,7 +1095,7 @@ export function calculateCoursework(inputCipher: DecodedCipher | Partial<Decoded
   // Расчет температуры внутренней поверхности без коэффициента неравномерности отопления m (m = 0):
   //   τ_в = t_в - (t_в - t_н) / (R_0 · α_в), используя округленное до 0,01 R_0
   const heatingM = 0;
-  const wallYvInfo = calculateSurfaceHeatAssimilation(wallLayersExactMeta, alpha_n_ext);
+  const wallYvInfo = calculateSurfaceHeatAssimilation(wallLayersExactMeta, alpha_n_wall);
   const wallTempCalc = calculateShibekoMinSurfaceTemp(
     t_v,
     t_n_design,
@@ -1303,7 +1353,7 @@ export function calculateCoursework(inputCipher: DecodedCipher | Partial<Decoded
     layerName: 'Наружный пограничный слой (1/αн) и наружная среда',
     coord_x_mm: Math.round(cumWallX),
     thickness_mm: 0,
-    R_layer: +(1 / alpha_n_ext).toFixed(4),
+    R_layer: +(1 / alpha_n_wall).toFixed(4),
     R_cumulative: R_wall_total,
     R_p_cumulative: total_R_p_wall,
     temp_winter: t_n_design,
@@ -1386,28 +1436,23 @@ export function calculateCoursework(inputCipher: DecodedCipher | Partial<Decoded
     wallLayersConfig.forEach((l, idx) => {
       if (vLayer && idx === insIdx) pushVb();
       const isIns = l.isInsulation || l.materialId === 'insulation';
-      const d =
-        isIns
-          ? ov.wallCustomLayers &&
-            ov.wallCustomLayers.length > 0 &&
-            ov.wallInsulationThickness === undefined &&
-            l.thickness > 0
-            ? l.thickness
-            : delta_wall_ins_adopted
-          : l.thickness;
+      const d = isIns
+        ? (wallInsLayers.length === 1 || l.thickness <= 0 ? delta_wall_ins_adopted : l.thickness)
+        : l.thickness;
+      const isAirGapVar = !isIns && isAirGapLayerEntry(l);
       const baseMat = getMaterialData(l.materialId, isIns);
-      const lambda = l.customLambda ?? baseMat.lambda;
-      const s = l.customS ?? baseMat.s;
-      const mu = l.customMu ?? baseMat.mu;
-      const rEx = d / lambda;
-      const dEx = rEx * s;
-      const rpEx = mu > 0 ? d / mu : 0;
+      const lambda = isIns ? (l.customLambda ?? effectiveWallInsLambda) : (l.customLambda ?? baseMat.lambda);
+      const s = isAirGapVar ? 0 : (l.customS ?? baseMat.s);
+      const mu = isAirGapVar ? 1 : (l.customMu ?? baseMat.mu);
+      const rEx = isAirGapVar ? R_air_gap_table : d / lambda;
+      const dEx = isAirGapVar ? 0 : rEx * s;
+      const rpEx = isAirGapVar ? d : mu > 0 ? d / mu : 0;
       vLayers.push({
         name: l.name,
         materialName: isIns ? insDef.name : baseMat.name,
-        density: baseMat.density,
+        density: isAirGapVar ? 0 : baseMat.density,
         thickness: d,
-        lambda,
+        lambda: isAirGapVar ? +(d / R_air_gap_table).toFixed(3) : lambda,
         R: +rEx.toFixed(4),
         s,
         D: +dEx.toFixed(3),
@@ -1419,12 +1464,13 @@ export function calculateCoursework(inputCipher: DecodedCipher | Partial<Decoded
         E_outside: 0,
         e_inside: 0,
         e_outside: 0,
+        isAirGap: isAirGapVar || undefined,
       });
       vMeta.push({ R_exact: rEx, s, D_exact: dEx, Rp_exact: rpEx });
     });
     if (vLayer && insIdx >= wallLayersConfig.length) pushVb();
 
-    const rTotExact = R_without_ins + delta_wall_ins_adopted / insLambda + vRExact;
+    const rTotExact = R_without_ins + R_wall_ins_sum_exact + vRExact;
     const rTot = +rTotExact.toFixed(2);
     const rpTotExact = R_pv + vMeta.reduce((sum, m) => sum + m.Rp_exact, 0) + R_pn;
     const rpTot = +rpTotExact.toFixed(2);
@@ -1641,7 +1687,7 @@ export function calculateCoursework(inputCipher: DecodedCipher | Partial<Decoded
       layerName: 'Наружный пограничный слой (1/αн) и наружная среда',
       coord_x_mm: Math.round(cwX),
       thickness_mm: 0,
-      R_layer: +(1 / alpha_n_ext).toFixed(4),
+      R_layer: +(1 / alpha_n_wall).toFixed(4),
       R_cumulative: rTot,
       R_p_cumulative: rpTot,
       temp_winter: t_n_design,
@@ -1693,14 +1739,40 @@ export function calculateCoursework(inputCipher: DecodedCipher | Partial<Decoded
   const R_wall_norm_latest_req = +(bTypeDef.R_norm_wall * n_wall).toFixed(2);
   const wallRCompliant = R_wall_total >= R_wall_req && R_wall_total >= R_wall_norm_latest_req;
 
+  const wallTotalTerms = [
+    `1/${fmtF(alpha_v_wall, 1)}`,
+    ...wallLayersCalculated.map((l) =>
+      l.isAirGap ? fmtF(l.R, 3) : `${fmtF(l.thickness, 4)}/${fmtF(l.lambda, 4)}`
+    ),
+    `1/${fmtF(alpha_n_wall, 1)}`,
+  ];
+  const wall_R_total_symbolic = 'R_0 = 1/α_в + Σ(δ_i / λ_i) + 1/α_н';
+  const wall_R_total_substituted = `${wallTotalTerms.join(' + ')} = ${fmtF(R_wall_total_exact, 3)} ≈ ${fmtF(R_wall_total, 2)} м²·°C/Вт`;
+  const wall_delta_t_symbolic = 'Δt_в = (t_в − t_н) / (R_0 · α_в)';
+  const wall_delta_t_substituted = `(${fmtF(t_v, 1)} − (${fmtF(t_n_design, 1)})) / (${fmtF(R_wall_total, 2)} · ${fmtF(alpha_v_wall, 1)}) = ${fmtF(delta_t_wall, 2)} °C`;
+  const wall_tau_v_symbolic = 'τ_в = t_в − Δt_в';
+  const wall_tau_v_substituted = `${fmtF(t_v, 1)} − ${fmtF(delta_t_wall, 2)} = ${fmtF(tau_v_wall, 2)} °C`;
+
   const wallResult: WallCalculationResult = {
     construction: wallDef,
     insulation: insDef,
+    alpha_v: alpha_v_wall,
+    alpha_n: alpha_n_wall,
     layers: wallLayersCalculated,
     R_without_insulation: +R_without_ins.toFixed(3),
+    R_without_ins_symbolic: wall_R_without_ins_symbolic,
+    R_without_ins_substituted: wall_R_without_ins_substituted,
     delta_insulation_calc: +delta_wall_ins_calc.toFixed(3),
+    delta_ins_symbolic: wall_delta_ins_symbolic,
+    delta_ins_substituted: wall_delta_ins_substituted,
     delta_insulation_adopted: delta_wall_ins_adopted,
     R_total: R_wall_total,
+    R_total_symbolic: wall_R_total_symbolic,
+    R_total_substituted: wall_R_total_substituted,
+    delta_t_symbolic: wall_delta_t_symbolic,
+    delta_t_substituted: wall_delta_t_substituted,
+    tau_v_symbolic: wall_tau_v_symbolic,
+    tau_v_substituted: wall_tau_v_substituted,
     R_required: R_wall_req,
     R_norm_latest: bTypeDef.R_norm_wall,
     thermalInertia_D: D_wall,
@@ -1851,7 +1923,8 @@ export function calculateCoursework(inputCipher: DecodedCipher | Partial<Decoded
 
   let seenSlab = false;
   let seenIns = false;
-  let R_roof_without_ins = 1 / alpha_v_roof + 1 / alpha_n_ext + R_slab;
+  let R_roof_without_ins = 1 / alpha_v_roof + 1 / alpha_n_roof + R_slab;
+  const roofWithoutInsTerms: string[] = [`1/${fmtF(alpha_v_roof, 1)}`, fmtF(R_slab, 3)];
 
   for (const l of roofLayersConfig) {
     if (l.isInsulation || l.materialId === 'insulation') {
@@ -1869,6 +1942,9 @@ export function calculateCoursework(inputCipher: DecodedCipher | Partial<Decoded
     const mu = isAirGapRoof ? 1 : (l.customMu ?? baseMat.mu);
     const rExact = isAirGapRoof ? R_air_gap_table : l.thickness / lambda;
     R_roof_without_ins += rExact;
+    roofWithoutInsTerms.push(
+      isAirGapRoof ? fmtF(R_air_gap_table, 2) : `${fmtF(l.thickness, 4)}/${fmtF(lambda, 4)}`
+    );
 
     const calcLayer: CalculatedLayer = {
       name: l.name,
@@ -1899,6 +1975,9 @@ export function calculateCoursework(inputCipher: DecodedCipher | Partial<Decoded
       layersAfterIns.push(calcLayer);
     }
   }
+  roofWithoutInsTerms.push(`1/${fmtF(alpha_n_roof, 1)}`);
+  const roof_R_without_ins_symbolic = 'R_без ут = 1/α_в + R_пл + Σ(δ_i / λ_i) + 1/α_н';
+  const roof_R_without_ins_substituted = `${roofWithoutInsTerms.join(' + ')} = ${fmtF(R_roof_without_ins, 3)} м²·°C/Вт`;
 
   const customRoofInsLayer =
     filteredRoofCustomLayers.length > 0
@@ -1924,11 +2003,16 @@ export function calculateCoursework(inputCipher: DecodedCipher | Partial<Decoded
       ? customRoofInsLayer.mu
       : insDef.mu;
   const delta_roof_ins_calc = (R_roof_req - R_roof_without_ins) * roofInsLambda;
+  const roof_delta_ins_symbolic = 'δ_ут.расч = (R_т.тр − R_без ут) · λ_ут';
+  const roof_delta_ins_substituted = `(${fmtF(R_roof_req, 2)} − ${fmtF(R_roof_without_ins, 3)}) · ${fmtF(roofInsLambda, 4)} = ${fmtF(delta_roof_ins_calc, 4)} м (${fmtF(delta_roof_ins_calc * 1000, 1)} мм)`;
+
   const delta_roof_ins_adopted =
     ov.roofInsulationThickness !== undefined
-      ? ov.roofInsulationThickness
+      ? Math.max(0, ov.roofInsulationThickness)
       : customRoofInsLayer && customRoofInsLayer.thickness > 0
       ? customRoofInsLayer.thickness
+      : delta_roof_ins_calc <= 0
+      ? 0
       : +(Math.ceil(delta_roof_ins_calc * 100) / 100).toFixed(2);
   const R_roof_total_exact = R_roof_without_ins + delta_roof_ins_adopted / roofInsLambda;
   const R_roof_total = +R_roof_total_exact.toFixed(2);
@@ -2183,7 +2267,7 @@ export function calculateCoursework(inputCipher: DecodedCipher | Partial<Decoded
   ): RoofSectionProfileData & { total_Rp: number } => {
     const fullLayers = assembleRoofLayers(slabLayers, vbLayer, vbPlacement);
     const R_alpha_v_exact = 1 / alpha_v_roof;
-    const R_alpha_n_exact = 1 / alpha_n_ext;
+    const R_alpha_n_exact = 1 / alpha_n_roof;
     const R_alpha_v = +R_alpha_v_exact.toFixed(4);
     const R_alpha_n = +R_alpha_n_exact.toFixed(4);
 
@@ -2215,7 +2299,7 @@ export function calculateCoursework(inputCipher: DecodedCipher | Partial<Decoded
     const total_Rp_sec = +total_Rp_sec_exact.toFixed(2);
 
     // Расчет температуры внутренней поверхности потолка τ_в по округленному R_0^ф (m = 0)
-    const secYvInfo = calculateSurfaceHeatAssimilation(fullLayersMeta, alpha_n_ext);
+    const secYvInfo = calculateSurfaceHeatAssimilation(fullLayersMeta, alpha_n_roof);
     const secTempCalc = calculateShibekoMinSurfaceTemp(
       t_v,
       t_n_sec,
@@ -2637,9 +2721,25 @@ export function calculateCoursework(inputCipher: DecodedCipher | Partial<Decoded
     }
   }
 
+  const roofTotalTerms = [
+    `1/${fmtF(alpha_v_roof, 1)}`,
+    ...roofLayersCalculated.map((l) =>
+      l.isHollowSlab ? `${fmtF(l.R, 3)} (R_пуст)` : l.isAirGap ? fmtF(l.R, 3) : `${fmtF(l.thickness, 4)}/${fmtF(l.lambda, 4)}`
+    ),
+    `1/${fmtF(alpha_n_roof, 1)}`,
+  ];
+  const roof_R_total_symbolic = 'R_0^ф = 1/α_в + R_пуст + Σ(δ_i / λ_i) + 1/α_н';
+  const roof_R_total_substituted = `${roofTotalTerms.join(' + ')} = ${fmtF(R_roof_fact, 2)} м²·°C/Вт`;
+  const roof_delta_t_symbolic = 'Δt_в = (t_в − t_н) / (R_0^ф · α_в)';
+  const roof_delta_t_substituted = `(${fmtF(t_v, 1)} − (${fmtF(t_n_roof, 1)})) / (${fmtF(R_roof_fact, 2)} · ${fmtF(alpha_v_roof, 1)}) = ${fmtF(activeSection.delta_t_winter, 2)} °C`;
+  const roof_tau_v_symbolic = 'τ_в = t_в − Δt_в';
+  const roof_tau_v_substituted = `${fmtF(t_v, 1)} − ${fmtF(activeSection.delta_t_winter, 2)} = ${fmtF(activeSection.tau_v_winter, 2)} °C`;
+
   const roofResult: RoofCalculationResult = {
     construction: roofDef,
     insulation: insDef,
+    alpha_v: alpha_v_roof,
+    alpha_n: alpha_n_roof,
     hollowCore: {
       height: slabH,
       voidDiameter: slabVoidD,
@@ -2662,9 +2762,19 @@ export function calculateCoursework(inputCipher: DecodedCipher | Partial<Decoded
     },
     layers: roofLayersCalculated,
     R_without_insulation: +R_roof_without_ins.toFixed(3),
+    R_without_ins_symbolic: roof_R_without_ins_symbolic,
+    R_without_ins_substituted: roof_R_without_ins_substituted,
     delta_insulation_calc: +delta_roof_ins_calc.toFixed(3),
+    delta_ins_symbolic: roof_delta_ins_symbolic,
+    delta_ins_substituted: roof_delta_ins_substituted,
     delta_insulation_adopted: delta_roof_ins_adopted,
     R_total: R_roof_fact,
+    R_total_symbolic: roof_R_total_symbolic,
+    R_total_substituted: roof_R_total_substituted,
+    delta_t_symbolic: roof_delta_t_symbolic,
+    delta_t_substituted: roof_delta_t_substituted,
+    tau_v_symbolic: roof_tau_v_symbolic,
+    tau_v_substituted: roof_tau_v_substituted,
     R_total_reduced: R_roof_total_with_vb,
     R_required: R_roof_req,
     R_norm_latest: bTypeDef.R_norm_roof,
@@ -2736,12 +2846,13 @@ export function calculateCoursework(inputCipher: DecodedCipher | Partial<Decoded
   // Термическое сопротивление перекрытия без утеплителя (используются условия эксплуатации ПТП по Прим. к табл. 5.2)
   const alpha_v_floor = ov.alpha_v_basement ?? ALPHA_V.floor_crawl_space;
   const alpha_n_crawl = ov.alpha_n_basement ?? ALPHA_N.crawl_space_interior;
-  const alpha_v_plinth = ov.alpha_v_plinth_basement ?? 8.7;
+  const alpha_v_plinth = ov.alpha_v_plinth_basement ?? ALPHA_V.plinth_crawl_space;
+  const alpha_n_plinth = ov.alpha_n_plinth_basement ?? ALPHA_N.plinth_exterior;
   const alpha_n_label =
-    Math.abs(alpha_n_crawl - 11.0) < 0.05
+    Math.abs(alpha_n_crawl - 17.0) < 0.05
+      ? '17,0 Вт/(м²·°C) — ребристое перекрытие / схема техподполья (по умолч., не 23!)'
+      : Math.abs(alpha_n_crawl - 11.0) < 0.05
       ? '11,0 Вт/(м²·°C) — гладкое ж/б перекрытие (не 23!)'
-      : Math.abs(alpha_n_crawl - 17.0) < 0.05
-      ? '17,0 Вт/(м²·°C) — ребристое перекрытие (не 23!)'
       : Math.abs(alpha_n_crawl - 12.0) < 0.05
       ? '12,0 Вт/(м²·°C) — гладкое по табл. 6.4 СП 2.04.01-2020'
       : `${fmtF(alpha_n_crawl, 1)} Вт/(м²·°C) — задано пользователем`;
@@ -2807,6 +2918,8 @@ export function calculateCoursework(inputCipher: DecodedCipher | Partial<Decoded
       ? Math.max(0, ov.basementInsulationThickness)
       : customBaseInsLayer && customBaseInsLayer.thickness >= 0
       ? customBaseInsLayer.thickness
+      : delta_base_ins_calc <= 0
+      ? 0
       : +(Math.max(0.05, Math.ceil(delta_base_ins_calc * 100) / 100)).toFixed(2);
 
   // Пароизоляция перекрытия над техподпольем (опциональная, с редактированием всех параметров)
@@ -2893,6 +3006,7 @@ export function calculateCoursework(inputCipher: DecodedCipher | Partial<Decoded
     t_out_design: climate.t_coldest_5days_092,
     R_ptp: R_ptp_min,
     alpha_v_plinth,
+    alpha_n_plinth,
   });
 
   // 2) Окончательный баланс №2 — с фактическим сопротивлением перекрытия R_пер (R_ptp_total)
@@ -2902,6 +3016,7 @@ export function calculateCoursework(inputCipher: DecodedCipher | Partial<Decoded
     t_out_design: climate.t_coldest_5days_092,
     R_ptp: R_ptp_total,
     alpha_v_plinth,
+    alpha_n_plinth,
   });
 
   const overrideP = ov.crawlSpacePipes;
@@ -2913,7 +3028,7 @@ export function calculateCoursework(inputCipher: DecodedCipher | Partial<Decoded
   const e_p = +e_p_exact.toFixed(2);
   const dew_point_basement = getDewPoint(e_p_exact);
 
-  // Если t_п задана пользователем вручную — пересчитываем τ_в^НС, τ_в^НСП и E(τ_в) от фактической t_п
+  // Если t_п задана пользователем вручную — пересчитываем τ_в^НС, τ_н^НС, τ_в^НСП и E(τ_в) от фактической t_п
   const tau_v_basement_wall =
     overrideP?.crawlSpaceTempOverride !== undefined
       ? +(
@@ -2922,6 +3037,14 @@ export function calculateCoursework(inputCipher: DecodedCipher | Partial<Decoded
             (alpha_v_plinth * basementThermalBalanceRaw.R_plinth)
         ).toFixed(2)
       : basementThermalBalanceRaw.tau_v_plinth_above;
+  const tau_n_basement_wall =
+    overrideP?.crawlSpaceTempOverride !== undefined
+      ? +(
+          climate.t_coldest_5days_092 +
+          (t_p_crawl_space - climate.t_coldest_5days_092) /
+            (alpha_n_plinth * basementThermalBalanceRaw.R_plinth)
+        ).toFixed(2)
+      : basementThermalBalanceRaw.tau_n_plinth_above;
   const tau_v_plinth_below =
     overrideP?.crawlSpaceTempOverride !== undefined
       ? +(
@@ -2937,10 +3060,12 @@ export function calculateCoursework(inputCipher: DecodedCipher | Partial<Decoded
       ? {
           ...basementThermalBalanceRaw,
           tau_v_plinth_above: tau_v_basement_wall,
+          tau_n_plinth_above: tau_n_basement_wall,
           tau_v_plinth_below,
           E_tau_plinth_above,
           E_tau_plinth_below,
           tau_v_plinth_above_substituted: `${fmtF(t_p_crawl_space, 2)} − (${fmtF(t_p_crawl_space, 2)} − (${fmtF(climate.t_coldest_5days_092, 1)})) / (${fmtF(alpha_v_plinth, 1)} · ${fmtF(basementThermalBalanceRaw.R_plinth, 2)}) = ${fmtF(tau_v_basement_wall, 2)} °C`,
+          tau_n_plinth_above_substituted: `${fmtF(climate.t_coldest_5days_092, 1)} + (${fmtF(t_p_crawl_space, 2)} − (${fmtF(climate.t_coldest_5days_092, 1)})) / (${fmtF(alpha_n_plinth, 1)} · ${fmtF(basementThermalBalanceRaw.R_plinth, 2)}) = ${fmtF(tau_n_basement_wall, 2)} °C`,
           tau_v_plinth_below_substituted: `${fmtF(t_p_crawl_space, 2)} − (${fmtF(t_p_crawl_space, 2)} − (${fmtF(climate.t_coldest_5days_092, 1)})) / (${fmtF(alpha_v_plinth, 1)} · 2,1) = ${fmtF(tau_v_plinth_below, 2)} °C`,
         }
       : basementThermalBalanceRaw;
@@ -3282,6 +3407,7 @@ export function calculateCoursework(inputCipher: DecodedCipher | Partial<Decoded
     alpha_n: alpha_n_crawl,
     alpha_n_label,
     alpha_v_plinth,
+    alpha_n_plinth,
     isDeltaInsManual,
     R_req_actual_tp,
     R_req_actual_tp_exact,
@@ -3305,9 +3431,18 @@ export function calculateCoursework(inputCipher: DecodedCipher | Partial<Decoded
     delta_t_floor_norm,
     tau_v_floor,
     tau_v_basement_wall,
+    tau_n_basement_wall,
     tau_v_plinth_below,
     E_tau_plinth_above,
     E_tau_plinth_below,
+    R_plinth_symbolic: basementThermalBalance.R_plinth_symbolic,
+    R_plinth_substituted: basementThermalBalance.R_plinth_substituted,
+    tau_v_plinth_above_symbolic: basementThermalBalance.tau_v_plinth_above_symbolic,
+    tau_v_plinth_above_substituted: basementThermalBalance.tau_v_plinth_above_substituted,
+    tau_n_plinth_above_symbolic: basementThermalBalance.tau_n_plinth_above_symbolic,
+    tau_n_plinth_above_substituted: basementThermalBalance.tau_n_plinth_above_substituted,
+    tau_v_plinth_below_symbolic: basementThermalBalance.tau_v_plinth_below_symbolic,
+    tau_v_plinth_below_substituted: basementThermalBalance.tau_v_plinth_below_substituted,
     dew_point_basement,
     isCondensationOnWall,
     isRCompliant: baseRCompliant,
@@ -3579,17 +3714,18 @@ export function calculateCoursework(inputCipher: DecodedCipher | Partial<Decoded
   // -------------------------------------------------------------
   const wallReqEffective = Math.max(wallResult.R_required, R_wall_norm_latest_req);
   const wallDeficit = +Math.max(0, wallReqEffective - wallResult.R_total).toFixed(2);
-  const wallMinDeltaMm = Math.ceil(((wallReqEffective - wallResult.R_without_insulation) * insLambda) * 100) * 10;
+  const wallMinDeltaMm = Math.max(0, Math.ceil(((wallReqEffective - wallResult.R_without_insulation) * effectiveWallInsLambda) * 100) * 10);
   const wallSurfaceOk = wallResult.tau_v_min > wallResult.dew_point && wallResult.delta_t_actual <= wallResult.delta_t_norm;
 
   const roofReqEffective = Math.max(roofResult.R_required, R_roof_norm_latest_req);
   const roofDeficit = +Math.max(0, roofReqEffective - roofResult.R_total).toFixed(2);
-  const roofMinDeltaMm = Math.ceil(((roofReqEffective - R_roof_without_ins) * roofInsLambda) * 100) * 10;
+  const roofMinDeltaMm = Math.max(0, Math.ceil(((roofReqEffective - R_roof_without_ins) * roofInsLambda) * 100) * 10);
   const roofSurfaceOk = roofResult.tau_v_min > roofResult.dew_point && roofResult.delta_t_actual <= roofResult.delta_t_norm;
 
   const baseReqEffective = baseResult.R_required;
   const baseDeficit = +Math.max(0, baseReqEffective - baseResult.R_ptp).toFixed(2);
-  const baseMinDeltaMm = Math.max(50, Math.ceil(((baseReqEffective - R_ptp_without_ins) * baseInsLambda) * 100) * 10);
+  const baseRawDeltaMm = (baseReqEffective - R_ptp_without_ins) * baseInsLambda * 1000;
+  const baseMinDeltaMm = baseRawDeltaMm <= 0 ? 0 : Math.max(50, Math.ceil(baseRawDeltaMm / 10) * 10);
   const baseSurfaceOk =
     baseResult.delta_t_floor <= baseResult.delta_t_floor_norm &&
     baseResult.crawlSpaceTemp_t_p >= t_p_min &&

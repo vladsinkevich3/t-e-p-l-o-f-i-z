@@ -190,8 +190,10 @@ export const ReportPreview: React.FC<ReportPreviewProps> = ({
     (internalConditions.exploitationConditions === 'А'
       ? roof.insulation.lambda_A
       : roof.insulation.lambda_B);
-  const alphaV = cipher.overrides?.alpha_v_wall ?? cipher.overrides?.alpha_v ?? bTypeDef.alpha_v;
-  const alphaN = cipher.overrides?.alpha_n ?? 23;
+  const wallAlphaV = wall.alpha_v;
+  const wallAlphaN = wall.alpha_n;
+  const roofAlphaV = roof.alpha_v;
+  const roofAlphaN = roof.alpha_n;
   const concreteLambda =
     cipher.overrides?.hollowCoreSlab?.concreteLambda ??
     (internalConditions.exploitationConditions === 'А' ? 1.92 : 2.04);
@@ -751,13 +753,13 @@ export const ReportPreview: React.FC<ReportPreviewProps> = ({
 
           <p className="text-xs">Сопротивление теплопередаче конструкции без утеплителя и расчетная толщина утеплителя:</p>
           <FormulaRow num="2.2">
-            R<sub>без.ут</sub> = 1/α<sub>в</sub> + Σ(δ<sub>i</sub>/λ<sub>i</sub>) + 1/α<sub>н</sub> = 1/{fmtTrim(alphaV, 1)} + {wallRNonInsExpr} + 1/{alphaN} = <b>{fmtNum(wall.R_without_insulation, 3)} м²·°С/Вт</b>
+            R<sub>без.ут</sub> = 1/α<sub>в</sub> + Σ(δ<sub>i</sub>/λ<sub>i</sub>) + 1/α<sub>н</sub> = 1/{fmtTrim(wallAlphaV, 1)} + {wallRNonInsExpr} + 1/{fmtTrim(wallAlphaN, 1)} = <b>{fmtNum(wall.R_without_insulation, 3)} м²·°С/Вт</b>
           </FormulaRow>
           <FormulaRow num="2.3">
             δ<sub>ут</sub> = (R<sub>т.пр</sub> − R<sub>без.ут</sub>) · λ<sub>ут</sub> = ({fmtNum(wall.R_required, 2)} − {fmtNum(wall.R_without_insulation, 3)}) · {fmtTrim(activeWallLambda, 4)} = <b>{fmtNum(wall.delta_insulation_calc, 3)} м</b> → принимаем <b>δ<sub>ут</sub> = {fmtNum(wall.delta_insulation_adopted, 2)} м ({Math.round(wall.delta_insulation_adopted * 1000)} мм)</b>
           </FormulaRow>
           <FormulaRow num="2.3а">
-            R<sub>0</sub> = 1/{fmtTrim(alphaV, 1)} + {wallRFactExpr} + 1/{alphaN} = <b>{fmtNum(wall.R_total, 2)} м²·°С/Вт</b> {wall.isRCompliant ? '≥' : '<'} {fmtNum(wall.R_required, 2)} м²·°С/Вт
+            R<sub>0</sub> = 1/α<sub>в</sub> + Σ(δ<sub>i</sub>/λ<sub>i</sub>) + 1/α<sub>н</sub> = 1/{fmtTrim(wallAlphaV, 1)} + {wallRFactExpr} + 1/{fmtTrim(wallAlphaN, 1)} = <b>{fmtNum(wall.R_total, 2)} м²·°С/Вт</b> {wall.isRCompliant ? '≥' : '<'} {fmtNum(wall.R_required, 2)} м²·°С/Вт
           </FormulaRow>
 
           <h3 className="text-sm font-bold pt-1">2.2 Проверка температуры внутренней поверхности стены</h3>
@@ -765,7 +767,7 @@ export const ReportPreview: React.FC<ReportPreviewProps> = ({
             D = Σ(R<sub>i</sub> · s<sub>i</sub>) = {wallDExpr} = <b>{fmtNum(wall.thermalInertia_D, 2)}</b> ({wall.designTempRule} → t<sub>н</sub> = <b>{fmtNum(wall.design_t_out, 1)} °C</b>)
           </FormulaRow>
           <FormulaRow num="2.5">
-            τ<sub>в</sub> = t<sub>в</sub> − (t<sub>в</sub> − t<sub>н</sub>) / (R<sub>0</sub> · α<sub>в</sub>) = {fmtTrim(internalConditions.t_v, 1)} − ({fmtTrim(internalConditions.t_v, 1)} − ({fmtTrim(wall.design_t_out, 1)})) / ({fmtNum(wall.R_total, 2)} · {fmtTrim(alphaV, 1)}) = <b>{fmtNum(wall.tau_v_min, 2)} °C</b> {wall.tau_v_min > wall.dew_point ? '>' : '≤'} t<sub>р</sub> ({fmtNum(wall.dew_point, 2)} °C); Δt<sub>в</sub> = <b>{fmtNum(wall.delta_t_actual, 2)} °C</b> ≤ {fmtNum(wall.delta_t_norm, 1)} °C
+            Δt<sub>в</sub> = (t<sub>в</sub> − t<sub>н</sub>) / (R<sub>0</sub> · α<sub>в</sub>) = ({fmtTrim(internalConditions.t_v, 1)} − ({fmtTrim(wall.design_t_out, 1)})) / ({fmtNum(wall.R_total, 2)} · {fmtTrim(wallAlphaV, 1)}) = <b>{fmtNum(wall.delta_t_actual, 2)} °C</b> ≤ {fmtNum(wall.delta_t_norm, 1)} °C;   τ<sub>в</sub> = t<sub>в</sub> − Δt<sub>в</sub> = {fmtTrim(internalConditions.t_v, 1)} − {fmtNum(wall.delta_t_actual, 2)} = <b>{fmtNum(wall.tau_v_min, 2)} °C</b> {wall.tau_v_min > wall.dew_point ? '>' : '≤'} t<sub>р</sub> ({fmtNum(wall.dew_point, 2)} °C)
           </FormulaRow>
 
           <h3 className="text-sm font-bold pt-1">2.3 Проверка влажностного режима наружной стены (метод К. Ф. Фокина)</h3>
@@ -900,10 +902,10 @@ export const ReportPreview: React.FC<ReportPreviewProps> = ({
             R<sub>т.пр</sub> = R<sub>т.норм</sub> · n = {fmtNum(rNormRoof, 2)} · {fmtNum(roof.construction.increasingFactor_n, 2)} = <b>{fmtNum(roof.R_required, 2)} м²·°С/Вт</b>
           </FormulaRow>
           <FormulaRow num="3.6">
-            δ<sub>ут</sub> = (R<sub>т.пр</sub> − [1/{fmtTrim(alphaV, 1)} + {fmtNum(roof.hollowCore.R_slab, 3)}{roofNonInsNonSlab.length > 0 ? ' + ' + roofNonInsNonSlab.map((l) => `${fmtTrim(l.thickness, 4)}/${fmtTrim(l.lambda, 4)}`).join(' + ') : ''} + 1/{alphaN}]) · {fmtTrim(activeRoofLambda, 4)} = <b>{fmtNum(roof.delta_insulation_calc, 3)} м</b> → принимаем <b>δ<sub>ут</sub> = {fmtNum(roof.delta_insulation_adopted, 2)} м ({Math.round(roof.delta_insulation_adopted * 1000)} мм)</b>
+            R<sub>без.ут</sub> = 1/{fmtTrim(roofAlphaV, 1)} + {fmtNum(roof.hollowCore.R_slab, 3)}{roofNonInsNonSlab.length > 0 ? ' + ' + roofNonInsNonSlab.map((l) => `${fmtTrim(l.thickness, 4)}/${fmtTrim(l.lambda, 4)}`).join(' + ') : ''} + 1/{fmtTrim(roofAlphaN, 1)} = <b>{fmtNum(roof.R_without_insulation, 3)} м²·°С/Вт</b>;   δ<sub>ут</sub> = (R<sub>т.пр</sub> − R<sub>без.ут</sub>) · λ<sub>ут</sub> = ({fmtNum(roof.R_required, 2)} − {fmtNum(roof.R_without_insulation, 3)}) · {fmtTrim(activeRoofLambda, 4)} = <b>{fmtNum(roof.delta_insulation_calc, 3)} м</b> → принимаем <b>δ<sub>ут</sub> = {fmtNum(roof.delta_insulation_adopted, 2)} м ({Math.round(roof.delta_insulation_adopted * 1000)} мм)</b>
           </FormulaRow>
           <FormulaRow num="3.6а">
-            R<sub>0</sub><sup>ф</sup> (по пустоте, R<sub>в.п</sub> = 0,15 м²·°С/Вт по табл. Д.1 СП 2.04.01-2020) = 1/{fmtTrim(alphaV, 1)} + {roofR0fVoidExpr} + 1/{alphaN} = <b>{fmtNum(roofVoidR, 2)} м²·°С/Вт</b> {roofVoidR >= roof.R_required ? '≥' : '<'} {fmtNum(roof.R_required, 2)}
+            R<sub>0</sub><sup>ф</sup> (по пустоте, R<sub>в.п</sub> = 0,15 м²·°С/Вт по табл. Д.1 СП 2.04.01-2020) = 1/{fmtTrim(roofAlphaV, 1)} + {roofR0fVoidExpr} + 1/{fmtTrim(roofAlphaN, 1)} = <b>{fmtNum(roofVoidR, 2)} м²·°С/Вт</b> {roofVoidR >= roof.R_required ? '≥' : '<'} {fmtNum(roof.R_required, 2)}
           </FormulaRow>
 
           <h3 className="text-sm font-bold pt-1">3.2 Проверка температуры внутренней поверхности потолка (сечение по пустоте)</h3>
@@ -911,7 +913,7 @@ export const ReportPreview: React.FC<ReportPreviewProps> = ({
             D = Σ(R<sub>i</sub> · s<sub>i</sub>) = {roofDExpr} → D<sub>пуст</sub> = <b>{fmtNum(roof.thermalInertia_D, 2)}</b> ({roof.designTempRule} → t<sub>н</sub> = <b>{fmtNum(roof.design_t_out, 1)} °C</b>)
           </FormulaRow>
           <FormulaRow num="3.8">
-            τ<sub>в</sub> = t<sub>в</sub> − (t<sub>в</sub> − t<sub>н</sub>) / (R<sub>0</sub><sup>ф</sup> · α<sub>в</sub>) = {fmtTrim(internalConditions.t_v, 1)} − ({fmtTrim(internalConditions.t_v, 1)} − ({fmtTrim(roof.design_t_out, 1)})) / ({fmtNum(roofVoidR, 2)} · {fmtTrim(alphaV, 1)}) = <b>{fmtNum(roof.voidSection.tau_v_steady, 2)} °C</b> {roof.tau_v_min > internalConditions.dew_point ? '>' : '≤'} t<sub>р</sub> ({fmtNum(internalConditions.dew_point, 2)} °C); Δt<sub>в</sub> = <b>{fmtNum(roof.delta_t_actual, 2)} °C</b> ≤ {fmtNum(roof.delta_t_norm, 1)} °C
+            Δt<sub>в</sub> = (t<sub>в</sub> − t<sub>н</sub>) / (R<sub>0</sub><sup>ф</sup> · α<sub>в</sub>) = ({fmtTrim(internalConditions.t_v, 1)} − ({fmtTrim(roof.design_t_out, 1)})) / ({fmtNum(roofVoidR, 2)} · {fmtTrim(roofAlphaV, 1)}) = <b>{fmtNum(roof.delta_t_actual, 2)} °C</b> ≤ {fmtNum(roof.delta_t_norm, 1)} °C;   τ<sub>в</sub> = t<sub>в</sub> − Δt<sub>в</sub> = {fmtTrim(internalConditions.t_v, 1)} − {fmtNum(roof.delta_t_actual, 2)} = <b>{fmtNum(roof.voidSection.tau_v_steady, 2)} °C</b> {roof.tau_v_min > internalConditions.dew_point ? '>' : '≤'} t<sub>р</sub> ({fmtNum(internalConditions.dew_point, 2)} °C)
           </FormulaRow>
 
           <h3 className="text-sm font-bold pt-1">3.3 Проверка влажностного режима {roofTitleLabel} (сечение по пустоте)</h3>
@@ -1001,7 +1003,7 @@ export const ReportPreview: React.FC<ReportPreviewProps> = ({
               </h2>
 
               <p className="indent-6 text-justify text-xs">
-                Конструкция перекрытия над техническим подпольем: <b>{basement.construction.name}</b>. Согласно Примечанию к таблице 5.2 СП 2.04.01-2020 для перекрытия над техническим подпольем приняты <b>условия эксплуатации «{internalConditions.basementExploitationConditions}»</b> (λ<sub>ут</sub> = {fmtTrim(basement.insulationLambda, 4)} Вт/(м·°С), α<sub>в.п</sub> = {fmtTrim(basement.alpha_v, 1)} Вт/(м²·°С), со стороны подполья принят <b>α<sub>п</sub> = {fmtTrim(basement.alpha_n, 1)} Вт/(м²·°С)</b> — {basement.alpha_n_label}, так как нижняя грань ПТП граничит не с улицей α<sub>н</sub> = 23, а с воздухом техподполья). Тепловой баланс технического подполья выполнен по <b>СП 2.04.01-2020 (Приложение К.1 — приведенный прямоугольник плана L × B, 4 зоны пола по грунту, наружные стены цоколя с α<sub>в.цок</sub> = {fmtTrim(basement.alpha_v_plinth, 1)} / α<sub>н</sub> = 23 и цилиндрические инженерные сети СО, ГВС, ТС)</b>.
+                Конструкция перекрытия над техническим подпольем: <b>{basement.construction.name}</b>. Согласно Примечанию к таблице 5.2 СП 2.04.01-2020 для перекрытия над техническим подпольем приняты <b>условия эксплуатации «{internalConditions.basementExploitationConditions}»</b> (λ<sub>ут</sub> = {fmtTrim(basement.insulationLambda, 4)} Вт/(м·°С), α<sub>в.п</sub> = {fmtTrim(basement.alpha_v, 1)} Вт/(м²·°С), со стороны подполья принят <b>α<sub>п</sub> = {fmtTrim(basement.alpha_n, 1)} Вт/(м²·°С)</b> — {basement.alpha_n_label}, так как нижняя грань ПТП граничит не с улицей α<sub>н</sub> = 23, а с воздухом техподполья). Тепловой баланс технического подполья выполнен по <b>СП 2.04.01-2020 (Приложение К.1 — приведенный прямоугольник плана L × B, 4 зоны пола по грунту, наружные стены цоколя с α<sub>в.цок</sub> = {fmtTrim(basement.alpha_v_plinth, 1)} / α<sub>н.цок</sub> = {fmtTrim(basement.alpha_n_plinth, 1)} и цилиндрические инженерные сети СО, ГВС, ТС)</b>.
               </p>
 
               <ReportFigure
@@ -1218,7 +1220,7 @@ export const ReportPreview: React.FC<ReportPreviewProps> = ({
                 {basement.delta_t_floor_symbolic} = {basement.delta_t_floor_substituted} ≤ Δt<sub>в.п</sub><sup>норм</sup> = {fmtNum(basement.delta_t_floor_norm, 1)} °C;   τ<sub>в.пол</sub> = t<sub>в</sub> − Δt<sub>в.п</sub> = {fmtTrim(internalConditions.t_v, 1)} − {fmtNum(basement.delta_t_floor, 2)} = <b>{fmtNum(basement.tau_v_floor, 2)} °C</b>
               </FormulaRow>
               <FormulaRow num="4.9б">
-                {tb.tau_v_plinth_above_symbolic} = {tb.tau_v_plinth_above_substituted};   {tb.tau_v_plinth_below_symbolic} = {tb.tau_v_plinth_below_substituted}{' '}
+                {tb.R_plinth_symbolic} = {tb.R_plinth_substituted};   {tb.tau_v_plinth_above_symbolic} = {tb.tau_v_plinth_above_substituted};   {tb.tau_n_plinth_above_symbolic} = {tb.tau_n_plinth_above_substituted};   {tb.tau_v_plinth_below_symbolic} = {tb.tau_v_plinth_below_substituted}{' '}
                 {!basement.isCondensationOnWall ? (
                   <>
                     (&gt; t<sub>р.п</sub> = {fmtNum(basement.dew_point_basement, 2)} °C; e<sub>п</sub> = {fmtNum(basement.e_p, 2)} Па &lt; E(τ<sub>в</sub><sup>НС</sup>) = <b>{fmtNum(basement.E_tau_plinth_above, 1)} Па</b>, E(τ<sub>в</sub><sup>НСП</sup>) = <b>{fmtNum(basement.E_tau_plinth_below, 1)} Па</b> — конденсация на надземной и подземной частях цоколя исключена)

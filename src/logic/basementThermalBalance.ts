@@ -177,13 +177,20 @@ export interface BasementThermalBalanceResult {
   balanceLinearSubstituted: string; // Полное развернутое уравнение баланса с неизвестной t_п
   balanceReducedEquation: string; // Приведенное уравнение A·t_п = B → t_п = B / A
   t_p_calculated: number; // вычисленная температура воздуха в подвале t_п, °C
-  alpha_v_plinth: number; // α_в.цок (по умолч. 8,7 Вт/(м²·°C))
-  tau_v_plinth_above: number; // τ_в^НС (надземная часть цоколя), °C
+  alpha_v_plinth: number; // α_в.цок (по умолч. 17,0 Вт/(м²·°C) по схеме техподполья)
+  alpha_n_plinth: number; // α_н.цок (по умолч. 23,0 Вт/(м²·°C))
+  R_plinth_wall: number; // R_ст.цок = R_цок − 1/α_в.цок − 1/α_н.цок, м²·°C/Вт
+  R_plinth_symbolic: string;
+  R_plinth_substituted: string;
+  tau_v_plinth_above: number; // τ_в^НС (внутренняя поверхность надземной части цоколя), °C
+  tau_n_plinth_above: number; // τ_н^НС (наружная поверхность надземной части цоколя), °C
   tau_v_plinth_below: number; // τ_в^НСП (подземная заглубленная часть цоколя, R_1=2.1), °C
   E_tau_plinth_above: number; // E(τ_в^НС), Па
   E_tau_plinth_below: number; // E(τ_в^НСП), Па
   tau_v_plinth_above_symbolic: string;
   tau_v_plinth_above_substituted: string;
+  tau_n_plinth_above_symbolic: string;
+  tau_n_plinth_above_substituted: string;
   tau_v_plinth_below_symbolic: string;
   tau_v_plinth_below_substituted: string;
 }
@@ -211,6 +218,7 @@ export function calculateBasementThermalBalance(params: {
   t_out_design: number; // t_х.5(0.92)
   R_ptp: number;
   alpha_v_plinth?: number;
+  alpha_n_plinth?: number;
 }): BasementThermalBalanceResult {
   const { plan, t_v, t_out_design, R_ptp } = params;
 
@@ -595,11 +603,20 @@ export function calculateBasementThermalBalance(params: {
   const balanceReducedEquation = `${fN(balanceDenominatorExact, 2)} · tп = ${fN(balanceNumeratorExact, 2)}  ⇒  tп = ${fN(balanceNumeratorExact, 2)} / ${fN(balanceDenominatorExact, 2)} = ${fN(t_p_calculated, 2)} °C`;
 
   // Проверка конденсации на внутренней поверхности надземной (τ_в^НС) и подземной (τ_в^НСП) частей цоколя
-  // α_в.цок = 8.7 Вт/(м²·°C) по СП 2.04.01 табл. 6.4 (стены)
-  const alpha_v_plinth = Math.max(1, Number(params.alpha_v_plinth ?? 8.7));
+  // По схеме техподполья: α_в.цок = 17,0 Вт/(м²·°C), α_н.цок = 23,0 Вт/(м²·°C)
+  const alpha_v_plinth = Math.max(1, Number(params.alpha_v_plinth ?? 17.0));
+  const alpha_n_plinth = Math.max(1, Number(params.alpha_n_plinth ?? 23.0));
+  const R_plinth_wall = +Math.max(0, R_plinth - 1 / alpha_v_plinth - 1 / alpha_n_plinth).toFixed(3);
+  const R_plinth_symbolic = 'R_цок = 1/α_в.цок + R_ст.цок + 1/α_н.цок';
+  const R_plinth_substituted = `1/${fN(alpha_v_plinth, 1)} + ${fN(R_plinth_wall, 3)} + 1/${fN(alpha_n_plinth, 1)} = ${fN(R_plinth, 2)} м²·°C/Вт`;
+
   const tau_v_plinth_above = +(
     t_p_calculated -
     (t_p_calculated - t_out_design) / (alpha_v_plinth * R_plinth)
+  ).toFixed(2);
+  const tau_n_plinth_above = +(
+    t_out_design +
+    (t_p_calculated - t_out_design) / (alpha_n_plinth * R_plinth)
   ).toFixed(2);
   const tau_v_plinth_below = +(
     t_p_calculated -
@@ -610,6 +627,8 @@ export function calculateBasementThermalBalance(params: {
 
   const tau_v_plinth_above_symbolic = 'τ_в^НС = tп − (tп − tн) / (α_в.цок · R_цок)';
   const tau_v_plinth_above_substituted = `${fTp(t_p_calculated)} − (${fTp(t_p_calculated)} − ${fT(t_out_design)}) / (${fN(alpha_v_plinth, 1)} · ${fN(R_plinth, 2)}) = ${fN(tau_v_plinth_above, 2)} °C`;
+  const tau_n_plinth_above_symbolic = 'τ_н^НС = tн + (tп − tн) / (α_н.цок · R_цок)';
+  const tau_n_plinth_above_substituted = `${fT(t_out_design)} + (${fTp(t_p_calculated)} − ${fT(t_out_design)}) / (${fN(alpha_n_plinth, 1)} · ${fN(R_plinth, 2)}) = ${fN(tau_n_plinth_above, 2)} °C`;
   const tau_v_plinth_below_symbolic = 'τ_в^НСП = tп − (tп − tн) / (α_в.цок · R_1)';
   const tau_v_plinth_below_substituted = `${fTp(t_p_calculated)} − (${fTp(t_p_calculated)} − ${fT(t_out_design)}) / (${fN(alpha_v_plinth, 1)} · ${fN(FLOOR_ZONE_RESISTANCES[0], 1)}) = ${fN(tau_v_plinth_below, 2)} °C`;
 
@@ -660,12 +679,19 @@ export function calculateBasementThermalBalance(params: {
     balanceReducedEquation,
     t_p_calculated,
     alpha_v_plinth,
+    alpha_n_plinth,
+    R_plinth_wall,
+    R_plinth_symbolic,
+    R_plinth_substituted,
     tau_v_plinth_above,
+    tau_n_plinth_above,
     tau_v_plinth_below,
     E_tau_plinth_above,
     E_tau_plinth_below,
     tau_v_plinth_above_symbolic,
     tau_v_plinth_above_substituted,
+    tau_n_plinth_above_symbolic,
+    tau_n_plinth_above_substituted,
     tau_v_plinth_below_symbolic,
     tau_v_plinth_below_substituted,
   };

@@ -117,8 +117,10 @@ test('Расчет эталонного варианта (Гродно, С11-П3
   assert.equal(result.roof.isCompliant, true);
 
   // 5. Подполье ПТП10
-  assert.equal(result.basement.delta_insulation_adopted, 0.05);
-  assert.equal(result.basement.alpha_n, 11.0);
+  assert.equal(result.basement.delta_insulation_adopted, 0);
+  assert.equal(result.basement.alpha_n, 17.0);
+  assert.equal(result.basement.alpha_v_plinth, 17.0);
+  assert.equal(result.basement.alpha_n_plinth, 23.0);
   assert.equal(result.basement.R_required, 0.75);
   assert.ok(result.basement.R_ptp >= 0.75);
   assert.ok(result.basement.delta_t_floor <= 2.0);
@@ -1894,6 +1896,7 @@ test('Расчет R_min.пер (формула с доски), α_н.п = 11, �
       t_coldest_5days_092: -22,
       operatingConditionMode: 'A',
       basementInsulationConductivity: 0.0295,
+      alpha_n_basement: 11,
     },
   });
   const b2 = calcPtp2.basement;
@@ -2143,7 +2146,8 @@ test('ПТП: выбор α_п (11 гладкое / 17 ребристое), те
   const planSvg17 = generateBasementPlanZonesSvg(baseRibbed);
   assert.ok(slabSvg17.includes('αп = 17,0'), 'Рис. 4.1 должен отображать αп = 17,0');
   assert.ok(slabSvg17.includes('αв.п = 8,7'), 'Рис. 4.1 должен отображать αв.п = 8,7');
-  assert.ok(planSvg17.includes('αн = 23'), 'Рис. 4.2 должен отображать αн = 23 снаружи цоколя');
+  assert.ok(planSvg17.includes('αн.цок = 23,0'), 'Рис. 4.2 должен отображать αн.цок = 23,0 снаружи цоколя');
+  assert.ok(planSvg17.includes('αв.цок = 17,0'), 'Рис. 4.2 должен отображать αв.цок = 17,0 изнутри цоколя');
   assert.ok(planSvg17.includes('αп = 17'), 'Рис. 4.2 должен отображать αп = 17 в подполье');
   assert.ok(planSvg17.includes('не 23'), 'Рис. 4.2 должен напоминать, что для ПТП не используется 23');
 
@@ -2236,7 +2240,8 @@ test('ПТП: выбор α_п (11 гладкое / 17 ребристое), те
   const wb20 = await buildCourseworkWorkbook(base20mm);
   const wsPtp20 = wb20.getWorksheet('Подполье_ПТП')!;
   assert.equal(wsPtp20.getCell('C15').value, 0.02, 'При ручной толщине утеплителя 20 мм ячейка C15 должна хранить 0.02');
-  assert.equal(wsPtp20.getCell('F19').value, 8.7, 'Ячейка F19 должна хранить α_в.цок');
+  assert.equal(wsPtp20.getCell('F16').value, 11, 'Ячейка F16 должна хранить заданное α_п = 11');
+  assert.equal(wsPtp20.getCell('F19').value, 17, 'Ячейка F19 должна хранить α_в.цок по умолчанию = 17');
   assert.ok(wsPtp20.getCell('F20').value && typeof wsPtp20.getCell('F20').value === 'object', 'F20 должна содержать формулу R_тр.факт');
   assert.ok(wsPtp20.getCell('F21').value && typeof wsPtp20.getCell('F21').value === 'object', 'F21 должна содержать формулу δ_ут.факт');
   assert.ok(wsPtp20.getCell('F22').value && typeof wsPtp20.getCell('F22').value === 'object', 'F22 должна содержать формулу e_п');
@@ -2250,6 +2255,117 @@ test('ПТП: выбор α_п (11 гладкое / 17 ребристое), те
   assert.ok(plainWord20.includes('δут.факт'), 'В Word должна присутствовать формула δ_ут.факт');
   assert.ok(plainWord20.includes('конденсация исключена') && plainWord20.includes('E(τ_в^НС)'), 'В Word должна присутствовать проверка давления E(τ_в^НС) > e_п');
 });
+
+test('Раздельные α_в и α_н по разделам (Стена, Покрытие, ПТП=17, Цоколь 17/23), формулы R_цок и τ_н^НС, синхронизация SVG/Word/Excel', async () => {
+  const calc = calculateCoursework({
+    ...parseTaskCipher('Административное – Г27 – 9 – С8 – П12 – ПТП2 – У10 – О18'),
+    overrides: {
+      t_indoor: 18,
+      t_coldest_5days_092: -22,
+      alpha_v_wall: 8.5,
+      alpha_n_wall: 20,
+      alpha_v_roof: 9.0,
+      alpha_n_roof: 25,
+      alpha_n_plinth_basement: 21,
+      basementPlan: { R_plinth: 1.0 },
+    },
+  });
+
+  // Стена и покрытие хранят раздельные α_в / α_н
+  assert.equal(calc.wall.alpha_v, 8.5);
+  assert.equal(calc.wall.alpha_n, 20);
+  assert.equal(calc.roof.alpha_v, 9.0);
+  assert.equal(calc.roof.alpha_n, 25);
+
+  // Подполье и цоколь: ПТП = 17, цоколь изнутри = 17, цоколь снаружи = 21
+  assert.equal(calc.basement.alpha_n, 17);
+  assert.equal(calc.basement.alpha_v_plinth, 17);
+  assert.equal(calc.basement.alpha_n_plinth, 21);
+  assert.ok(calc.basement.thermalBalance.R_plinth_symbolic.includes('α_в.цок') && calc.basement.thermalBalance.R_plinth_symbolic.includes('α_н.цок'));
+  assert.ok(calc.basement.thermalBalance.R_plinth_substituted.includes('1/17') && calc.basement.thermalBalance.R_plinth_substituted.includes('1/21'));
+  assert.ok(calc.basement.thermalBalance.tau_n_plinth_above_symbolic.includes('α_н.цок'));
+
+  // Проверка SVG (стена, покрытие, план цоколя)
+  const wallSvg = generateWallDrawingSvg(calc);
+  const roofSvg = generateRoofDrawingSvg(calc);
+  const planSvg = generateBasementPlanZonesSvg(calc);
+  assert.ok(wallSvg.includes('αв = 8,5') && wallSvg.includes('αн = 20,0'));
+  assert.ok(roofSvg.includes('αв = 9,0') && roofSvg.includes('αн = 25,0'));
+  assert.ok(planSvg.includes('αв.цок = 17,0') && planSvg.includes('αн.цок = 21,0'));
+
+  // Проверка Excel
+  const wb = await buildCourseworkWorkbook(calc);
+  const wsSummary = wb.getWorksheet('Ввод_и_Итоги')!;
+  const wsRoof = wb.getWorksheet('Покрытие_Расчет')!;
+  const wsPtp = wb.getWorksheet('Подполье_ПТП')!;
+  assert.equal(wsSummary.getCell('C34').value, 8.5, 'Ввод_и_Итоги!C34 должна отражать alpha_v_wall = 8.5');
+  assert.equal(wsSummary.getCell('C35').value, 20, 'Ввод_и_Итоги!C35 должна отражать alpha_n_wall = 20');
+  assert.equal(wsRoof.getCell('L5').value, 9.0, 'Покрытие_Расчет!L5 должна отражать alpha_v_roof = 9.0');
+  assert.equal(wsRoof.getCell('L6').value, 25, 'Покрытие_Расчет!L6 должна отражать alpha_n_roof = 25');
+  assert.equal(wsPtp.getCell('F16').value, 17, 'Подполье_ПТП!F16 по умолчанию = 17');
+  assert.equal(wsPtp.getCell('F19').value, 17, 'Подполье_ПТП!F19 по умолчанию = 17');
+
+  // Проверка Word
+  const docxBuf = await buildCourseworkDocxBuffer(calc);
+  const zip = await JSZip.loadAsync(docxBuf);
+  const docXml = await zip.file('word/document.xml')!.async('string');
+  const plainWord = docXml.replace(/<[^>]+>/g, '');
+  assert.ok(plainWord.includes('Rцок') && plainWord.includes('τнНС'), 'В Word должны выводиться формулы R_цок и τ_н^НС');
+  assert.ok(plainWord.includes('α_в.цок = 17') && plainWord.includes('α_н.цок = 21'), 'В Word должны выводиться α_в.цок = 17 и α_н.цок = 21');
+});
+
+test('Исправление толщины утеплителя: обнуление отрицательной δ_ут (Стена/Покрытие/ПТП), удаление F13 из R_без_ут покрытия и λ_ут в режиме влажности стены', async () => {
+  // 1. При малом R_тр (например R_norm = 0.2) расчетная δ_ут отрицательная -> принятая δ_ут строго = 0 (не 0.01 и не 0.05)
+  const calcNoIns = calculateCoursework({
+    ...DEFAULT_CIPHER,
+    overrides: {
+      ...DEFAULT_CIPHER.overrides,
+      R_norm_wall: 0.2,
+      R_norm_roof: 0.2,
+      R_norm_basement: 0.2,
+      wallInsulationConductivity: 0.032,
+    },
+  });
+  assert.ok(calcNoIns.wall.delta_insulation_calc < 0);
+  assert.equal(calcNoIns.wall.delta_insulation_adopted, 0, 'Отрицательная δ_ут стены должна обнуляться');
+  assert.ok(calcNoIns.roof.delta_insulation_calc < 0);
+  assert.equal(calcNoIns.roof.delta_insulation_adopted, 0, 'Отрицательная δ_ут покрытия должна обнуляться');
+  assert.ok(calcNoIns.basement.delta_insulation_calc < 0);
+  assert.equal(calcNoIns.basement.delta_insulation_adopted, 0, 'Отрицательная δ_ут ПТП должна обнуляться');
+
+  // 2. Переопределенная теплопроводность λ_ут стены должна попадать во влажностные варианты (защищенный/незащищенный)
+  const calcWallLam = calculateCoursework({
+    ...DEFAULT_CIPHER,
+    overrides: {
+      ...DEFAULT_CIPHER.overrides,
+      wallInsulationConductivity: 0.031,
+      wallVaporBarrier: { materialId: 'pe_film_1', thicknessMm: 0.16 },
+    },
+  });
+  const wallInsInMain = calcWallLam.wall.layers.find(
+    (l) => !l.isVaporBarrier && Math.abs(l.thickness - calcWallLam.wall.delta_insulation_adopted) < 0.001 && l.lambda < 0.1
+  );
+  const wallInsInProtected = calcWallLam.wall.protectedVariant?.layers.find(
+    (l) => !l.isVaporBarrier && Math.abs(l.thickness - calcWallLam.wall.delta_insulation_adopted) < 0.001 && l.lambda < 0.1
+  );
+  assert.equal(wallInsInMain?.lambda, 0.031, 'В основном расчете стены должна использоваться актуальная λ_ут');
+  assert.equal(wallInsInProtected?.lambda, 0.031, 'В защищенном влажностном варианте стены должна использоваться актуальная λ_ут');
+
+  // 3. Проверка Excel: Покрытие_Расчет!C15 не содержит +F13, а C15 (стена), C18 (покрытие), C15 (ПТП) имеют защиту C<=0, 0
+  const wb = await buildCourseworkWorkbook(calcNoIns);
+  const wsWall = wb.getWorksheet('Стена_Расчет')!;
+  const wsRoof = wb.getWorksheet('Покрытие_Расчет')!;
+  const wsPtp = wb.getWorksheet('Подполье_ПТП')!;
+  const wallC15Formula = String((wsWall.getCell('C15').value as any)?.formula || '');
+  const roofC15Formula = String((wsRoof.getCell('C15').value as any)?.formula || '');
+  const roofC18Formula = String((wsRoof.getCell('C18').value as any)?.formula || '');
+  const ptpC15Formula = String((wsPtp.getCell('C15').value as any)?.formula || '');
+  assert.ok(wallC15Formula.includes('C14<=0,0'), 'Стена_Расчет!C15 должна обнуляться при C14<=0');
+  assert.ok(!roofC15Formula.includes('F13'), 'Покрытие_Расчет!C15 (R_без_ут) не должна включать пароизоляцию F13');
+  assert.ok(roofC18Formula.includes('C17<=0,0'), 'Покрытие_Расчет!C18 должна обнуляться при C17<=0');
+  assert.ok(ptpC15Formula.includes('C14<=0,0'), 'Подполье_ПТП!C15 должна обнуляться при C14<=0');
+});
+
 
 
 

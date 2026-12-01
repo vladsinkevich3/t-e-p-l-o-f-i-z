@@ -248,8 +248,10 @@ export async function buildCourseworkWordDocument(
   const rNormWall = cipher.overrides?.R_norm_wall ?? bTypeDef.R_norm_wall;
   const rNormRoof = cipher.overrides?.R_norm_roof ?? bTypeDef.R_norm_roof;
   const rNormBasement = cipher.overrides?.R_norm_basement ?? bTypeDef.R_norm_basement;
-  const alphaV = cipher.overrides?.alpha_v_wall ?? cipher.overrides?.alpha_v ?? bTypeDef.alpha_v;
-  const alphaN = cipher.overrides?.alpha_n ?? 23;
+  const wallAlphaV = wall.alpha_v;
+  const wallAlphaN = wall.alpha_n;
+  const roofAlphaV = roof.alpha_v;
+  const roofAlphaN = roof.alpha_n;
   const activeWallLambda =
     cipher.overrides?.wallInsulationConductivity ??
     (internalConditions.exploitationConditions === 'А'
@@ -766,15 +768,15 @@ export async function buildCourseworkWordDocument(
       '(2.1)'
     ),
     ...pFormula(
-      `R_пр = 1/α_в + Σ R_i(без утепл.) + 1/α_н = 1/${fmtTrim(alphaV, 1)} + ${fmtNum(wall.R_without_insulation - 1 / alphaV - 1 / alphaN, 3)} + 1/${alphaN} = ${fmtNum(wall.R_without_insulation, 3)} м²·°C/Вт`,
+      `R_без.ут = 1/α_в + Σ R_i(без утепл.) + 1/α_н = 1/${fmtTrim(wallAlphaV, 1)} + ${fmtNum(wall.R_without_insulation - 1 / wallAlphaV - 1 / wallAlphaN, 3)} + 1/${fmtTrim(wallAlphaN, 1)} = ${fmtNum(wall.R_without_insulation, 3)} м²·°C/Вт`,
       '(2.2)'
     ),
     ...pFormula(
-      `δ_ут.расч = (R_т.пр − R_пр) · λ_ут = (${fmtNum(wall.R_required, 2)} − ${fmtNum(wall.R_without_insulation, 3)}) · ${fmtTrim(activeWallLambda, 4)} = ${fmtNum(wall.delta_insulation_calc, 3)} м → принято δ_ут = ${fmtNum(wall.delta_insulation_adopted, 3)} м (${Math.round(wall.delta_insulation_adopted * 1000)} мм)`,
+      `δ_ут.расч = (R_т.пр − R_без.ут) · λ_ут = (${fmtNum(wall.R_required, 2)} − ${fmtNum(wall.R_without_insulation, 3)}) · ${fmtTrim(activeWallLambda, 4)} = ${fmtNum(wall.delta_insulation_calc, 3)} м → принято δ_ут = ${fmtNum(wall.delta_insulation_adopted, 3)} м (${Math.round(wall.delta_insulation_adopted * 1000)} мм)`,
       '(2.3)'
     ),
     ...pFormula(
-      `R_0 = R_пр + δ_ут / λ_ут = ${fmtNum(wall.R_total, 2)} м²·°C/Вт ≥ R_т.пр = ${fmtNum(wall.R_required, 2)} м²·°C/Вт`,
+      `R_0 = 1/${fmtTrim(wallAlphaV, 1)} + ${wall.layers.map((l) => `${fmtTrim(l.thickness, 4)}/${fmtTrim(l.lambda, 4)}`).join(' + ')} + 1/${fmtTrim(wallAlphaN, 1)} = ${fmtNum(wall.R_total, 2)} м²·°C/Вт ≥ R_т.пр = ${fmtNum(wall.R_required, 2)} м²·°C/Вт`,
       '(2.4)'
     ),
     ...pFormula(
@@ -782,7 +784,7 @@ export async function buildCourseworkWordDocument(
       '(2.5)'
     ),
     ...pFormula(
-      `Δt_в = (t_в − t_н) / (R_0 · α_в) = (${fmtNum(internalConditions.t_v, 1)} − (${fmtNum(wall.design_t_out, 1)})) / (${fmtNum(wall.R_total, 2)} · ${fmtTrim(alphaV, 1)}) = ${fmtNum(wall.delta_t_actual, 2)} °C ≤ ${fmtNum(wall.delta_t_norm, 1)} °C;   τ_в = ${fmtNum(wall.tau_v_min, 2)} °C > t_р = ${fmtNum(wall.dew_point, 2)} °C`,
+      `Δt_в = (t_в − t_н) / (R_0 · α_в) = (${fmtNum(internalConditions.t_v, 1)} − (${fmtNum(wall.design_t_out, 1)})) / (${fmtNum(wall.R_total, 2)} · ${fmtTrim(wallAlphaV, 1)}) = ${fmtNum(wall.delta_t_actual, 2)} °C ≤ ${fmtNum(wall.delta_t_norm, 1)} °C;   τ_в = t_в − Δt_в = ${fmtNum(internalConditions.t_v, 1)} − ${fmtNum(wall.delta_t_actual, 2)} = ${fmtNum(wall.tau_v_min, 2)} °C > t_р = ${fmtNum(wall.dew_point, 2)} °C`,
       '(2.6)'
     ),
     pHeading('2.2. Проверка влажностного режима наружной стены методом К.Ф. Фокина', 2),
@@ -908,11 +910,11 @@ export async function buildCourseworkWordDocument(
       ],
     }),
     ...pFormula(
-      `δ_ут.расч = ${fmtNum(roof.delta_insulation_calc, 3)} м (при λ_ут = ${fmtTrim(activeRoofLambda, 4)} Вт/(м·°C)) → принято δ_ут = ${fmtNum(roof.delta_insulation_adopted, 3)} м (${Math.round(roof.delta_insulation_adopted * 1000)} мм)`,
+      `R_т.пр = R_т.норм.пк · n = ${fmtNum(rNormRoof, 2)} · ${fmtNum(roof.construction.increasingFactor_n, 2)} = ${fmtNum(roof.R_required, 2)} м²·°C/Вт;   R_без.ут = 1/${fmtTrim(roofAlphaV, 1)} + ΣR_слоев(без ут.) + 1/${fmtTrim(roofAlphaN, 1)} = ${fmtNum(roof.R_without_insulation, 3)} м²·°C/Вт;   δ_ут.расч = (R_т.пр − R_без.ут) · λ_ут = (${fmtNum(roof.R_required, 2)} − ${fmtNum(roof.R_without_insulation, 3)}) · ${fmtTrim(activeRoofLambda, 4)} = ${fmtNum(roof.delta_insulation_calc, 3)} м → принято δ_ут = ${fmtNum(roof.delta_insulation_adopted, 3)} м (${Math.round(roof.delta_insulation_adopted * 1000)} мм)`,
       '(3.1)'
     ),
     ...pFormula(
-      `R_0^ф (по пустоте) = 1/${fmtTrim(calc.cipher.overrides?.alpha_v ?? 8.7, 1)} + ${roof.layers
+      `R_0^ф (по пустоте) = 1/${fmtTrim(roofAlphaV, 1)} + ${roof.layers
         .flatMap((l) => {
           if (l.isHollowSlab || l.name.toLowerCase().includes('плита')) {
             const flExpr = `${fmtNum(roof.hollowCore.delta_flange_actual, 3)}/${fmtTrim(roof.hollowCore.concreteLambda, 2)}`;
@@ -924,12 +926,12 @@ export async function buildCourseworkWordDocument(
           }
           return [`${fmtNum(l.thickness, 3)}/${fmtTrim(l.lambda, 4)}`];
         })
-        .join(' + ')} + 1/${fmtTrim(calc.cipher.overrides?.alpha_n ?? 23, 1)} = ${fmtNum(roofVoidR, 2)} м²·°C/Вт ≥ R_т.пр = ${fmtNum(roof.R_required, 2)} м²·°C/Вт`,
+        .join(' + ')} + 1/${fmtTrim(roofAlphaN, 1)} = ${fmtNum(roofVoidR, 2)} м²·°C/Вт ≥ R_т.пр = ${fmtNum(roof.R_required, 2)} м²·°C/Вт`,
       '(3.2)',
       `Где R_в.п = ${fmtNum(calc.cipher.overrides?.hollowCoreSlab?.R_zvp ?? 0.15, 2)} м²·°C/Вт — термическое сопротивление замкнутой воздушной прослойки по табл. Д.1 СП 2.04.01-2020.`
     ),
     ...pFormula(
-      `τ_в = t_в − (t_в − t_н) / (R_0^ф · α_в) = ${fmtNum(roof.voidSection.tau_v_steady, 2)} °C > t_р = ${fmtNum(roof.dew_point, 2)} °C;   Δt_в = ${fmtNum(roof.delta_t_actual, 2)} °C ≤ ${fmtNum(roof.delta_t_norm, 1)} °C`,
+      `Δt_в = (t_в − t_н) / (R_0^ф · α_в) = (${fmtNum(internalConditions.t_v, 1)} − (${fmtNum(roof.design_t_out, 1)})) / (${fmtNum(roofVoidR, 2)} · ${fmtTrim(roofAlphaV, 1)}) = ${fmtNum(roof.delta_t_actual, 2)} °C ≤ ${fmtNum(roof.delta_t_norm, 1)} °C;   τ_в = t_в − Δt_в = ${fmtNum(internalConditions.t_v, 1)} − ${fmtNum(roof.delta_t_actual, 2)} = ${fmtNum(roof.voidSection.tau_v_steady, 2)} °C > t_р = ${fmtNum(roof.dew_point, 2)} °C`,
       '(3.3)'
     ),
     ...pFormula(
@@ -987,7 +989,7 @@ export async function buildCourseworkWordDocument(
   children.push(
     pHeading(`4. ТЕПЛОВОЙ БАЛАНС И ВЛАЖНОСТНЫЙ РЕЖИМ ТЕХНИЧЕСКОГО ПОДПОЛЬЯ (${basement.construction.id})`, 1),
     pText(
-      `Перекрытие над техническим подпольем ${basement.construction.id} (${basement.construction.name}, условия эксплуатации «${internalConditions.basementExploitationConditions}» по Примечанию к табл. 5.2 СП 2.04.01-2020) рассчитывается с коэффициентами теплоотдачи α_в.п = ${fmtTrim(basement.alpha_v, 1)} Вт/(м²·°C) и α_п = ${fmtTrim(basement.alpha_n, 1)} Вт/(м²·°C) (${basement.alpha_n_label}, а не 23, т.к. снизу — воздух техподполья). Тепловой баланс выполнен по СП 2.04.01-2020 (Приложение К.1): приведенный прямоугольник плана ${fmtNum(tb.longSide, 1)} × ${fmtNum(tb.shortSide, 2)} м (F_пер = ${fmtNum(tb.floorArea, 1)} м²), 4 зоны пола по грунту (начало 1-й зоны по стене: ${tb.zone1WallHeightLabel}, h_1.ст = ${fmtNum(tb.zone1WallHeight, 2)} м → w_1 = ${fmtNum(tb.zones[0]?.floorStripWidth ?? 0, 2)} м), наружные стены цоколя (h_цок.ср = ${fmtNum(tb.h_plinth_avg, 2)} м, F_цок = ${fmtNum(tb.area_plinth, 2)} м², R_цок = ${fmtNum(tb.R_plinth, 2)} м²·°C/Вт, α_в.цок = ${fmtTrim(basement.alpha_v_plinth, 1)}, α_н = 23) и цилиндрические инженерные сети подвала (СО, ГВС, ТС).`
+      `Перекрытие над техническим подпольем ${basement.construction.id} (${basement.construction.name}, условия эксплуатации «${internalConditions.basementExploitationConditions}» по Примечанию к табл. 5.2 СП 2.04.01-2020) рассчитывается с коэффициентами теплоотдачи α_в.п = ${fmtTrim(basement.alpha_v, 1)} Вт/(м²·°C) и α_п = ${fmtTrim(basement.alpha_n, 1)} Вт/(м²·°C) (${basement.alpha_n_label}, а не 23, т.к. снизу — воздух техподполья). Тепловой баланс выполнен по СП 2.04.01-2020 (Приложение К.1): приведенный прямоугольник плана ${fmtNum(tb.longSide, 1)} × ${fmtNum(tb.shortSide, 2)} м (F_пер = ${fmtNum(tb.floorArea, 1)} м²), 4 зоны пола по грунту (начало 1-й зоны по стене: ${tb.zone1WallHeightLabel}, h_1.ст = ${fmtNum(tb.zone1WallHeight, 2)} м → w_1 = ${fmtNum(tb.zones[0]?.floorStripWidth ?? 0, 2)} м), наружные стены цоколя (h_цок.ср = ${fmtNum(tb.h_plinth_avg, 2)} м, F_цок = ${fmtNum(tb.area_plinth, 2)} м², R_цок = ${fmtNum(tb.R_plinth, 2)} м²·°C/Вт, α_в.цок = ${fmtTrim(basement.alpha_v_plinth, 1)}, α_н.цок = ${fmtTrim(basement.alpha_n_plinth, 1)}) и цилиндрические инженерные сети подвала (СО, ГВС, ТС).`
     ),
     ...(await makeDrawingBlocks(
       generateBasementSlabDrawingSvg(calc),
@@ -1212,7 +1214,7 @@ export async function buildCourseworkWordDocument(
       '(4.9а)'
     ),
     ...pFormula(
-      `${tb.tau_v_plinth_above_symbolic} = ${tb.tau_v_plinth_above_substituted};   ${tb.tau_v_plinth_below_symbolic} = ${tb.tau_v_plinth_below_substituted}`,
+      `${tb.R_plinth_symbolic} = ${tb.R_plinth_substituted};   ${tb.tau_v_plinth_above_symbolic} = ${tb.tau_v_plinth_above_substituted};   ${tb.tau_n_plinth_above_symbolic} = ${tb.tau_n_plinth_above_substituted};   ${tb.tau_v_plinth_below_symbolic} = ${tb.tau_v_plinth_below_substituted}`,
       '(4.9б)',
       !basement.isCondensationOnWall
         ? `Проверка конденсации на цоколе: τ_в^НС и τ_в^НСП > t_р.п = ${fmtNum(basement.dew_point_basement, 2)} °C; e_п = ${fmtNum(basement.e_p, 2)} Па < E(τ_в^НС) = ${fmtNum(basement.E_tau_plinth_above, 1)} Па и E(τ_в^НСП) = ${fmtNum(basement.E_tau_plinth_below, 1)} Па (φ_п = ${basement.crawlSpaceRH}%) — конденсация исключена.`

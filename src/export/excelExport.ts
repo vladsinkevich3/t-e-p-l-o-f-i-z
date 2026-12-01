@@ -857,7 +857,14 @@ export async function buildCourseworkWorkbook(
   secMatRight.alignment = { vertical: 'middle', horizontal: 'left', indent: 1 };
   ['E25', 'F25', 'G25'].forEach((ref) => { wsInput.getCell(ref).border = HEADER_BORDER; });
 
-  const microRows: [string, string, string, string][] = [
+  const hasWallAlphaVOverride =
+    calc.cipher.overrides?.alpha_v_wall !== undefined || calc.cipher.overrides?.alpha_v !== undefined;
+  const hasWallAlphaNOverride =
+    calc.cipher.overrides?.alpha_n_wall !== undefined ||
+    calc.cipher.overrides?.alpha_n_ext !== undefined ||
+    calc.cipher.overrides?.alpha_n !== undefined;
+
+  const microRows: [string, string, string | number, string, boolean?][] = [
     ['Расчетная температура внутри t_в', 't_в, °C', `IF($C$15="",INDEX('Справ_ТипыЗданий'!$D$2:$D$${bTypesEndRow},MATCH($C$5,'Справ_ТипыЗданий'!$B$2:$B$${bTypesEndRow},0)),$C$15)`, '0.0'],
     ['Расчетная влажность внутри φ_в', 'φ_в, %', `IF($C$16="",INDEX('Справ_ТипыЗданий'!$E$2:$E$${bTypesEndRow},MATCH($C$5,'Справ_ТипыЗданий'!$B$2:$B$${bTypesEndRow},0)),$C$16)`, '0.0'],
     ['Давление насыщенного пара E_в по t_в (интерп. Е.1)', 'E_в, Па', excelInterpE('C26', e1EndRow), '0.0'],
@@ -871,11 +878,19 @@ export async function buildCourseworkWorkbook(
     ],
     ['Зона влажности (Республика Беларусь)', 'Зона', '"Зона 2 (Нормальная)"', '@'],
     ['Условия эксплуатации (табл. 5.2)', 'А / Б', 'IF($C$13="Авто",IF(C31="Сухой","А","Б"),$C$13)', '@'],
-    ['Коэффициент теплоотдачи внутри α_в', 'α_в', `INDEX('Справ_ТипыЗданий'!$F$2:$F$${bTypesEndRow},MATCH($C$5,'Справ_ТипыЗданий'!$B$2:$B$${bTypesEndRow},0))`, '0.0'],
-    ['Коэффициент теплоотдачи снаружи α_н', 'α_н', '23', '0.0'],
+    [
+      'Коэффициент теплоотдачи внутри α_в',
+      'α_в',
+      hasWallAlphaVOverride
+        ? calc.wall.alpha_v
+        : `INDEX('Справ_ТипыЗданий'!$F$2:$F$${bTypesEndRow},MATCH($C$5,'Справ_ТипыЗданий'!$B$2:$B$${bTypesEndRow},0))`,
+      '0.0',
+      hasWallAlphaVOverride,
+    ],
+    ['Коэффициент теплоотдачи снаружи α_н', 'α_н', calc.wall.alpha_n, '0.0', true],
   ];
 
-  microRows.forEach(([label, sym, formula, fmt], idx) => {
+  microRows.forEach(([label, sym, formulaOrVal, fmt, isInputVal], idx) => {
     const r = 26 + idx;
     wsInput.getRow(r).height = 20;
     wsInput.getCell(`A${r}`).value = label;
@@ -884,9 +899,15 @@ export async function buildCourseworkWorkbook(
     styleLabelCell(wsInput.getCell(`B${r}`));
     wsInput.getCell(`B${r}`).alignment = { vertical: 'middle', horizontal: 'center' };
     const cCell = wsInput.getCell(`C${r}`);
-    cCell.value = { formula };
-    styleFormulaCell(cCell, fmt, idx === 2 || idx === 3 || idx === 4 || idx === 7, idx === 2 || idx === 7);
+    if (typeof formulaOrVal === 'number' || isInputVal) {
+      cCell.value = typeof formulaOrVal === 'number' ? formulaOrVal : Number(formulaOrVal);
+      styleInputCell(cCell, fmt);
+    } else {
+      cCell.value = { formula: formulaOrVal };
+      styleFormulaCell(cCell, fmt, idx === 2 || idx === 3 || idx === 4 || idx === 7, idx === 2 || idx === 7);
+    }
   });
+  void hasWallAlphaNOverride;
 
   const normInsRows: [string, string, string, string][] = [
     ['Нормативное R_т.норм наружной стены', `INDEX('Справ_ТипыЗданий'!$J$2:$J$${bTypesEndRow},MATCH($C$5,'Справ_ТипыЗданий'!$B$2:$B$${bTypesEndRow},0))`, '0.00', 'м²·°C/Вт'],
@@ -1292,7 +1313,7 @@ export async function buildCourseworkWorkbook(
   const wallCalcRows: [number, string, string, string, string, boolean, boolean][] = [
     [13, 'Требуемое сопротивление теплопередаче R_пр = R_норм · n', "ROUND('Ввод_и_Итоги'!$F$26*$J$5,2)", '0.00', 'м²·°C/Вт', true, false],
     [14, 'Расчетная толщина утеплителя δ_ут.расч = (R_пр - R_без_ут)·λ_ут', `ROUND((C13-(1/'Ввод_и_Итоги'!$C$34+1/'Ввод_и_Итоги'!$C$35+${wallNonInsRTerms}))*'Ввод_и_Итоги'!$F$33,3)`, '0.000', 'м', false, false],
-    [15, 'Принятая толщина утеплителя δ_ут.прин (ручн. правка в ячейке E15)', 'IF(E15="",MAX(0.05,ROUNDUP(C14,2)),E15)', '0.00', 'м', true, true],
+    [15, 'Принятая толщина утеплителя δ_ут.прин (ручн. правка в ячейке E15)', 'IF(E15="",IF(C14<=0,0,ROUNDUP(C14,2)),E15)', '0.00', 'м', true, true],
     [16, 'Фактическое сопротивление теплопередаче R_0', "ROUND(1/'Ввод_и_Итоги'!$C$34+SUM(F7:F12)+1/'Ввод_и_Итоги'!$C$35,2)", '0.00', 'м²·°C/Вт', true, true],
     [17, 'Показатель тепловой инерции стены D = Σ(R_i · s_i)', 'ROUND(SUM(H7:H12),2)', '0.00', 'безразм.', false, false],
     [18, 'Расчетная зимняя температура наружного воздуха t_н (табл. 6.3 по D)', excelDesignTempByD('C17'), '0.0', '°C', true, false],
@@ -1632,6 +1653,17 @@ export async function buildCourseworkWorkbook(
   styleFormulaCell(wsRoofMain.getCell('J5'), '0.00', true, true);
   wsRoofMain.getCell('K5').value = { formula: '"Условия "&\'Ввод_и_Итоги\'!$C$33' };
   styleFormulaCell(wsRoofMain.getCell('K5'), '@', true);
+  // Ячейки L5 (α_в покрытия) и L6 (α_н покрытия): связаны с Ввод_и_Итоги или задаются раздельно при переопределении
+  wsRoofMain.getCell('L5').value =
+    calc.cipher.overrides?.alpha_v_roof !== undefined
+      ? calc.roof.alpha_v
+      : { formula: "'Ввод_и_Итоги'!$C$34" };
+  styleFormulaCell(wsRoofMain.getCell('L5'), '0.0');
+  wsRoofMain.getCell('L6').value =
+    calc.cipher.overrides?.alpha_n_roof !== undefined
+      ? calc.roof.alpha_n
+      : { formula: "'Ввод_и_Итоги'!$C$35" };
+  styleFormulaCell(wsRoofMain.getCell('L6'), '0.0');
 
   styleTableHeader(wsRoofMain, 6, [
     '№', 'Наименование слоя (изнутри → наружу)', 'Код мат.', 'δ, м',
@@ -1783,23 +1815,23 @@ export async function buildCourseworkWorkbook(
   styleFormulaCell(wsRoofMain.getCell('K13'), '@', true);
 
   // Точные выражения сопротивлений теплопередаче и паропроницанию по пустоте (основное фактическое сечение)
-  const R_roof_void_exact = `(1/'Ввод_и_Итоги'!$C$34+$F$7+$F$8+(2*$K$15/$H$18+0.15)+$F$10+$F$11+$F$12+$F$13+1/'Ввод_и_Итоги'!$C$35)`;
-  const R_roof_reduced_exact = `(1/'Ввод_и_Итоги'!$C$34+$F$7+$F$8+$H$22+$F$10+$F$11+$F$12+$F$13+1/'Ввод_и_Итоги'!$C$35)`;
+  const R_roof_void_exact = `(1/$L$5+$F$7+$F$8+(2*$K$15/$H$18+0.15)+$F$10+$F$11+$F$12+$F$13+1/$L$6)`;
+  const R_roof_reduced_exact = `(1/$L$5+$F$7+$F$8+$H$22+$F$10+$F$11+$F$12+$F$13+1/$L$6)`;
   const Rp_roof_void_exact = `(1/37+$J$7+$J$8+2*$K$15/0.03+${airGapRpExcel}+$J$10+$J$11+$J$12+$J$13+1/77)`;
 
   // Блок 2 (строки 14..26): Сводка расчета покрытия слева (A15:D26) + Геометрия плиты и параметры справа (E15:K26)
   styleSectionRow(wsRoofMain, 14, 12, '2. ПОДБОР УТЕПЛИТЕЛЯ, ФАКТИЧЕСКОЕ R_0^ф (ПО ПУСТОТЕ), R_п И ГЕОМЕТРИЯ МНОГОПУСТОТНОЙ ПЛИТЫ');
 
   const roofSummaryRows: [number, string, string, string, string, boolean, boolean][] = [
-    [15, 'Сопротивление покрытия без утеплителя R_без_ут (с R_пл)', `ROUND(1/'Ввод_и_Итоги'!$C$34+F7+F8+H22+F11+F12+F13+1/'Ввод_и_Итоги'!$C$35,4)`, '0.000', 'м²·°C/Вт', false, false],
+    [15, 'Сопротивление покрытия без утеплителя R_без_ут (с R_пл)', `ROUND(1/$L$5+F7+F8+H22+F11+F12+1/$L$6,4)`, '0.000', 'м²·°C/Вт', false, false],
     [16, 'Требуемое сопротивление теплопередаче R_пр = R_норм · n', `ROUND('Ввод_и_Итоги'!$F$27*$J$5,2)`, '0.00', 'м²·°C/Вт', true, false],
     [17, 'Расчетная толщина утеплителя δ_ут.расч = (R_пр - R_без_ут)·λ_ут', `ROUND((C16-C15)*'Ввод_и_Итоги'!$F$33,3)`, '0.000', 'м', false, false],
-    [18, 'Принятая толщина утеплителя δ_ут.прин (ручн. правка в K19)', 'IF(K19="",MAX(0.05,ROUNDUP(C17,2)),K19)', '0.00', 'м', true, true],
+    [18, 'Принятая толщина утеплителя δ_ут.прин (ручн. правка в K19)', 'IF(K19="",IF(C17<=0,0,ROUNDUP(C17,2)),K19)', '0.00', 'м', true, true],
     [19, 'Фактическое сопротивление покрытия R_0^ф (по пустоте)', `ROUND(${R_roof_void_exact},2)`, '0.00', 'м²·°C/Вт', true, true],
     [20, 'Приведенное сопротивление R_0^прив (справочно, с R_пл)', `ROUND(${R_roof_reduced_exact},2)`, '0.00', 'м²·°C/Вт', false, false],
     [21, 'Тепловая инерция покрытия по пустоте D_покрытия (s_возд = 0)', 'ROUND(SUM(H7:H13),2)', '0.00', 'безразм.', false, false],
     [22, 'Расчетная зимняя температура t_н для покрытия (по D_покрытия)', excelDesignTempByD('C21'), '0.0', '°C', true, false],
-    [23, 'Температура внутренней поверхности потолка τ_в (по пустоте)', `ROUND('Ввод_и_Итоги'!$C$26-('Ввод_и_Итоги'!$C$26-C22)/($C$19*'Ввод_и_Итоги'!$C$34),2)`, '0.00', '°C', true, false],
+    [23, 'Температура внутренней поверхности потолка τ_в (по пустоте)', `ROUND('Ввод_и_Итоги'!$C$26-('Ввод_и_Итоги'!$C$26-C22)/($C$19*$L$5),2)`, '0.00', '°C', true, false],
     [24, 'Суммарное сопротивление паропроницанию R_п (по пустоте)', `ROUND(${Rp_roof_void_exact},2)`, '0.00', 'м²·ч·Па/мг', true, true],
     [25, 'Сопротивление паропроницанию возд. прослойки R_п.возд', `ROUND(${airGapRpExcel},3)`, '0.000', 'м²·ч·Па/мг', false, false],
     [26, 'Заключение по покрытию / чердачному перекрытию', `IF(AND(C19>=C16,C23>'Ввод_и_Итоги'!$C$30),"СООТВЕТСТВУЕТ ✓","ТРЕБУЕТ ПРОВЕРКИ ✗")`, '@', 'СП 2.04.01-2020', true, true],
@@ -1883,7 +1915,7 @@ export async function buildCourseworkWorkbook(
       'R_пуст по пустоте = 2·δ_ф/λ_б + 0,15',
       'ROUND(2*K15/H18+0.15,3)',
       '0.000', true, true,
-      'Перепад Δt_в (по пустоте), °C:', `ROUND(('Ввод_и_Итоги'!$C$26-C22)/($C$19*'Ввод_и_Итоги'!$C$34),2)`, '0.00', false, false, false,
+      'Перепад Δt_в (по пустоте), °C:', `ROUND(('Ввод_и_Итоги'!$C$26-C22)/($C$19*$L$5),2)`, '0.00', false, false, false,
     ],
   ];
 
@@ -1996,19 +2028,19 @@ export async function buildCourseworkWorkbook(
 
   // Строки 34..46 (13 слотов, до 10 активных): активные точки с автосжатием в столбце L и явной строкой пароизоляции!
   const roofVoidPts: [string | number, string, string, string, string, boolean?, boolean?][] = [
-    [1, '"Внутренняя поверхность потолка τ_в"', '0', "1/'Ввод_и_Итоги'!$C$34", '1/37'],
-    ['ПИ.0', `IF(AND($J$13>0,$H$25=0),${rVbLabel},"(позиция ПИ не здесь — пропуск)")`, `IF(AND($J$13>0,$H$25=0),ROUND($D$13*1000,1),"")`, `IF(AND($J$13>0,$H$25=0),1/'Ввод_и_Итоги'!$C$34+$F$13,"")`, `IF(AND($J$13>0,$H$25=0),1/37+$J$13,"")`, false, true],
-    [2, 'IF($C$7="","(нет внутр. слоя — пропуск)","Граница: "&$B$7)', `IF($C$7="","",ROUND(($D$7+$D$8)*1000+${rVbX(0)},1))`, `IF($C$7="","",1/'Ввод_и_Итоги'!$C$34+$F$7+$F$8+${rVbR(0)})`, `IF($C$7="","",1/37+$J$7+$J$8+${rVbRp(0)})`],
-    ['ПИ.1', `IF(AND($J$13>0,$H$25=1),${rVbLabel},"(позиция ПИ не здесь — пропуск)")`, `IF(AND($J$13>0,$H$25=1),ROUND(($D$7+$D$8+$D$13)*1000,1),"")`, `IF(AND($J$13>0,$H$25=1),1/'Ввод_и_Итоги'!$C$34+$F$7+$F$8+$F$13,"")`, `IF(AND($J$13>0,$H$25=1),1/37+$J$7+$J$8+$J$13,"")`, false, true],
-    [3, '"Граница: Нижняя полка ж/б плиты"', `ROUND(($D$7+$D$8+$K$15)*1000+${rVbX(1)},1)`, `1/'Ввод_и_Итоги'!$C$34+$F$7+$F$8+$K$15/$H$18+${rVbR(1)}`, `1/37+$J$7+$J$8+$K$15/0.03+${rVbRp(1)}`],
-    [4, 'IF(\'Ввод_и_Итоги\'!$C$48="μ_возд = 1 (δ/1)","Граница: Воздушная прослойка (пустота d, μ_возд=1)","Граница: Воздушная прослойка (пустота d, R_п=0)")', `ROUND(($D$7+$D$8+$K$15+$H$16)*1000+${rVbX(1)},1)`, `1/'Ввод_и_Итоги'!$C$34+$F$7+$F$8+$K$15/$H$18+0.15+${rVbR(1)}`, `1/37+$J$7+$J$8+$K$15/0.03+${airGapRpExcel}+${rVbRp(1)}`],
-    [5, '"Граница: Верхняя полка ж/б плиты"', `ROUND(($D$7+$D$8+$H$15)*1000+${rVbX(1)},1)`, `1/'Ввод_и_Итоги'!$C$34+$F$7+$F$8+2*$K$15/$H$18+0.15+${rVbR(1)}`, `1/37+$J$7+$J$8+2*$K$15/0.03+${airGapRpExcel}+${rVbRp(1)}`],
-    ['ПИ.2', `IF(AND($J$13>0,$H$25=2),${rVbLabel},"(позиция ПИ не здесь — пропуск)")`, `IF(AND($J$13>0,$H$25=2),ROUND(($D$7+$D$8+$H$15+$D$13)*1000,1),"")`, `IF(AND($J$13>0,$H$25=2),1/'Ввод_и_Итоги'!$C$34+$F$7+$F$8+2*$K$15/$H$18+0.15+$F$13,"")`, `IF(AND($J$13>0,$H$25=2),1/37+$J$7+$J$8+2*$K$15/0.03+${airGapRpExcel}+$J$13,"")`, false, true],
-    [6, '"★ Середина утеплителя ("&ROUND($D$10*500,0)&" мм)"', `ROUND(($D$7+$D$8+$H$15+$D$10/2)*1000+${rVbX(2)},1)`, `1/'Ввод_и_Итоги'!$C$34+$F$7+$F$8+2*$K$15/$H$18+0.15+${rVbR(2)}+$F$10/2`, `1/37+$J$7+$J$8+2*$K$15/0.03+${airGapRpExcel}+${rVbRp(2)}+$J$10/2`, true, false],
-    [7, '"Граница: Утеплитель "&\'Ввод_и_Итоги\'!$C$11', `ROUND(($D$7+$D$8+$H$15+$D$10)*1000+${rVbX(2)},1)`, `1/'Ввод_и_Итоги'!$C$34+$F$7+$F$8+2*$K$15/$H$18+0.15+${rVbR(2)}+$F$10`, `1/37+$J$7+$J$8+2*$K$15/0.03+${airGapRpExcel}+${rVbRp(2)}+$J$10`],
-    ['ПИ.3', `IF(AND($J$13>0,$H$25=3),${rVbLabel},"(позиция ПИ не здесь — пропуск)")`, `IF(AND($J$13>0,$H$25=3),ROUND(($D$7+$D$8+$H$15+$D$10+$D$13)*1000,1),"")`, `IF(AND($J$13>0,$H$25=3),1/'Ввод_и_Итоги'!$C$34+$F$7+$F$8+2*$K$15/$H$18+0.15+$F$10+$F$13,"")`, `IF(AND($J$13>0,$H$25=3),1/37+$J$7+$J$8+2*$K$15/0.03+${airGapRpExcel}+$J$10+$J$13,"")`, false, true],
-    [8, 'IF($C$12="","(1 нар. слой — пропуск)","Граница: "&$B$11&" (под кровлей)")', `IF($C$12="","",ROUND(($D$7+$D$8+$H$15+$D$10+$D$11)*1000+${rVbX(3)},1))`, `IF($C$12="","",1/'Ввод_и_Итоги'!$C$34+$F$7+$F$8+2*$K$15/$H$18+0.15+$F$10+$F$11+${rVbR(3)})`, `IF($C$12="","",1/37+$J$7+$J$8+2*$K$15/0.03+${airGapRpExcel}+$J$10+$J$11+${rVbRp(3)})`],
-    [9, '"Наружная поверхность покрытия τ_н"', `ROUND(($D$7+$D$8+$H$15+$D$10+$D$11+$D$12)*1000+${rVbX(3)},1)`, `1/'Ввод_и_Итоги'!$C$34+$F$7+$F$8+2*$K$15/$H$18+0.15+$F$10+$F$11+$F$12+${rVbR(3)}`, `1/37+$J$7+$J$8+2*$K$15/0.03+${airGapRpExcel}+$J$10+$J$11+$J$12+${rVbRp(3)}`],
+    [1, '"Внутренняя поверхность потолка τ_в"', '0', "1/$L$5", '1/37'],
+    ['ПИ.0', `IF(AND($J$13>0,$H$25=0),${rVbLabel},"(позиция ПИ не здесь — пропуск)")`, `IF(AND($J$13>0,$H$25=0),ROUND($D$13*1000,1),"")`, `IF(AND($J$13>0,$H$25=0),1/$L$5+$F$13,"")`, `IF(AND($J$13>0,$H$25=0),1/37+$J$13,"")`, false, true],
+    [2, 'IF($C$7="","(нет внутр. слоя — пропуск)","Граница: "&$B$7)', `IF($C$7="","",ROUND(($D$7+$D$8)*1000+${rVbX(0)},1))`, `IF($C$7="","",1/$L$5+$F$7+$F$8+${rVbR(0)})`, `IF($C$7="","",1/37+$J$7+$J$8+${rVbRp(0)})`],
+    ['ПИ.1', `IF(AND($J$13>0,$H$25=1),${rVbLabel},"(позиция ПИ не здесь — пропуск)")`, `IF(AND($J$13>0,$H$25=1),ROUND(($D$7+$D$8+$D$13)*1000,1),"")`, `IF(AND($J$13>0,$H$25=1),1/$L$5+$F$7+$F$8+$F$13,"")`, `IF(AND($J$13>0,$H$25=1),1/37+$J$7+$J$8+$J$13,"")`, false, true],
+    [3, '"Граница: Нижняя полка ж/б плиты"', `ROUND(($D$7+$D$8+$K$15)*1000+${rVbX(1)},1)`, `1/$L$5+$F$7+$F$8+$K$15/$H$18+${rVbR(1)}`, `1/37+$J$7+$J$8+$K$15/0.03+${rVbRp(1)}`],
+    [4, 'IF(\'Ввод_и_Итоги\'!$C$48="μ_возд = 1 (δ/1)","Граница: Воздушная прослойка (пустота d, μ_возд=1)","Граница: Воздушная прослойка (пустота d, R_п=0)")', `ROUND(($D$7+$D$8+$K$15+$H$16)*1000+${rVbX(1)},1)`, `1/$L$5+$F$7+$F$8+$K$15/$H$18+0.15+${rVbR(1)}`, `1/37+$J$7+$J$8+$K$15/0.03+${airGapRpExcel}+${rVbRp(1)}`],
+    [5, '"Граница: Верхняя полка ж/б плиты"', `ROUND(($D$7+$D$8+$H$15)*1000+${rVbX(1)},1)`, `1/$L$5+$F$7+$F$8+2*$K$15/$H$18+0.15+${rVbR(1)}`, `1/37+$J$7+$J$8+2*$K$15/0.03+${airGapRpExcel}+${rVbRp(1)}`],
+    ['ПИ.2', `IF(AND($J$13>0,$H$25=2),${rVbLabel},"(позиция ПИ не здесь — пропуск)")`, `IF(AND($J$13>0,$H$25=2),ROUND(($D$7+$D$8+$H$15+$D$13)*1000,1),"")`, `IF(AND($J$13>0,$H$25=2),1/$L$5+$F$7+$F$8+2*$K$15/$H$18+0.15+$F$13,"")`, `IF(AND($J$13>0,$H$25=2),1/37+$J$7+$J$8+2*$K$15/0.03+${airGapRpExcel}+$J$13,"")`, false, true],
+    [6, '"★ Середина утеплителя ("&ROUND($D$10*500,0)&" мм)"', `ROUND(($D$7+$D$8+$H$15+$D$10/2)*1000+${rVbX(2)},1)`, `1/$L$5+$F$7+$F$8+2*$K$15/$H$18+0.15+${rVbR(2)}+$F$10/2`, `1/37+$J$7+$J$8+2*$K$15/0.03+${airGapRpExcel}+${rVbRp(2)}+$J$10/2`, true, false],
+    [7, '"Граница: Утеплитель "&\'Ввод_и_Итоги\'!$C$11', `ROUND(($D$7+$D$8+$H$15+$D$10)*1000+${rVbX(2)},1)`, `1/$L$5+$F$7+$F$8+2*$K$15/$H$18+0.15+${rVbR(2)}+$F$10`, `1/37+$J$7+$J$8+2*$K$15/0.03+${airGapRpExcel}+${rVbRp(2)}+$J$10`],
+    ['ПИ.3', `IF(AND($J$13>0,$H$25=3),${rVbLabel},"(позиция ПИ не здесь — пропуск)")`, `IF(AND($J$13>0,$H$25=3),ROUND(($D$7+$D$8+$H$15+$D$10+$D$13)*1000,1),"")`, `IF(AND($J$13>0,$H$25=3),1/$L$5+$F$7+$F$8+2*$K$15/$H$18+0.15+$F$10+$F$13,"")`, `IF(AND($J$13>0,$H$25=3),1/37+$J$7+$J$8+2*$K$15/0.03+${airGapRpExcel}+$J$10+$J$13,"")`, false, true],
+    [8, 'IF($C$12="","(1 нар. слой — пропуск)","Граница: "&$B$11&" (под кровлей)")', `IF($C$12="","",ROUND(($D$7+$D$8+$H$15+$D$10+$D$11)*1000+${rVbX(3)},1))`, `IF($C$12="","",1/$L$5+$F$7+$F$8+2*$K$15/$H$18+0.15+$F$10+$F$11+${rVbR(3)})`, `IF($C$12="","",1/37+$J$7+$J$8+2*$K$15/0.03+${airGapRpExcel}+$J$10+$J$11+${rVbRp(3)})`],
+    [9, '"Наружная поверхность покрытия τ_н"', `ROUND(($D$7+$D$8+$H$15+$D$10+$D$11+$D$12)*1000+${rVbX(3)},1)`, `1/$L$5+$F$7+$F$8+2*$K$15/$H$18+0.15+$F$10+$F$11+$F$12+${rVbR(3)}`, `1/37+$J$7+$J$8+2*$K$15/0.03+${airGapRpExcel}+$J$10+$J$11+$J$12+${rVbRp(3)}`],
   ];
 
   roofVoidPts.forEach(([idx, nameF, xF, rF, rpF, isMid, isVb], i) => {
@@ -2254,7 +2286,7 @@ export async function buildCourseworkWorkbook(
       false,
     ],
     [14, 'Расчетная толщина утеплителя δ_ут.расч = (R_min.пер − R_без.ут)·λ_ут, м', `ROUND((C13-(1/$F$14+1/$F$16+${baseNonInsRTerms}+E12))*'Ввод_и_Итоги'!$F$50,3)`, '0.000', 'м', false, false],
-    [15, 'Принятая толщина утеплителя δ_ут.прин, м', calc.cipher.overrides?.basementInsulationThickness !== undefined ? calc.basement.delta_insulation_adopted : 'MAX(0.05,ROUNDUP(C14,2))', '0.00', 'м', true, true],
+    [15, 'Принятая толщина утеплителя δ_ут.прин, м', calc.cipher.overrides?.basementInsulationThickness !== undefined ? calc.basement.delta_insulation_adopted : 'IF(C14<=0,0,MAX(0.05,ROUNDUP(C14,2)))', '0.00', 'м', true, true],
     [16, 'Принятое сопротивление перекрытия R_ПТП, м²·°C/Вт', 'IF($F$18="",ROUND(1/$F$14+SUM(E7:E12)+1/$F$16,2),$F$18)', '0.00', 'м²·°C/Вт', true, true],
     [17, 'Суммарное сопротивление паропроницанию R_п.ПТП = 1/37 + ΣR_п.i + 1/77', 'ROUND(1/37+SUM(I7:I12)+1/77,2)', '0.00', 'м²·ч·Па/мг', true, true],
     [18, 'Температура воздуха в подполье t_п, °C (из теплового баланса)', `IF(${spRefs.balTpManualCell}="",${spRefs.balTpAutoCell},${spRefs.balTpManualCell})`, '0.00', '°C', true, true],
@@ -2301,7 +2333,7 @@ export async function buildCourseworkWorkbook(
   wsBasement.getCell('F16').value = calc.basement.alpha_n;
   styleInputCell(wsBasement.getCell('F16'), '0.0');
   wsBasement.mergeCells('G16:I16');
-  wsBasement.getCell('G16').value = 'α_п, Вт/(м²·°C) (подполье: 11 гладк./17 ребр., НЕ 23!)';
+  wsBasement.getCell('G16').value = 'α_п, Вт/(м²·°C) (подполье: 17 схема/ребр., 11 гладк., НЕ 23!)';
   styleLabelCell(wsBasement.getCell('G16'));
 
   wsBasement.getCell('F17').value = calc.basement.n_crawl_space;
@@ -2319,7 +2351,7 @@ export async function buildCourseworkWorkbook(
   wsBasement.getCell('F19').value = calc.basement.alpha_v_plinth;
   styleInputCell(wsBasement.getCell('F19'), '0.0');
   wsBasement.mergeCells('G19:I19');
-  wsBasement.getCell('G19').value = 'α_в.цок, Вт/(м²·°C) (внутр. поверхн. цоколя)';
+  wsBasement.getCell('G19').value = `α_в.цок, Вт/(м²·°C) (схема: 17; α_н.цок=${calc.basement.alpha_n_plinth})`;
   styleLabelCell(wsBasement.getCell('G19'));
 
   wsBasement.getCell('F20').value = {
@@ -2439,7 +2471,7 @@ export async function buildCourseworkWorkbook(
   // rGeo + 2: R_цок, n_а, t_н
   wsBasement.getRow(rGeo + 2).height = 20;
   wsBasement.mergeCells(`A${rGeo + 2}:B${rGeo + 2}`);
-  wsBasement.getCell(`A${rGeo + 2}`).value = 'R_цок (1,5 мало / 2,5 много труб), м²·°C/Вт:';
+  wsBasement.getCell(`A${rGeo + 2}`).value = `R_цок (α_в.цок=${calc.basement.alpha_v_plinth}, α_н.цок=${calc.basement.alpha_n_plinth}), м²·°C/Вт:`;
   styleLabelCell(wsBasement.getCell(`A${rGeo + 2}`), true);
   wsBasement.getCell(`C${rGeo + 2}`).value = tb.R_plinth;
   styleInputCell(wsBasement.getCell(`C${rGeo + 2}`), '0.00');
@@ -5125,7 +5157,7 @@ function populateFormulasSheet(
     '(2.10)',
     'Температура t_x в произвольной плоскости x стены (метод К.Ф. Фокина за отопительный период)',
     't_x = t_в − ((t_в − t_н.от) / R_0) · (1/α_в + Σ_{i=1}^x R_i)',
-    `"На вн. пов-ти (1/α_в = 0,115): t_1 = "&ROUND(Ввод_и_Итоги!C26,1)&" − (("&ROUND(Ввод_и_Итоги!C26,1)&" − ("&ROUND(Ввод_и_Итоги!F13,1)&")) / "&ROUND(Стена_Расчет!C16,2)&") · 0,115 = "&ROUND(Стена_Расчет!G28,IF(Ввод_и_Итоги!$C$47="Да",1,2))`,
+    `"На вн. пов-ти (1/α_в = "&ROUND(1/Ввод_и_Итоги!C34,3)&"): t_1 = "&ROUND(Ввод_и_Итоги!C26,1)&" − (("&ROUND(Ввод_и_Итоги!C26,1)&" − ("&ROUND(Ввод_и_Итоги!F13,1)&")) / "&ROUND(Стена_Расчет!C16,2)&") · "&ROUND(1/Ввод_и_Итоги!C34,3)&" = "&ROUND(Стена_Расчет!G28,IF(Ввод_и_Итоги!$C$47="Да",1,2))`,
     '°C',
     'Шибеко 2018, ф-ла (7.2)'
   );
@@ -5160,8 +5192,8 @@ function populateFormulasSheet(
   addFormulaRow(
     '(3.1)',
     'Требуемое сопротивление R_пр.пк и сопротивление покрытия без утеплителя R_без_ут',
-    'R_пр.пк = R_т.норм.пк · n;   R_без_ут = 1/α_в + R_внутр + R_пл + R_нар + R_пи + 1/α_н',
-    `"R_пр.пк = "&ROUND(Ввод_и_Итоги!F27,2)&" · "&ROUND(Покрытие_Расчет!J5,2)&" = "&ROUND(Покрытие_Расчет!C16,2)&" м²·°C/Вт (R_без_ут = "&ROUND(Покрытие_Расчет!C15,3)&" м²·°C/Вт)"`,
+    'R_пр.пк = R_т.норм.пк · n;   R_без_ут = 1/α_в + R_внутр + R_пл + R_нар + 1/α_н',
+    `"R_пр.пк = "&ROUND(Ввод_и_Итоги!F27,2)&" · "&ROUND(Покрытие_Расчет!J5,2)&" = "&ROUND(Покрытие_Расчет!C16,2)&" м²·°C/Вт (R_без_ут = "&ROUND(Покрытие_Расчет!C15,3)&" м²·°C/Вт; α_в="&ROUND(Покрытие_Расчет!$L$5,1)&", α_н="&ROUND(Покрытие_Расчет!$L$6,1)&")"`,
     'м²·°C/Вт',
     'Шибеко 2018, разд. 3'
   );
@@ -5258,7 +5290,7 @@ function populateFormulasSheet(
   addFormulaRow(
     '(4.1)',
     'Сопротивление теплопередаче перекрытия над техподпольем R_ПТП',
-    'R_ПТП = 1/α_в.п + Σ(δ_i / λ_i) + 1/α_п (α_п задается на листе Подполье_ПТП!F16: 11 гладк. / 17 ребр.)',
+    'R_ПТП = 1/α_в.п + Σ(δ_i / λ_i) + 1/α_п (α_п задается на листе Подполье_ПТП!F16: 17 схема/ребр. / 11 гладк.)',
     `"R_ПТП = 1/"&ROUND(Подполье_ПТП!$F$14,1)&" + "&ROUND(SUM(Подполье_ПТП!E7:E12),3)&" + 1/"&ROUND(Подполье_ПТП!$F$16,1)&" = "&ROUND(Подполье_ПТП!C16,2)&" ≥ R_min.пер = "&ROUND(Подполье_ПТП!C13,2)`,
     'м²·°C/Вт',
     'СП 2.04.01-2020, табл. 6.4'
@@ -5330,8 +5362,8 @@ function populateFormulasSheet(
   addFormulaRow(
     '(4.5)',
     'Проверка невыпадения конденсата на цоколе (τ_в^НС, τ_в^НСП > t_р.п и e_п < E(τ_в))',
-    'τ_в = t_п − (t_п − t_н)/(α_в.цок·R);   e_п = (φ_п/100)·E(t_п) < E(τ_в)',
-    `"τ_в^НС = "&ROUND(Подполье_ПТП!C18,2)&" − ("&ROUND(Подполье_ПТП!C18,2)&" − ("&ROUND(Подполье_ПТП!${sp.tOutCell},1)&"))/("&ROUND(Подполье_ПТП!$F$19,1)&"·"&ROUND(Подполье_ПТП!${sp.rPlinthCell},2)&") = "&ROUND(Подполье_ПТП!${sp.balTauAboveCell},2)&" °C (E="&ROUND(Подполье_ПТП!F23,1)&" Па); τ_в^НСП = "&ROUND(Подполье_ПТП!${sp.balTauBelowCell},2)&" °C (E="&ROUND(Подполье_ПТП!F24,1)&" Па); e_п = "&ROUND(Подполье_ПТП!F22,2)&" Па; t_р.п = "&ROUND(Подполье_ПТП!C20,2)&" °C"`,
+    'R_цок = 1/α_в.цок + R_ст + 1/α_н.цок;   τ_в = t_п − (t_п − t_н)/(α_в.цок·R);   e_п = (φ_п/100)·E(t_п) < E(τ_в)',
+    `"R_цок = "&ROUND(Подполье_ПТП!${sp.rPlinthCell},2)&" (α_в.цок="&ROUND(Подполье_ПТП!$F$19,1)&", α_н.цок=${calc.basement.alpha_n_plinth.toFixed(1).replace('.', ',')}); τ_в^НС = "&ROUND(Подполье_ПТП!C18,2)&" − ("&ROUND(Подполье_ПТП!C18,2)&" − ("&ROUND(Подполье_ПТП!${sp.tOutCell},1)&"))/("&ROUND(Подполье_ПТП!$F$19,1)&"·"&ROUND(Подполье_ПТП!${sp.rPlinthCell},2)&") = "&ROUND(Подполье_ПТП!${sp.balTauAboveCell},2)&" °C (E="&ROUND(Подполье_ПТП!F23,1)&" Па); τ_в^НСП = "&ROUND(Подполье_ПТП!${sp.balTauBelowCell},2)&" °C (E="&ROUND(Подполье_ПТП!F24,1)&" Па); e_п = "&ROUND(Подполье_ПТП!F22,2)&" Па; t_р.п = "&ROUND(Подполье_ПТП!C20,2)&" °C"`,
     '°C / Па',
     'СП 2.04.01-2020, табл. 6.4'
   );
